@@ -1342,6 +1342,59 @@ Elemenx.Service('ScenePlanet', {
 			Lands: biomes || [],
 			Sample: sample,
 
+			/*
+			 * What a shader needs to work its ground out as this does (ScenePictures): {Supported (false for what only this does:
+			 * a planet of data not made of options, of rules or regions, of baked locations, of strokes or areas painted; of data made
+			 * of options its edits are EditAt), Graphs {Name: its graph},
+			 * Args {Name: {Inputs, Values}} (the values of its inputs as each graph is called: its numbers of the planet and its
+			 * * lists; those of a point nought), Level (of its sea), Oceanic (of each plate, 1 or 0), Radius, Relief, Lands, Edited (it has
+			 * edits), Rivers(p) (the rivers packed near a point, for its valleys; null with none)}.
+			 */
+			/*
+			 * What was changed of the relief of a planet of data at a point (its layer Edit, metres; 0 with none): what a shader adds
+			 * to the relief of its options (ScenePictures), as raise does finer than its tiles.
+			 */
+			EditAt: function (direction) {
+				var edit = data && origin ? stored('Edit', normalize(direction)) : null;
+
+				return edit ? edit.Value : 0;
+			},
+
+			Shader: function () {
+				var graphs = {};
+				var made = {};
+
+				self.ReliefNames.forEach(function (name) {
+					var own = given[name + 'Graph'];
+					/* Its walk up the wind calls its graph of the land roughly (as UpwindMake fills it). */
+					var graph = typeof own === 'string' ? Elemenx.Resources('Blueprints', own) : own || Elemenx.Resources('Blueprints', 'ElemenxGraphics/planet/' + name.toLowerCase());
+					if (name === 'Upwind' && graph)
+						graph = self.$Service('Blueprints').Fill(JSON.parse(JSON.stringify(self.$Service('Blueprints').Read(graph))), {Rough: typeof given.RoughGraph === 'string' ? given.RoughGraph : 'ElemenxGraphics/planet/rough'});
+
+					graphs[name] = graph;
+					made[name] = {Inputs: reliefs[name].Inputs.slice(), Values: args[name].slice(0, reliefs[name].Inputs.length)};
+				});
+
+				return {
+					Supported: (!data || !!origin) && !ruled && !bakes.length && !edits.length && !strokes.length && !areas.length && !(given.RoughGraph && typeof given.RoughGraph !== 'string'),
+					Graphs: graphs,
+					Args: made,
+					Level: level,
+					Oceanic: plates.map(function (one) {
+						return one.Oceanic ? 1 : 0;
+					}),
+					Radius: radius,
+					Relief: relief,
+					Lands: biomes || [],
+					Edited: edits.length > 0,
+					Rivers: function (p) {
+						rivers();
+
+						return riversMaking ? null : packOf(normalize(p));
+					}
+				};
+			},
+
 			/* finest: km, the finest that is asked (all by default): a globe of a few hundred texels a side asks for no hills. */
 			Elevation: function (direction, finest) {
 				return raise(normalize(direction), finest).Height;
@@ -4234,6 +4287,142 @@ Elemenx.Service('ScenePlanet', {
 	},
 
 	/*
+	 * What the card needs of the page to draw the picture of a square (ScenePictures; cheap: a few lookups a texel, made by a
+	 * worker): of each texel its river (Rivers: Far, Flow, its channel and valley; Far 1e30: none), where people live (Dwelt:
+	 * fields and houses round the settlements near, before the ground and the climate take of them, as PatchPicture has
+	 * them; the Use of its kind; the index of its kind in SettlementKinds), its sand and stone (Arid: the noise of Arid, and
+	 * its highway Far, 1e30: none); and the nearest river of each point of its grid of heights, margin texels more round it
+	 * (Grid: Far, Flow, Level, and what was changed of its height there: EditAt). RGBA floats.
+	 */
+	PatchSides: function (field, face, cu, cv, extent, size, margin) {
+		var scene = this;
+		var kinds = Object.keys(this.$Service('SceneTerrainGenerator').SettlementKinds);
+		var square = [face, cu, cv, extent, size];
+		var terrain = this.$Service('SceneTerrainGenerator');
+		var planet = field.Planet;
+		var face = square[0];
+		var cu = square[1];
+		var cv = square[2];
+		var extent = square[3];
+		var n = Math.max(2, Math.round(square[4]));
+		var step = extent / (n - 1);
+		var km = Math.PI / 4 * field.Radius;
+		var radius = field.Radius;
+		var rivers = new Float32Array(n * n * 4);
+		var dwelt = new Float32Array(n * n * 4);
+		var arid = new Float32Array(n * n * 4);
+		var ergs = this.Ergs = this.Ergs || this.$Service('Noise').Make({Type: 'simplex', Seed: 'ergs', Fractal: 'fbm', Octaves: 3});
+		var centre = unit(terrain.Face(face, cu, cv));
+		var nearTowns = extent * km * 0.71 < 160 && planet.Towns ? planet.Towns(centre).filter(function (town) {
+			return town.Far < extent * km * 0.71 + 45;
+		}) : null;
+		var i;
+		var k;
+
+		function unit (direction) {
+			var length = Math.sqrt(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]) || 1;
+
+			return [direction[0] / length, direction[1] / length, direction[2] / length];
+		}
+
+		function smooth (a, b, x) {
+			var t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+
+			return t * t * (3 - 2 * t);
+		}
+
+		function hash (x, y, salt) {
+			var h = Math.imul((x | 0) ^ Math.imul((y | 0) + 0x9e3779b9, 0x85ebca6b) ^ salt, 0xc2b2ae35);
+
+			h = Math.imul(h ^ (h >>> 15), 0x27d4eb2d);
+
+			return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+		}
+
+		function wave (x, y, salt) {
+			var fx = Math.floor(x);
+			var fy = Math.floor(y);
+			var tx = x - fx;
+			var ty = y - fy;
+			var sx = tx * tx * (3 - 2 * tx);
+			var sy = ty * ty * (3 - 2 * ty);
+			var top = hash(fx, fy, salt) + (hash(fx + 1, fy, salt) - hash(fx, fy, salt)) * sx;
+			var bottom = hash(fx, fy + 1, salt) + (hash(fx + 1, fy + 1, salt) - hash(fx, fy + 1, salt)) * sx;
+
+			return top + (bottom - top) * sy;
+		}
+
+		for (k = 0; k < n; k++) {
+			for (i = 0; i < n; i++) {
+				var up = unit(terrain.Face(face, cu - extent / 2 + i * step, cv - extent / 2 + k * step));
+				var o = (k * n + i) * 4;
+				var river = planet.River(up);
+				var road = planet.Highway(up);
+				var towns = nearTowns || (planet.Towns ? planet.Towns(up) : []);
+				var x = (cu - extent / 2 + i * step) * km;
+				var y = (cv - extent / 2 + k * step) * km;
+				var built = 0;
+				var farm = 0;
+				var kind = 'village';
+				var j;
+
+				rivers[o] = river ? river.Far : 1e30;
+				rivers[o + 1] = river ? river.Flow : 0;
+				rivers[o + 2] = river ? scene.RiverChannel(river.Flow) : 0;
+				rivers[o + 3] = river ? scene.RiverValley(river.Flow) : 1;
+
+				for (j = 0; j < towns.length; j++) {
+					var town = towns[j];
+					var far = Math.acos(Math.max(-1, Math.min(1, up[0] * town.Point[0] + up[1] * town.Point[1] + up[2] * town.Point[2]))) * radius;
+					var core = scene.Kind(town.Kind).Core * (0.8 + town.Size * 0.4);
+					var fields = scene.Kind(town.Kind).Fields * (0.7 + town.Size * 0.6);
+					var rag = (wave(x / 2.3, y / 2.3, 71) - 0.5) * 0.5 + (wave(x / 0.7, y / 0.7, 72) - 0.5) * 0.2;
+					var houses;
+
+					if (far > fields * 1.4) continue;
+
+					houses = 1 - smooth(core * 0.85, core * 1.1, far * (1 + rag * 0.4));
+					houses = Math.max(houses, (1 - smooth(core, core * 2.6, far * (1 + rag * 0.6))) * 0.45);
+
+					if (houses > built) {
+						built = houses;
+						kind = town.Kind;
+					}
+
+					farm = Math.max(farm, 1 - smooth(0.5, 1, far / fields + rag));
+				}
+
+				dwelt[o] = farm;
+				dwelt[o + 1] = built;
+				dwelt[o + 2] = scene.Kind(kind).Use / 255;
+				dwelt[o + 3] = Math.max(0, kinds.indexOf(kind));
+
+				arid[o] = smooth(0.45, 0.62, ergs.At(up[0] * radius / 90, up[1] * radius / 90, up[2] * radius / 90));
+				arid[o + 1] = (1 - arid[o]) * smooth(0.5, 0.35, ergs.At(up[0] * radius / 30 + 7, up[1] * radius / 30, up[2] * radius / 30));
+				arid[o + 2] = road ? road.Far : 1e30;
+			}
+		}
+
+		var side = n + (margin || 0) * 2;
+		var grid = new Float32Array(side * side * 4);
+		var low = [cu - extent / 2 - (margin || 0) * step, cv - extent / 2 - (margin || 0) * step];
+
+		for (k = 0; k < side; k++) {
+			for (i = 0; i < side; i++) {
+				var near = planet.River(terrain.Face(face, low[0] + i * step, low[1] + k * step));
+				var at = (k * side + i) * 4;
+
+				grid[at] = near ? near.Far : 1e30;
+				grid[at + 1] = near ? near.Flow : 0;
+				grid[at + 2] = near ? near.Level : 0;
+				grid[at + 3] = planet.EditAt ? planet.EditAt(terrain.Face(face, low[0] + i * step, low[1] + k * step)) : 0;
+			}
+		}
+
+		return {Rivers: rivers, Dwelt: dwelt, Arid: arid, Grid: grid, Margin: margin || 0};
+	},
+
+	/*
 	 * What stands on a square of a face of the globe of a field of Sphere, seen from over it (a proxy, as Voxy draws a far
 	 * land): its woods and its houses of its picture (PatchPicture, side a side), a shape of each. Its woods only on a square
 	 * of texels of 12 m or finer (farther, the Ground shader draws them, their crowns and gaps): each texel up to three crowns
@@ -4647,7 +4836,7 @@ Elemenx.Service('ScenePlanet', {
 	 * and the globe showed other lands than its ground.
 	 */
 	Work: function () {
-		var pool = this.$Service('Workers').Pool('ScenePlanet', {Math: true, Noise: true, Random: true, Pathfinding: true, Blueprints: true, Geometry: true, SceneTerrainGenerator: true, LayoutBlueprints: true, ScenePlanet: true, SceneFlora: true, NetworkBlueprints: true});
+		var pool = this.$Service('Workers').Pool('ScenePlanet', {Math: true, Noise: true, Random: true, Pathfinding: true, Blueprints: true, Geometry: true, SceneTerrainGenerator: true, LayoutBlueprints: true, ScenePlanet: true, SceneFlora: true, NetworkBlueprints: true}, 2);
 		var registry = this.$Service('SceneBiomes');
 
 		if (!pool.Lands && registry && registry.Registry) {

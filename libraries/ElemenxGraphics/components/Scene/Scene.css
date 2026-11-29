@@ -12,6 +12,12 @@
 	outline: none;
 	touch-action: none;
 	user-select: none;
+
+	/*
+	 * Its layers (the aim, the HUD, a wheel: z-index 1 to 5) stay within it. Regression: they rose over the side panels of a
+	 * Workspace that open over the page (z-index 3), the hotbars and the prompts of a game over the list of the demos.
+	 */
+	isolation: isolate;
 }
 
 .elemenx-scene:focus-visible {

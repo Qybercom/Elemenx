@@ -2123,7 +2123,7 @@ The classes the game components share, and the modifier `game` of `elemenx-windo
 ## Blueprint
 
 - `elemenx-blueprint`: `read-only`
-- `elemenx-blueprint-block`: `off`, `selected`, `wrong`
+- `elemenx-blueprint-block`: `active`, `off`, `selected`, `wrong`
 - `elemenx-blueprint-board`
 - `elemenx-blueprint-body`
 - `elemenx-blueprint-canvas`

@@ -346,4 +346,101 @@ describe('Contract: the screens of a Scene, pictures of a camera, a canvas, an i
 
 		expect(picture(20, 20).slice(0, 3)).toEqual([0, 255, 0]);
 	});
+
+	/*
+	 * Regression: each picture of a screen was drawn into a new canvas, hundreds of them waiting for the collector at once
+	 * (177 MB of a page of Orbit, as much of the card). What keeps its styles (a screen) is drawn again into one canvas;
+	 * what keeps none (SceneCinema keeps the picture) is given a new one each time.
+	 */
+	it('draws the pictures of a screen into one canvas, and a new one for what keeps no styles', async function () {
+		var scene = await mount('low');
+		var engine = scene.Engine();
+		var target = element('<div style="width: 40px; height: 20px; background: #f00"></div>');
+		var styles = {At: 0, List: null, Own: null, Dirty: [], Defaults: {}};
+
+		function drawn (given) {
+			return new Promise(function (resolve, reject) {
+				engine.Rasterize(target, 40, 20, function (error, canvas) {
+					if (error) reject(error);
+					else resolve(canvas);
+				}, given);
+			});
+		}
+
+		var first = await drawn(styles);
+
+		target.style.background = '#00f';
+		styles.List = null;
+
+		var second = await drawn(styles);
+
+		expect(second).toBe(first);
+		expect(Array.prototype.slice.call(second.getContext('2d').getImageData(20, 10, 1, 1).data, 0, 3)).toEqual([0, 0, 255]);
+		expect(await drawn(null)).not.toBe(first);
+		expect(await drawn(null)).not.toBe(await drawn(null));
+	});
+
+	/*
+	 * Regression: each screen of an element was drawn again five times a second, seen or not (the consoles of a ship seen
+	 * from outside): 19 pictures of SVG a second in Orbit, 400 MB of the page waiting for the collector. One not seen
+	 * keeps its last picture.
+	 */
+	it('draws a screen of an element again only while it is seen', async function () {
+		var scene = await mount('low');
+		var engine = scene.Engine();
+		var rasterize = engine.Rasterize;
+		var panel = element('<div id="screen-seen" style="width: 64px; height: 32px; background: #123; color: #fff">0</div>');
+		var drawn = 0;
+		var count = 0;
+
+		engine.Rasterize = function () {
+			drawn++;
+
+			return rasterize.apply(this, arguments);
+		};
+
+		scene.Add('screen', {ID: 'seen', X: 0, Y: 0, Lift: 1.5, Width: 1.6, Height: 0.9, Element: '#screen-seen', Every: 0});
+		scene.SetViewpoint({Target: [0, 1.5, 0], Yaw: 0, Pitch: 0, Distance: 2.4});
+
+		scene.Scene().Wanted = 2.4;
+		scene.Scene().Distance = 2.4;
+
+		/* Seen: each change drawn. */
+		expect(await waitFor(function () {
+			panel.textContent = String(++count);
+
+			frame(scene, 2);
+
+			return drawn >= 3;
+		}, 30000)).toBe(true);
+
+		/* Turned away from it: changes are not drawn. */
+		scene.SetViewpoint({Target: [0, 1.5, -40], Yaw: 180, Pitch: 0, Distance: 2.4});
+
+		frame(scene, 30);
+
+		await new Promise(function (done) {
+			setTimeout(done, 300);
+		});
+
+		var before = drawn;
+		var picture = engine.ScreenPicture(scene.Get('seen'), true);
+
+		panel.textContent = 'gone';
+
+		await new Promise(function (done) {
+			setTimeout(done, 100);
+		});
+
+		frame(scene, 10);
+
+		await new Promise(function (done) {
+			setTimeout(done, 300);
+		});
+
+		frame(scene, 10);
+
+		expect(drawn).toBe(before);
+		expect(picture && picture.Texture).toBeTruthy();
+	}, 90000);
 });

@@ -22,8 +22,9 @@
  *
  * Create(canvas, options) returns a renderer, or null where there is no WebGL2 (options: Alpha, Antialias, Ratio); its
  * Destroy lets go of all it made, its context kept with those let go and given back the oldest first only when the page
- * would have more than MostContexts (10) living and let go (Contexts: {Live, Released}; Release(room) gives them back):
- * giving one back waits for the card to finish all it was given.
+ * would have more than MostContexts (10) living and let go (Contexts: {Live, Released}; Release(room) gives them back),
+ * or ReleaseAfter (3000 ms) after the programs it was making are made (Later(lose)): giving one back waits for the card to
+ * finish all it was given.
  * - Program(vertex, fragment, behind): the shaders compiled (each one once), their uniforms found; an error of GLSL is thrown
  *   with its log. With options Patient the card does that in the background and nothing waits for it: Ready(program) tells
  *   whether it is done (one not done after options Patience ms, 10 s, is waited for then, one at a time half a second
@@ -40,8 +41,9 @@
  *   for a uniform sampler2D; Volume(size, data) a repeating block of size^3 RGBA bytes for a sampler3D; Cube(size) a cube of six faces for a samplerCube, which Bake(cube, program, uniforms)
  *   draws once: the program is Shaders.Quad with a fragment shader that takes the direction of each texel from
  *   cubeDirection(uFace, vQuad) (Chunks.Cube): a surface of noise computed once, sampled at every frame.
- * - Target(width, height, {Colors, Depth, DepthTexture, Float, Samples, Mipmaps}) returns textures to draw into: Textures,
- *   Depth (with DepthTexture), Begin(), End() (it resolves the samples and makes the mipmaps), Destroy(); CopyDepth() the
+ * - Target(width, height, {Colors, Depth, DepthTexture, Float, Exact, Samples, Mipmaps}) returns textures to draw into: Textures,
+ *   Depth (with DepthTexture), Begin(), End() (it resolves the samples and makes the mipmaps), Read(index, callback) (a color
+ *   read back with no wait: callback(error, data), bytes, or of Exact (floats of 32 bits, unfiltered) floats), Destroy(); CopyDepth() the
  *   depth drawn so far into the target drawn into now, copied into a depth texture it keeps ({Handle}; null on the canvas);
  *   Viewport(x, y, width, height) draws in a part of it. Texture takes options Float for an array of floats, Single for
  *   one byte a texel (a mask, read as .r), Srgb for the colors of a picture, Mipmaps, and Wrap and Filter of a sampler of glTF.
@@ -688,12 +690,34 @@ Elemenx.Service('Renderer', {
 	/* At most this many contexts in the page, living and let go (a browser keeps some 16, and loses the oldest past them). */
 	MostContexts: 10,
 
+	/*
+	 * A context let go given back this long after (milliseconds) the programs it was still making are made: the card has
+	 * finished all it was given by then, giving it back holds the page up no more. Regression: kept till the page had more
+	 * than MostContexts, each held all the card had of its scene; a page of tests of 24 scenes in a row had 9 of them, and its
+	 * graphics process 1.7 GB, not 0.5.
+	 */
+	ReleaseAfter: 3000,
+
 	/* Gives back the oldest contexts let go while the page would have more than MostContexts with room more of them. */
 	Release: function (room) {
 		var contexts = this.Contexts;
 
 		while (contexts.Released.length && contexts.Live + contexts.Released.length + (room || 0) > this.MostContexts)
 			contexts.Released.shift().loseContext();
+	},
+
+	/* One context let go given back ReleaseAfter later, unless given back before. */
+	Later: function (lose) {
+		var self = this;
+
+		window.setTimeout(function () {
+			var index = self.Contexts.Released.indexOf(lose);
+			if (index === -1) return;
+
+			self.Contexts.Released.splice(index, 1);
+
+			lose.loseContext();
+		}, this.ReleaseAfter);
 	},
 
 	Create: function (canvas, options) {
@@ -1713,13 +1737,17 @@ Elemenx.Service('Renderer', {
 
 				gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
 
+				/* Exact: floats of 32 bits, read as they are (no filter between them): numbers a shader works out, to read back (Read). */
+				if (settings.Exact)
+					gl.getExtension('EXT_color_buffer_float');
+
 				for (i = 0; i < count; i++) {
 					var handle = gl.createTexture();
 
 					gl.bindTexture(gl.TEXTURE_2D, handle);
-					gl.texImage2D(gl.TEXTURE_2D, 0, settings.Float ? gl.RGBA16F : gl.RGBA8, width, height, 0, gl.RGBA, settings.Float ? gl.FLOAT : gl.UNSIGNED_BYTE, null);
-					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, settings.Mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+					gl.texImage2D(gl.TEXTURE_2D, 0, settings.Exact ? gl.RGBA32F : settings.Float ? gl.RGBA16F : gl.RGBA8, width, height, 0, gl.RGBA, settings.Exact || settings.Float ? gl.FLOAT : gl.UNSIGNED_BYTE, null);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, settings.Exact ? gl.NEAREST : settings.Mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, settings.Exact ? gl.NEAREST : gl.LINEAR);
 					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 					gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, handle, 0);
@@ -1803,6 +1831,60 @@ Elemenx.Service('Renderer', {
 				/* One of its colors cleared to a value (the others kept). */
 				made.ClearColor = function (index, value) {
 					gl.clearBufferfv(gl.COLOR, index, value);
+				};
+
+				/*
+				 * One of its colors (index) read back with no wait of the page: copied into a buffer of the card, told when the card
+				 * has it (a fence), callback(error, data): RGBA bytes a texel (Uint8Array), of an Exact target its floats
+				 * (Float32Array), row by row from its bottom.
+				 */
+				made.Read = function (index, callback) {
+					var exact = !!settings.Exact;
+					var data = exact ? new Float32Array(width * height * 4) : new Uint8Array(width * height * 4);
+					var buffer = gl.createBuffer();
+					var sync;
+
+					gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
+					gl.readBuffer(gl.COLOR_ATTACHMENT0 + (index || 0));
+					gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+					gl.bufferData(gl.PIXEL_PACK_BUFFER, data.byteLength, gl.STREAM_READ);
+					gl.readPixels(0, 0, width, height, gl.RGBA, exact ? gl.FLOAT : gl.UNSIGNED_BYTE, 0);
+					gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+					gl.readBuffer(gl.COLOR_ATTACHMENT0);
+					gl.bindFramebuffer(gl.READ_FRAMEBUFFER, current.Target ? current.Target.Drawn : null);
+
+					sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+
+					gl.flush();
+
+					function wait () {
+						var status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync(sync, 0, 0);
+
+						if (status === gl.TIMEOUT_EXPIRED) {
+							setTimeout(wait, 4);
+
+							return;
+						}
+
+						gl.deleteSync(sync);
+
+						if (status === gl.WAIT_FAILED) {
+							gl.deleteBuffer(buffer);
+
+							callback(new Error('Elemenx Renderer: a target could not be read'));
+
+							return;
+						}
+
+						gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+						gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data);
+						gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+						gl.deleteBuffer(buffer);
+
+						callback(null, data);
+					}
+
+					setTimeout(wait, 0);
 				};
 
 				made.End = function () {
@@ -2216,7 +2298,10 @@ Elemenx.Service('Renderer', {
 				});
 
 				if (pending.length)
-					letGo(pending, 0);
+					letGo(pending, 0, function () {
+						if (lose)
+							self.Later(lose);
+					});
 
 				Object.keys(shaders).forEach(function (key) {
 					gl.deleteShader(shaders[key]);
@@ -2242,12 +2327,15 @@ Elemenx.Service('Renderer', {
 				if (lose)
 					self.Contexts.Released.push(lose);
 
+				if (lose && !pending.length)
+					self.Later(lose);
+
 				self.Release(0);
 			}
 		};
 
 		/* The programs still being made when it was let go: deleted as each is made (a minute at most), a few times a second. */
-		function letGo (handles, tries) {
+		function letGo (handles, tries, done) {
 			window.setTimeout(function () {
 				var left = handles.filter(function (handle) {
 					if (!gl.isContextLost() && tries < 240 && !gl.getProgramParameter(handle, parallel.COMPLETION_STATUS_KHR)) return true;
@@ -2257,8 +2345,9 @@ Elemenx.Service('Renderer', {
 
 					return false;
 				});
-				if (left.length)
-					letGo(left, tries + 1);
+
+				if (left.length) letGo(left, tries + 1, done);
+				else done();
 			}, 250);
 		}
 

@@ -121,6 +121,12 @@ describe('Contract: the weapons of a Scene: shots, what they hit, of what materi
 			}).length;
 		}
 
+		function held () {
+			return scene.Scene().Weapons.Shots.filter(function (shot) {
+				return shot.Source === 'me' && shot.Type.Kind === 'beam';
+			})[0];
+		}
+
 		try {
 			frames(scene, 3);
 
@@ -139,6 +145,15 @@ describe('Contract: the weapons of a Scene: shots, what they hit, of what materi
 			expect(beams()).toBe(1);
 			expect(scene.Scene().Yaw).toBeCloseTo(yaw, 6);
 
+			/* Regression: held by the trigger the beam burnt on at the point where it began; it turns with the view. */
+			var before = held().Way.slice();
+
+			scene.Scene().Yaw = yaw + 0.6;
+
+			frames(scene, 3);
+
+			expect(held().Way[0] * before[0] + held().Way[2] * before[2]).toBeLessThan(0.95 * Math.hypot(before[0], before[2]) * Math.hypot(held().Way[0], held().Way[2]));
+
 			pad.Trigger('right', 0);
 
 			frames(scene, 15);
@@ -148,6 +163,65 @@ describe('Contract: the weapons of a Scene: shots, what they hit, of what materi
 		finally {
 			pad.Destroy();
 		}
+	});
+
+	/*
+	 * Regression: the left button fired only while the pointer was taken; where the browser refuses to take it (a pane of an
+	 * application, a frame) the hero never fired. Refused once, the left button fires all the same.
+	 */
+	it('fires by the left button where the browser refuses to take the pointer', async function () {
+		var made = await mount('<SceneObject ID="me" Kind="unit" Model="test-crate" Size="1" X="0" Y="0" Weapon="laser" />');
+		var scene = made.Scene;
+		var asked = 0;
+		var target = {requestPointerLock: function () {
+			asked++;
+
+			return Promise.reject(new Error('refused'));
+		}, setPointerCapture: function () {}};
+
+		function press (kind) {
+			var event = {button: 0, clientX: 10, clientY: 10, pointerId: 7, pointerType: 'mouse', target: target, preventDefault: function () {}};
+
+			if (kind === 'down') scene.PointerDown(event);
+			else scene.PointerUp(event);
+		}
+
+		function beams () {
+			return scene.Scene().Weapons.Shots.filter(function (shot) {
+				return shot.Source === 'me' && shot.Type.Kind === 'beam';
+			}).length;
+		}
+
+		frames(scene, 3);
+
+		scene.Control('me');
+
+		frames(scene, 3);
+
+		/* The first press asks for the pointer, and fires not. */
+		press('down');
+		press('up');
+
+		await new Promise(function (done) {
+			setTimeout(done, 20);
+		});
+
+		expect(asked).toBe(1);
+		expect(scene.Scene().LockRefused).toBe(true);
+		expect(beams()).toBe(0);
+
+		/* Refused: the next press fires. */
+		press('down');
+
+		frames(scene, 10);
+
+		expect(beams()).toBe(1);
+
+		press('up');
+
+		frames(scene, 15);
+
+		expect(beams()).toBe(0);
 	});
 
 	it('hits what a ray meets first: a thing (its triangles, the side facing the shot), its material, a mark that stays; the rate holds the next', async function () {

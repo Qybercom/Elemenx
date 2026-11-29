@@ -28,6 +28,13 @@
  * surface it came over is drawn as its horizon (the far ground of the body).
  * The scene emits landing ({ID, Phase, Body, Latitude, Longitude, Altitude (km)}) at each phase: transfer, entry, approach,
  * hover, touchdown, landed, lift, climb, ascent, orbit, manual; and location ({ID, Location, Body}) when one is made.
+ * The phases are the states of a graph of states (Blueprints.Machine: blueprints/landing/phases, or PhasesGraph of the scene,
+ * or its Graphs['landing/phases']): each choice of the code of a landing is a transition of it, tested where the code stands
+ * (its Check: air-keys, air-phase, air-low, air-high, transfer, orbit-keys, airborne, flight-land-key, flight-take,
+ * flight-touch, flight-climb, flight-leave-plan, flight-leave-hand, flight-settle) by its Formula of the numbers there and the
+ * parameters of the graph (Keys, Approach, Low, Margin, Touch, Slow, Settle), doing its task (take-over, enter-location,
+ * to-space, into-orbit, into-air, release-orbit, into-air-by-hand, plan-land, take-over-plan, leave-location,
+ * leave-location-by-hand, settle); the commands (Land, ToOrbit, TakeOff) take it into a phase.
  * ToOrbit(ship) takes a ship near a body to its parking orbit by one curve, and round it by itself (a key of flight lets it
  * go); TakeOff ends on it too. ShipCommands(id) are the commands a ship has now (land with the markers of the body, takeoff,
  * orbit), ShipCommand(id, command, options) gives one: for the consoles and panels of a game (GameCommands); the buttons of
@@ -184,7 +191,8 @@ Elemenx.Trait('SceneLanding', {
 			})[0] || null;
 		}
 
-		function phase (hero, name) {
+		/* A phase of a landing told (the event landing), once: a ship of no landing of its own (a ship of a location) tells none. */
+		function told (hero, name) {
 			var landing = hero.Landing;
 			var body = landing ? scene.Objects[landing.Body] : null;
 			var place = landing && landing.Point ? latLon(landing.Point) : {Latitude: null, Longitude: null};
@@ -194,6 +202,114 @@ Elemenx.Trait('SceneLanding', {
 			landing.Phase = name;
 
 			self.$Emit('landing', {ID: hero.ID, Phase: name, Body: body ? body.ID : '', Latitude: place.Latitude, Longitude: place.Longitude, Altitude: landing.Height === undefined ? null : landing.Height});
+		}
+
+		/*
+		 * What a ship does as its phases go, the tasks of the transitions of the graph of phases: each a step of the code, told
+		 * what it needs by the board of the check (Board) and the ship (Agent).
+		 */
+		var phaseTasks = {
+			'take-over': function (request) {
+				request.Agent.Landing.Manual = true;
+			},
+			'enter-location': function (request) {
+				if (request.Agent.Landing.Manual)
+					request.Agent.Landing.Target = request.Board.Point;
+
+				enterLocation(request.Agent);
+			},
+			'to-space': function (request) {
+				toSpace(request.Agent);
+			},
+			'into-orbit': function (request) {
+				request.Agent.Landing = null;
+
+				intoOrbit(request.Agent, request.Board.Body, request.Board.Goal, request.Board.Final);
+			},
+			'into-air': function (request) {
+				intoAir(request.Agent, request.Board.Body, request.Board.At, request.Board.Way, false);
+			},
+			/* Off its orbit by hand: the ship of space as fast as it went. */
+			'release-orbit': function (request) {
+				request.Agent.Orbiting = null;
+				request.Agent.Ship.Throttle = 0.2;
+				request.Agent.Last = null;
+			},
+			'into-air-by-hand': function (request) {
+				var hero = request.Agent;
+				var board = request.Board;
+
+				hero.Landing = {Phase: '', Body: board.Body.ID, Target: vectors.Normalize(board.At), Rate: 1, View: {Wanted: scene.Wanted, Distance: scene.Distance}};
+
+				intoAir(hero, board.Body, board.At, board.Way, true);
+			},
+			/* L: down where it is (its plan land, under it). */
+			'plan-land': function (request) {
+				var air = request.Board.Air;
+
+				air.Plan = {Kind: 'land', To: [air.At[0] + air.Way[0] * 2, air.At[2] + air.Way[2] * 2]};
+			},
+			'take-over-plan': function (request) {
+				var air = request.Board.Air;
+
+				air.Plan = null;
+				air.Throttle = Math.min(1, Math.hypot(air.Way[0], air.Way[2]) / request.Board.Airspeed);
+			},
+			'leave-location': function (request) {
+				leaveLocation(request.Agent);
+			},
+			'leave-location-by-hand': function (request) {
+				leaveLocation(request.Agent, true);
+			},
+			/* On the ground: it stands there until it is told up. */
+			'settle': function (request) {
+				var air = request.Board.Air;
+
+				air.Landed = true;
+				air.Way = [0, 0, 0];
+				air.Plan = null;
+				air.Throttle = 0;
+			},
+			/* Out of the air (space, or round its orbit): no landing of its own now. */
+			'spaced': function (request) {
+				request.Agent.Landing = null;
+			},
+			'orbiting': function (request) {
+				request.Agent.Landing = null;
+			}
+		};
+
+		/*
+		 * The machine of the phases of a ship (Blueprints.Machine): of the graph of states landing/phases (PhasesGraph of the
+		 * scene, or its Graphs['landing/phases'], or the one of the library), made again when that changes. Each of its
+		 * transitions is a choice of the code where it stands (Check: the name of the place), its test of the numbers there.
+		 */
+		function machineOf (hero) {
+			var own = self.GraphOf('PhasesGraph', 'landing/phases');
+			var kept = hero.PhaseMachine;
+			var key = own || 'library';
+			if (kept && kept.Key === key) return kept.Machine;
+
+			hero.PhaseMachine = {Key: key, Machine: self.$Service('Blueprints').Machine(own || Elemenx.Resources('Blueprints', 'ElemenxGraphics/landing/phases'), {Agent: hero, Tasks: phaseTasks, Changed: function (change) {
+				told(hero, change.To);
+			}})};
+
+			return hero.PhaseMachine.Machine;
+		}
+
+		/* The machine where the landing of the ship is (the phase it was told last; none: space), its tasks not done again. */
+		function synced (hero) {
+			return machineOf(hero).Set(hero.Landing && hero.Landing.Phase || 'space');
+		}
+
+		/* A command takes it into a phase (Land, ToOrbit, TakeOff). */
+		function phase (hero, name) {
+			synced(hero).Go(name);
+		}
+
+		/* A choice of the code, by the graph: {To, Task, End} of the transition taken, or null. */
+		function choose (hero, check, board) {
+			return synced(hero).Check(check, board);
 		}
 
 		/*
@@ -271,8 +387,6 @@ Elemenx.Trait('SceneLanding', {
 
 			if (!scene.Surface)
 				engine.Land(body.ID, {Ship: hero.ID, Up: point, Altitude: height});
-
-			phase(hero, manual ? 'manual' : up ? 'ascent' : 'entry');
 		}
 
 		/*
@@ -310,12 +424,8 @@ Elemenx.Trait('SceneLanding', {
 			var look;
 			var thick = body && body.Look ? body.Look.Atmosphere[3] : 0;
 
-			/* A key of flight takes it over. */
-			if (!landing.Manual && (Math.abs(throttle) > 0.1 || Math.abs(nose) > 0.1 || Math.abs(turn) > 0.1)) {
-				landing.Manual = true;
-
-				phase(hero, 'manual');
-			}
+			/* A key of flight takes it over (the graph of phases: air-keys). */
+			choose(hero, 'air-keys', {Manual: !!landing.Manual, Keyed: Math.max(Math.abs(throttle), Math.abs(nose), Math.abs(turn))});
 
 			if (landing.Manual) {
 				air.Throttle = clamp(air.Throttle + throttle * elapsed * 0.5, 0, 1);
@@ -390,22 +500,15 @@ Elemenx.Trait('SceneLanding', {
 
 			hero.Thrust = look.Thrust;
 
-			if (!landing.Manual && !going)
-				phase(hero, over > 12 ? 'entry' : 'approach');
+			/* Its plan down: high its entry, low its approach (air-phase). */
+			choose(hero, 'air-phase', {Manual: !!landing.Manual, Going: !!going, Over: over});
 
-			/* Down low: the location under it. */
-			if (over <= LOW + 1e-6 && !going) {
-				if (landing.Manual)
-					landing.Target = point;
+			/* Down low: the location under it (air-low). */
+			var taken = choose(hero, 'air-low', {Manual: !!landing.Manual, Going: !!going, Over: over, Point: point});
+			if (taken && taken.End) return;
 
-				enterLocation(hero);
-
-				return;
-			}
-
-			/* High: in space again (a plan goes up to its parking orbit, the player out of the air). */
-			if (air.Height >= (landing.Manual ? topOf(body) + 2 : entry.Parking))
-				toSpace(hero);
+			/* High: in space again, a plan up to its parking orbit, the player out of the air (air-high). */
+			choose(hero, 'air-high', {Manual: !!landing.Manual, Height: air.Height, Top: topOf(body), Parking: entry.Parking});
 		}
 
 		/*
@@ -778,8 +881,6 @@ Elemenx.Trait('SceneLanding', {
 			scene.Wanted = scene.Distance = landing.Far ? landing.Far * 1000 : length * 3.2;
 
 			self.$Emit('location', {ID: id, Location: location, Body: body.ID});
-
-			phase(hero, landing.Manual ? 'manual' : 'hover');
 		}
 
 		/*
@@ -1050,13 +1151,7 @@ Elemenx.Trait('SceneLanding', {
 				hero.Landing = null;
 
 				intoOrbit(hero, body, hero.Ship.At, vectors.Scale(vectors.Normalize(toWorld(body, air.Track)), orbitSpeed(body, landing.Height) * scale));
-
-				return;
 			}
-
-			phase(hero, 'space');
-
-			hero.Landing = null;
 		}
 
 		/*
@@ -1156,19 +1251,8 @@ Elemenx.Trait('SceneLanding', {
 
 			engine.PlaceShip(hero, vehicle, vectors.Add(body.World, at), axes.Right, axes.Up, axes.Ahead);
 
-			if (t < 1) return;
-
-			/* On the parking orbit: round it from now on. */
-			if (landing.Orbit) {
-				hero.Landing = null;
-
-				intoOrbit(hero, body, goal, end);
-
-				return;
-			}
-
-			/* At the top of the air: on along the glide, in the air. */
-			intoAir(hero, body, vectors.Scale(start, body.Radius + top), way, false);
+			/* There: round the parking orbit from now on, or on along the glide in the air from the top of it (transfer). */
+			choose(hero, 'transfer', {Arrived: t >= 1, Orbit: !!landing.Orbit, Body: body, Goal: goal, Final: end, At: landing.Orbit ? null : vectors.Scale(start, body.Radius + top), Way: way});
 		}
 
 		/* How fast a body is gone round at a height over it (km/s, real): of the pull of its surface (Gravity of its Info). */
@@ -1192,10 +1276,6 @@ Elemenx.Trait('SceneLanding', {
 
 			hero.Orbiting = {Body: body.ID, U: u, V: vectors.Normalize(v), Radius: radius, Angle: 0, Rate: vectors.Length(way) / radius};
 			hero.Landing = {Phase: 'transfer', Body: body.ID};
-
-			phase(hero, 'orbit');
-
-			hero.Landing = null;
 		}
 
 		/* A step round the orbit; a key of flight lets it go. */
@@ -1233,12 +1313,8 @@ Elemenx.Trait('SceneLanding', {
 
 			engine.PlaceShip(hero, hero.Values.Vehicle, vectors.Add(body.World, at), right, hero.Ship.Up, ahead);
 
-			/* Off it by hand: the ship of space as fast as it went. */
-			if (flown) {
-				hero.Orbiting = null;
-				hero.Ship.Throttle = 0.2;
-				hero.Last = null;
-			}
+			/* Off it by hand (orbit-keys). */
+			choose(hero, 'orbit-keys', {Flown: !!flown});
 
 			return true;
 		}
@@ -1272,6 +1348,7 @@ Elemenx.Trait('SceneLanding', {
 			var dir;
 			var flat;
 			var speedUp;
+			var taken;
 			var axes;
 			var pitch;
 			var bank;
@@ -1293,20 +1370,9 @@ Elemenx.Trait('SceneLanding', {
 				scene.Ground.Target = air.At.slice();
 			}
 
-			/* L: down where it is (its plan land, under it). */
-			if (keys.KeyL && !air.Landed && !(air.Plan && air.Plan.Kind === 'land')) {
-				air.Plan = {Kind: 'land', To: [air.At[0] + air.Way[0] * 2, air.At[2] + air.Way[2] * 2]};
-
-				phase(hero, 'hover');
-			}
-
-			/* A key of flight takes it over from its plan. */
-			if (air.Plan && (Math.abs(forward) > 0.1 || Math.abs(turn) > 0.1 || Math.abs(lift) > 0.1)) {
-				air.Plan = null;
-				air.Throttle = Math.min(1, Math.hypot(air.Way[0], air.Way[2]) / settings.Airspeed);
-
-				phase(hero, 'manual');
-			}
+			/* L: down where it is, its plan land under it (flight-land-key); a key of flight takes it over from its plan (flight-take). */
+			choose(hero, 'flight-land-key', {KeyL: !!keys.KeyL, Landed: !!air.Landed, Planned: !!(air.Plan && air.Plan.Kind === 'land'), Air: air});
+			choose(hero, 'flight-take', {Plan: !!air.Plan, Keyed: Math.max(Math.abs(forward), Math.abs(turn), Math.abs(lift)), Air: air, Airspeed: settings.Airspeed});
 
 			floor = floorAt(air.At[0], air.At[2]);
 			over = air.At[1] - floor;
@@ -1331,7 +1397,7 @@ Elemenx.Trait('SceneLanding', {
 				if (apart < 3 && flying < 1.5) {
 					wanted[1] = -clamp(over * 0.3, 0.6, 6);
 
-					phase(hero, 'touchdown');
+					choose(hero, 'flight-touch', {Apart: apart, Flying: flying});
 				}
 				else {
 					wanted[1] = clamp((floor + Math.max(settings.Hover, Math.min(over, apart * 0.6)) - air.At[1]) * 0.5, -settings.Climb, settings.Climb);
@@ -1346,22 +1412,19 @@ Elemenx.Trait('SceneLanding', {
 					wanted = vectors.Scale(dir, top * smooth(0, 1, (over - settings.Hover) / (settings.Hover * 4)));
 					wanted[1] = Math.max(settings.Climb, Math.hypot(air.Way[0], air.Way[2]) * 0.45);
 
-					phase(hero, 'climb');
+					choose(hero, 'flight-climb', {Forward: !!plan.Forward});
 				}
 
-				if (scene.Location && over > entry.Exit * 1000) {
-					leaveLocation(hero);
+				/* High enough over the location: up into the air (flight-leave-plan). */
+				taken = choose(hero, 'flight-leave-plan', {Located: !!scene.Location, Over: over, Exit: entry.Exit * 1000});
 
-					return;
-				}
+				if (taken && taken.End) return;
 			}
 			else {
-				/* Flown up out of the location by hand: in the air over the surface. */
-				if (scene.Location && hero.Landing && air.Way[1] > 0 && over > entry.Exit * 1000) {
-					leaveLocation(hero, true);
+				/* Flown up out of the location by hand: in the air over the surface (flight-leave-hand). */
+				taken = choose(hero, 'flight-leave-hand', {Located: !!scene.Location, Landing: !!hero.Landing, Rising: air.Way[1], Over: over, Exit: entry.Exit * 1000});
 
-					return;
-				}
+				if (taken && taken.End) return;
 
 				air.Throttle = clamp(air.Throttle + forward * elapsed * 0.6, -0.3, 1);
 
@@ -1395,14 +1458,8 @@ Elemenx.Trait('SceneLanding', {
 				if (air.Way[1] < 0)
 					air.Way[1] = 0;
 
-				if (flat < 4 && wanted[1] <= 0 && !air.Landed) {
-					air.Landed = true;
-					air.Way = [0, 0, 0];
-					air.Plan = null;
-					air.Throttle = 0;
-
-					phase(hero, 'landed');
-				}
+				/* Slow enough, not asked up: it stands there until it is told up (flight-settle). */
+				choose(hero, 'flight-settle', {Flat: flat, Wanted: wanted[1], Landed: !!air.Landed, Air: air});
 			}
 
 			if (air.Landed && wanted[1] > 0.1)
@@ -1565,16 +1622,10 @@ Elemenx.Trait('SceneLanding', {
 
 			scale = body.Size / body.Radius;
 			at = vectors.Scale(toBody(body, vectors.Subtract(hero.World, body.World)), 1 / scale);
-
-			if (vectors.Length(at) - body.Radius > topOf(body)) return;
-
 			way = vectors.Scale(toBody(body, hero.Ship.Way), 1 / scale);
 
-			if (vectors.Dot(way, vectors.Normalize(at)) > 0) return;
-
-			hero.Landing = {Phase: '', Body: body.ID, Target: vectors.Normalize(at), Rate: 1, View: {Wanted: scene.Wanted, Distance: scene.Distance}};
-
-			intoAir(hero, body, at, way, true);
+			/* Under the top of its air, going down (airborne). */
+			choose(hero, 'airborne', {Height: vectors.Length(at) - body.Radius, Top: topOf(body), Descent: vectors.Dot(way, vectors.Normalize(at)), Body: body, At: at, Way: way});
 		}
 
 		/* A step over the surface the ship flies over (Scene: surfaceStep). */
@@ -1684,6 +1735,14 @@ Elemenx.Trait('SceneLanding', {
 
 			self.LandingOpen = false;
 			scene.Picking = '';
+
+			/*
+			 * Down to it: the programs of the pictures of its ground begun now, behind (tens of seconds the first time, of the cache
+			 * of the browser after); the workers paint them till then. Regression: begun as a ship came near a body, they took the
+			 * card from a scene that only looked at it, its globe came late.
+			 */
+			if (engine.WarmPictures)
+				engine.WarmPictures(body);
 
 			phase(hero, 'transfer');
 

@@ -15,7 +15,8 @@
 
 Методы:
 - Define(name, recipe), Get(name), Has(name), Names(group);
-- Bake(renderer, name, params) — плитка на этом рендерере: {Color (альбедо в sRGB, шероховатость в a), Surface (нормаль xy, высота, свет), Metres, Size, Name}; для тех же params делается один раз. Кроме своих параметров рецепта params принимает Seed и Size (меньше — для быстрого просмотра). Запекание в два прохода: цвет и высота, затем нормаль по соседним текселям высоты. Forget(renderer, name) выбрасывает плитку;
+- Bake(renderer, name, params) — плитка на этом рендерере: {Color (альбедо в sRGB, шероховатость в a), Surface (нормаль xy, высота, свет), Metres, Size, Name}; для тех же params делается один раз. Кроме своих параметров рецепта params принимает Seed и Size (меньше — для быстрого просмотра). Запекание в два прохода: цвет и высота, затем нормаль по соседним текселям высоты. Forget(renderer, name) выбрасывает плитку любого размера; Keyed(name, params) — по чему плитка узнаётся ({Key, Values, Size, Slot}: Slot — её имя, а при размере не из рецепта name@size); Let(renderer, slot) выбрасывает одну хранимую плитку;
+- Array(renderer, names, params) — плитки names как слои двух текстур-массивов ({Color, Surface, Layers, Metres}) для земли из многих материалов. Плитки с размером не из рецепта отпускаются, как только скопированы в массив (рисует их только он); массив тех же материалов другого размера заменяет прежний. Сцена просит размер по тому, как землю видно: тексели ближайшей земли под глазом на экране (вдвое с запасом), степень двойки от 64 до размера рецепта; растёт сразу, уменьшается, когда хватает вчетверо меньшего 30 секунд. Раньше плитки были 1024 на высоте сотен метров и лежали на видеокарте дважды — около 170 МБ в Orbit над местом;
 - Chunk() — GLSL помощников и tex_sample(color, surface, place, metres, ...), которым земля берёт плитку: два слоя плитки, повёрнутых и сдвинутых друг относительно друга и смешанных шумом места, чтобы глаз не находил сетки;
 - Source(name) — фрагментный шейдер запекания рецепта.
 
@@ -33,9 +34,11 @@ Bake возвращает null, пока видеокарта ещё собир�
 - `Has(name)`
 - `Names(group)`
 - `Source(name)`
+- `Keyed(name, params)`
 - `Bake(renderer, name, params)`
 - `Array(renderer, names, params)`
 - `Forget(renderer, name)`
+- `Let(renderer, slot)`
 - `Chunk(layered)`
 
 ## Тесты
@@ -43,9 +46,10 @@ Bake возвращает null, пока видеокарта ещё собир�
 - [bakes a recipe into a tile that repeats with no seam, with mipmaps, once for the same params](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L51) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
 - [bakes no tile nor array till its programs are made, then bakes them](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L104) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
 - [keeps the arrays of grounds asked in turn, and gives back the textures of one it lets go](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L144) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
-- [reads a tile the same from pixel to pixel where a pixel covers many tiles, and noises finer than a pixel as their mean](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L196) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
-- [shows a texture in TextureLab as a tile or a ground, a slider for each param, and tells change](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L244) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
-- [draws the materials of a ground that name a texture with their tiles, a layer each, bound to its land](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L284) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
+- [lets go of the tiles of a size of their own once in their array, and of the array of the same materials at another size](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L198) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
+- [reads a tile the same from pixel to pixel where a pixel covers many tiles, and noises finer than a pixel as their mean](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L277) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
+- [shows a texture in TextureLab as a tile or a ground, a slider for each param, and tells change](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L325) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
+- [draws the materials of a ground that name a texture with their tiles, a layer each, bound to its land](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js#L365) — `libraries/ElemenxGraphics/services/SceneTextures/SceneTextures.test.js`
 - [defines the materials and the textures of their resources, one of an Application in the place of one of them](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/blueprints.test.js#L967) — `tests/regression/blueprints.test.js`
 - [draws a road by the materials of its surfaces and the ground by its own, all of them compiled](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene-roads.test.js#L114) — `tests/regression/library-scene-roads.test.js`
 - [keeps from the shaders what would blur, flicker or show as noise](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L2334) — `tests/regression/library-scene.test.js`

@@ -22,9 +22,10 @@
 	width: 220px;
 }
 
+/* As tall as the rest, shared alike with a graph open over it (DemoGraph): a tall graph never pushes the scene out of the page. */
 .scene-demo-scene {
 	position: relative;
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	min-height: 240px;
 	overflow: hidden;
 	border-radius: var(--elemenx-radius-large);

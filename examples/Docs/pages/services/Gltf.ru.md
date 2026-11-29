@@ -5,10 +5,15 @@ glTF 2.0 и GLB — модели из других программ (Blender и 
 
 Чужой файл читается осторожно: accessor, читающий за пределами своего буфера, индекс за пределами вершин, узел, который дважды чей-то ребёнок или входит в цикл, поток meshopt с недопустимым шагом — ошибки с описанием. Accessor без буфера держит не больше MaxValues чисел (16 777 216; опция MaxValues у Parse), буфер meshopt — не больше MaxBytes (1 ГБ; опция MaxBytes). Файлы, которые называет .gltf, берутся рядом с ним или по http(s); адреса других схем (javascript:, file:, blob:) не загружаются.
 
+Картинки модели: у каждой картинки после Load есть её байты (Data), средний цвет (Mean), она же в 32×32 (Tiny) и её размер (Width, Height); распакованную картинку Load отпускает сразу, как прочтёт. Unpack(image, callback, size) распаковывает картинку из байтов в ImageBitmap (вызовы, пришедшие во время распаковки, ждут ту же). С size картинка распаковывается уменьшенной, длинной стороной не больше size (если её размер уже известен и больше); такая картинка принадлежит вызвавшему, на image не хранится, и закрыть её надо самому. Let(image) отпускает распакованную картинку, когда она уже на видеокарте (картинка 1024×1024 — 4 МБ). Сцена делает текстуру модели такой, какой модель видна: сначала из 32×32 (Tiny), потом степенью двойки от 64 до размера картинки — по тому, сколько пикселей модель занимает на экране (наибольшее за последние 30 секунд, engine.SizedFor), и уменьшает её, когда модель видна вчетверо меньше. Раньше каждая текстура лежала на видеокарте целиком: в Orbit 96 картинок 1024×1024, около 500 МБ, у кораблей в несколько пикселей. Tiny(picture) — картинка в 32×32 байтах ({Size, Data}).
+
 ## Методы
 
 - `Parse(data, callback, options)`
 - `Load(url, callback)`
+- `Unpack(image, callback, size)`
+- `Let(image)`
+- `Tiny(picture)`
 - `Write(asset, options)`
 - `Meshopt(mode, source, count, stride, filter)`
 
@@ -58,4 +63,4 @@ glTF 2.0 и GLB — модели из других программ (Blender и 
 - [bakes a long clip in steps, and joins the pieces of a location by material](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14004) — `tests/regression/library-scene.test.js`
 - [reads the clip of an FBX as text and lays it on another skeleton, by what its bones are](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14030) — `tests/regression/library-scene.test.js`
 
-+13 ещё в тех же файлах
++16 ещё в тех же файлах

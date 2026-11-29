@@ -1363,23 +1363,11 @@ Elemenx.Service('SceneModels', {
 
 	/* A picture in a few pixels, to read: its bytes by rows of Size; null with no page or no picture. */
 	Tiny: function (image) {
-		var size = 32;
-		var context;
-		var canvas;
-
 		if (image && image.Tiny) return image.Tiny;
 
-		if (!image || !image.Picture || typeof document === 'undefined') return null;
+		if (!image || !image.Picture) return null;
 
-		canvas = document.createElement('canvas');
-		canvas.width = canvas.height = size;
-		context = canvas.getContext('2d', {willReadFrequently: true});
-
-		if (!context) return null;
-
-		context.drawImage(image.Picture, 0, 0, size, size);
-
-		image.Tiny = {Size: size, Data: context.getImageData(0, 0, size, size).data};
+		image.Tiny = this.$Service('Gltf').Tiny(image.Picture);
 
 		return image.Tiny;
 	},

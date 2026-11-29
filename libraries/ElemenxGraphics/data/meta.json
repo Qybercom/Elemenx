@@ -1124,6 +1124,42 @@
 					"Description": "How fast a ship may go near ships of another team (Distance, Top -> Top, Lock): a generator graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/masslock)."
 				},
 				{
+					"Name": "CruiseGraph",
+					"Type": "json",
+					"Default": null,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "How fast a ship may go by how high it is over the body nearest (Height km, Metre -> Top; parameters Speed, Cruise of its Vehicle): a generator graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/cruise)."
+				},
+				{
+					"Name": "GroundPictures",
+					"Type": "bool",
+					"Default": true,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "The pictures of the squares of a planet (its colors, relief, woods, fields, snow) drawn by the card (ScenePictures) once its programs are made, the workers finding only what it needs of the page; false: painted by the workers alone (ScenePlanet.PatchPicture), as a planet no shader is made of is."
+				},
+				{
+					"Name": "PhasesGraph",
+					"Type": "json",
+					"Default": null,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "The phases of a landing and what takes a ship from one to another (Blueprints.Machine: each transition a choice of SceneLanding where it stands, its test of the numbers there, its task): a states graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/landing/phases)."
+				},
+				{
+					"Name": "TravelGraph",
+					"Type": "json",
+					"Default": null,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "The phases of a way far at once of a ship (enter, inside, exit, done) and what takes it from one to the next (Blueprints.Machine, each transition a choice of travelStep, its task): a states graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/travel)."
+				},
+				{
 					"Name": "StarsGraph",
 					"Type": "json",
 					"Default": null,
@@ -1387,6 +1423,15 @@
 					"Schema": null,
 					"Body": false,
 					"Description": "Holds the time."
+				},
+				{
+					"Name": "TimeScale",
+					"Type": "number",
+					"Default": 1,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "How fast the time of the game goes: 1 as the clock, 0.15 nearly still (a wheel of weapons open), 0 stopped; the view and the behaviours keep to the clock."
 				},
 				{
 					"Name": "Loader",
@@ -3087,6 +3132,8 @@
 				"Bake(renderer, name, params)",
 				"Array(renderer, names, params)",
 				"Forget(renderer, name)",
+				"Keyed(name, params)",
+				"Let(renderer, slot)",
 				"Chunk(layered)",
 				"Source(name)"
 			],
@@ -3268,6 +3315,9 @@
 				"Parse(data, callback, options)",
 				"Load(url, callback)",
 				"Write(asset, options)",
+				"Unpack(image, callback, size)",
+				"Let(image)",
+				"Tiny(picture)",
 				"Meshopt(mode, source, count, stride, filter)"
 			],
 			"Sample": {}
@@ -3912,7 +3962,7 @@
 				"Heights(options, face, size, row, rows)",
 				"Drainage(heights, size, least, source)",
 				"DrainageWays(heights, size, least)",
-				"RiversOf(options)",
+				"RiversSourceOf(options)",
 				"UseRivers(key, rivers)",
 				"UseData(key, data)",
 				"AddTiles(key, names)",
@@ -3955,6 +4005,28 @@
 				"Warmth(celsius)",
 				"SurfaceType(type)",
 				"Giant(type)"
+			],
+			"Sample": {}
+		},
+		{
+			"Name": "ScenePictures",
+			"Kind": "Service",
+			"Group": "",
+			"Icon": "",
+			"Description": "The ground of a planet worked out by the card, as ScenePlanet works it out, its graphs made GLSL.",
+			"Props": [],
+			"Slots": [],
+			"Container": false,
+			"Children": [],
+			"Current": "",
+			"Events": [],
+			"EventDescriptions": {},
+			"Methods": [
+				"Source(planet)",
+				"Ready(renderer, planet)",
+				"Picture(renderer, field, square, callback, keep, sides)",
+				"Heights(renderer, field, square, callback)",
+				"Raise(renderer, field, square, given)"
 			],
 			"Sample": {}
 		},

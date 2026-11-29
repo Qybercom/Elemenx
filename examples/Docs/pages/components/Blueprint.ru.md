@@ -29,6 +29,8 @@ EditCheck (action, target) решает, что можно читателю; fal
 
 Ширина палитры меняется перетаскиванием её края и запоминается (EditorPanes, ключ blueprint).
 
+Active — то, что владелец сейчас выполняет в графе: id блоков (состояние, в котором находится машина состояний; задачи дерева поведения, которые сейчас идут). Такие блоки подсвечиваются как работающие (класс `active`).
+
 ## Свойства
 
 | Свойство | По умолчанию |
@@ -39,6 +41,7 @@ EditCheck (action, target) решает, что можно читателю; fal
 | `ReadOnly` | `false` |
 | `EditCheck` | `null` |
 | `Errors` | `null` |
+| `Active` | `null` |
 | `Comments` | `'caption'` |
 | `Label` | `''` |
 
@@ -88,4 +91,4 @@ EditCheck (action, target) решает, что можно читателю; fal
 - [burns a star as its Blueprint says at each time: the prominences of the library rise and fall by a Curve of the Time, as much as its Activity](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/traits/SceneDeepSpace/SceneDeepSpace.test.js#L341) — `libraries/ElemenxGraphics/traits/SceneDeepSpace/SceneDeepSpace.test.js`
 - [moves its prominences on by their speed a step at a time, however the speed changes, faster as the Speed of its Blueprint says](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/traits/SceneDeepSpace/SceneDeepSpace.test.js#L430) — `libraries/ElemenxGraphics/traits/SceneDeepSpace/SceneDeepSpace.test.js`
 
-+18 ещё в тех же файлах
++19 ещё в тех же файлах

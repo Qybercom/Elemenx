@@ -854,10 +854,6 @@ Elemenx.Trait('SceneWeapons', {
 
 					if (!holder || state.Clock > shot.Until) return false;
 
-					/* The beam of the hero held by the button goes where the view looks. */
-					if (shot.Source === gunnerID() && state.Holding)
-						aimFromView(shot);
-
 					/* One that tracks (Track: the lance) stays on its target as it burns, from the muzzle of its ship as it goes. */
 					/*
 					 * One that tracks holds its target while it is in its reach (by where their steps have them: drawn, in this step
@@ -1049,7 +1045,7 @@ Elemenx.Trait('SceneWeapons', {
 		 */
 		function padTrigger () {
 			var shooter = gunner();
-			if (!shooter || !shooter.Turret && shooter.Object.Values.Vehicle) return false;
+			if (!shooter || !shooter.Turret && shooter.Object.Values.Vehicle || scene.PadTaken && scene.PadTaken.rt) return false;
 
 			return self.$Service('InputDevices').Axes().RightTrigger > 0.5;
 		}
@@ -1075,8 +1071,14 @@ Elemenx.Trait('SceneWeapons', {
 					return shot.Source === shooter.ID && shot.Type === type;
 				})[0];
 
+				/*
+				 * It goes where the view looks now, whatever holds it (the button, the trigger of a pad). Regression: held by the
+				 * trigger it burnt on at the point where it began.
+				 */
 				if (held) {
 					held.Until = state.Clock + 0.12;
+
+					aimFromView(held);
 
 					return true;
 				}
@@ -1634,13 +1636,16 @@ Elemenx.Trait('SceneWeapons', {
 			engine.WeaponsMarked(id, true);
 	},
 
-	/* The left button fires the weapon of the hero (or the turret it mans) while the pointer is taken. */
+	/*
+	 * The left button fires the weapon of the hero (or the turret it mans) while the pointer is taken, or always where the
+	 * browser refused to take it (LockRefused of the scene).
+	 */
 	WeaponsPointer: function (kind, event) {
 		var scene = this.Scene();
 		var engine = this.Engine();
 		var hero = scene.Hero ? scene.Objects[scene.Hero] : null;
 
-		if (!engine || !engine.WeaponsHold || !hero || !(engine.HeroGunner && engine.HeroGunner()) || event.button !== 0 && kind === 'down' || !this.Captured()) {
+		if (!engine || !engine.WeaponsHold || !hero || !(engine.HeroGunner && engine.HeroGunner()) || event.button !== 0 && kind === 'down' || !this.Captured() && !scene.LockRefused) {
 			if (kind === 'up' && engine && engine.WeaponsHold)
 				engine.WeaponsHold(false);
 

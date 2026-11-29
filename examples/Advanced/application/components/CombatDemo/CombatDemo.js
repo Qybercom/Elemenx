@@ -349,5 +349,13 @@ Elemenx.Component('CombatDemo', {
 	CombatSpell: function (name) {
 		if (typeof this[name] === 'function')
 			this[name]();
+	},
+	/* The wheel (LB or Q held): a weapon of its inner ring is taken, a spell of its outer ring cast. */
+	CombatWheeled: function (event) {
+		var chosen = event && event.detail ? event.detail : event;
+		if (!chosen) return;
+
+		if (chosen.Ring === 'outer') this.CombatSpell(chosen.Value);
+		else this.CombatWeaponChosen(chosen.Value);
 	}
 });

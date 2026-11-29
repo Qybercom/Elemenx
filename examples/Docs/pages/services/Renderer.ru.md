@@ -11,6 +11,10 @@ Patch(source, from, to) — шейдер, в котором текст from за
 
 Chunks.SkyLight — свет неба вдоль направления: `skyLight(way, spread, sky, ground, sun, gain)` (spread 0 — зеркало, 1 — то, что освещено со всех сторон; sky — свет неба, ground — свет земли, sun — направление на солнце, gain — во сколько раз небо вдоль направления ярче среднего). Сам по себе он только смешивает землю и небо; тот же текст стоит в Chunks.Lights. Replaces рендерера ({текст: что встаёт на его место}; программа хранится по тексту уже с подстановками, так что другая подстановка даёт другую программу) подставляет свои тексты в каждый шейдер, который он собирает или проверяет: так Scene ставит на место SkyLight свой граф света неба.
 
+Target с Exact — цель из 32-битных чисел без фильтрации (то, что считает шейдер, чтобы прочитать назад). Read(index, callback) у цели читает её цвет назад без остановки страницы: через буфер видеокарты и fence, callback(error, data) — байты, у Exact — числа Float32Array, строки снизу.
+
+Отпущенный контекст отдаётся браузеру и сам, через ReleaseAfter (3000 мс) после того, как доделаны программы, которые он ещё собирал (Later(lose)): к этому времени видеокарта закончила его работу, и возврат страницу не держит. Раньше отпущенные контексты держались, пока на странице их не станет больше MostContexts, и каждый держал всю память видеокарты своей сцены: в тесте из 24 сцен подряд их набиралось 9, а процесс видеокарты занимал 1,7 ГБ.
+
 ## Методы
 
 - `Camera(options)`
@@ -18,6 +22,7 @@ Chunks.SkyLight — свет неба вдоль направления: `skyLig
 - `Work()`
 - `CloudBlock(size)`
 - `Release(room)`
+- `Later(lose)`
 - `Create(canvas, options)`
 
 ## Пример
@@ -118,6 +123,6 @@ Chunks.SkyLight — свет неба вдоль направления: `skyLig
 - [is put by a Scene in place of SkyLight of the Renderer, a function of GLSL of the graph](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/sky-light.test.js#L74) — `tests/regression/sky-light.test.js`
 - [lets go of all its meshes with it, one let go twice taking no other off its list](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L21) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
 - [gives the contexts of renderers let go back only past MostContexts of the page, the oldest first](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L54) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
-- [makes a texture of one byte a texel with Single, its rows as long as they are](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L100) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
+- [gives the context of a renderer let go back ReleaseAfter later, though the page has room for it](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L104) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
 
-+77 ещё в тех же файлах
++80 ещё в тех же файлах

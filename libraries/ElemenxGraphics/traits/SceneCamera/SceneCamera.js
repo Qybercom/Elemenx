@@ -191,13 +191,15 @@ Elemenx.Trait('SceneCamera', {
 
 		/*
 		 * What shakes the view of the hero, a turn of it of the graph of the shake: a blast near (it fades), its engine (the rpm
-		 * of the car it drives), the road under it (how fast its springs go). {Pitch, Yaw, Roll}, radians.
+		 * of the car it drives), the road under it (how fast its springs go). {Pitch, Yaw, Roll}, radians. Trauma of the
+		 * vehicle (1): the share of the shake of its engine and its road it takes (0, none; a blast shakes it still).
 		 */
 		engine.Trauma = function (focus, elapsed) {
 			var car = focus && focus.Car;
 			var settings = focus && focus.Values.Vehicle || {};
 			var strokes = focus && focus.Strokes || null;
 			var jolt = 0;
+			var share;
 			var made;
 
 			if (strokes && scene.Strokes && elapsed > 0)
@@ -209,7 +211,8 @@ Elemenx.Trait('SceneCamera', {
 
 			if (!scene.Blast && !car) return null;
 
-			made = engine.CameraShake({Time: scene.Seconds, Seed: 3, Elapsed: elapsed, Blast: scene.Blast || 0, Rpm: car ? Math.min(1, (car.Rpm || 0) / Math.max(1, Number(settings.Redline) || 7500)) : 0, Jolt: jolt});
+			share = settings.Trauma === undefined || settings.Trauma === null || settings.Trauma === '' || isNaN(Number(settings.Trauma)) ? 1 : Math.max(0, Number(settings.Trauma));
+			made = engine.CameraShake({Time: scene.Seconds, Seed: 3, Elapsed: elapsed, Blast: scene.Blast || 0, Rpm: car ? share * Math.min(1, (car.Rpm || 0) / Math.max(1, Number(settings.Redline) || 7500)) : 0, Jolt: share * jolt});
 			scene.Blast = made.BlastLeft;
 
 			return {Pitch: made.TraumaPitch, Yaw: made.TraumaYaw, Roll: made.TraumaRoll};

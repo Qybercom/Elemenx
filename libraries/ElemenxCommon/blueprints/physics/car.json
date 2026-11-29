@@ -1,0 +1,433 @@
+{
+	"version": 1,
+	"type": "physics",
+	"name": "car",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "car-body",
+			"type": "Input",
+			"x": 0,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Body"
+				}
+			]
+		},
+		{
+			"id": "car-grip",
+			"type": "CarGrip",
+			"x": 240,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Grip",
+					"value": 1.15
+				},
+				{
+					"key": "Downforce",
+					"value": 0
+				},
+				{
+					"key": "Bite",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "car-steer",
+			"type": "CarSteer",
+			"x": 480,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Answer",
+					"value": 9
+				},
+				{
+					"key": "Ease",
+					"value": 0.8
+				},
+				{
+					"key": "Back",
+					"value": 2
+				}
+			]
+		},
+		{
+			"id": "car-drive",
+			"type": "CarDrive",
+			"x": 720,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Mass",
+					"value": 1500
+				},
+				{
+					"key": "Power",
+					"value": 520000
+				},
+				{
+					"key": "Brake",
+					"value": 11
+				},
+				{
+					"key": "Least",
+					"value": 6
+				},
+				{
+					"key": "Moving",
+					"value": 0.5
+				},
+				{
+					"key": "Reverse",
+					"value": 0.3
+				},
+				{
+					"key": "Back",
+					"value": 14
+				},
+				{
+					"key": "Hand",
+					"value": 0.6
+				}
+			]
+		},
+		{
+			"id": "car-drag",
+			"type": "CarDrag",
+			"x": 960,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Rolling",
+					"value": 0.012
+				},
+				{
+					"key": "Coast",
+					"value": 1.5
+				},
+				{
+					"key": "Ground",
+					"value": 0.5
+				}
+			]
+		},
+		{
+			"id": "car-tyres",
+			"type": "CarTyres",
+			"x": 1200,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Base",
+					"value": 2.7
+				},
+				{
+					"key": "Lock",
+					"value": 0.55
+				},
+				{
+					"key": "Keep",
+					"value": 51
+				},
+				{
+					"key": "Agility",
+					"value": 1
+				},
+				{
+					"key": "Assist",
+					"value": 0.6
+				},
+				{
+					"key": "Slowest",
+					"value": 2
+				},
+				{
+					"key": "Peak",
+					"value": 0.14
+				},
+				{
+					"key": "Rear",
+					"value": 1.1
+				},
+				{
+					"key": "Slide",
+					"value": 0.45
+				},
+				{
+					"key": "Walk",
+					"value": 4
+				},
+				{
+					"key": "Rise",
+					"value": 6
+				},
+				{
+					"key": "Held",
+					"value": 0.95
+				},
+				{
+					"key": "Inertia",
+					"value": 0.85
+				},
+				{
+					"key": "Drift",
+					"value": 0.12
+				},
+				{
+					"key": "Aside",
+					"value": 10
+				},
+				{
+					"key": "Spin",
+					"value": 1.6
+				},
+				{
+					"key": "SpinLeast",
+					"value": 0.4
+				},
+				{
+					"key": "Angle",
+					"value": 0.7
+				},
+				{
+					"key": "Calm",
+					"value": 14
+				},
+				{
+					"key": "Settle",
+					"value": 10
+				}
+			]
+		},
+		{
+			"id": "car-move",
+			"type": "CarMove",
+			"x": 1440,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Scrub",
+					"value": 0.5
+				},
+				{
+					"key": "Wheel",
+					"value": 0.34
+				}
+			]
+		},
+		{
+			"id": "car-ride",
+			"type": "CarRide",
+			"x": 1680,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Mass",
+					"value": 1500
+				},
+				{
+					"key": "Base",
+					"value": 2.7
+				},
+				{
+					"key": "Width",
+					"value": 1.6
+				},
+				{
+					"key": "Ride",
+					"value": 1
+				},
+				{
+					"key": "Travel",
+					"value": 0.1
+				},
+				{
+					"key": "Balance",
+					"value": 0.42
+				},
+				{
+					"key": "Stiffness",
+					"value": 36000
+				},
+				{
+					"key": "Damping",
+					"value": 0.42
+				},
+				{
+					"key": "Unsprung",
+					"value": 42
+				},
+				{
+					"key": "Bump",
+					"value": 7
+				},
+				{
+					"key": "Pitch",
+					"value": 1.05
+				},
+				{
+					"key": "Roll",
+					"value": 1.15
+				},
+				{
+					"key": "AntiRoll",
+					"value": 150000
+				},
+				{
+					"key": "Settle",
+					"value": 1.4
+				},
+				{
+					"key": "Rise",
+					"value": 1.2
+				},
+				{
+					"key": "Low",
+					"value": 1.5
+				}
+			]
+		},
+		{
+			"id": "car-moved",
+			"type": "Moved",
+			"x": 1920,
+			"y": 440,
+			"properties": []
+		},
+		{
+			"id": "car-gearbox",
+			"type": "CarGearbox",
+			"x": 720,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Idle",
+					"value": 900
+				},
+				{
+					"key": "ShiftTime",
+					"value": 0.22
+				},
+				{
+					"key": "Up",
+					"value": 0.93
+				},
+				{
+					"key": "Down",
+					"value": 0.42
+				},
+				{
+					"key": "Still",
+					"value": 0.5
+				},
+				{
+					"key": "Free",
+					"value": 6
+				},
+				{
+					"key": "Held",
+					"value": 20
+				},
+				{
+					"key": "Changed",
+					"value": 8
+				},
+				{
+					"key": "Labour",
+					"value": 0.6
+				},
+				{
+					"key": "Best",
+					"value": 0.8
+				},
+				{
+					"key": "Least",
+					"value": 0.35
+				}
+			]
+		},
+		{
+			"id": "car-tyre",
+			"type": "CarTyre",
+			"x": 1200,
+			"y": 200,
+			"properties": [
+				{
+					"key": "Shape",
+					"value": 1.6
+				},
+				{
+					"key": "Stiffness",
+					"value": 1.4
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "car-link-0",
+			"p1": "car-body-out-Value",
+			"p2": "car-grip-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-1",
+			"p1": "car-grip-out-Body",
+			"p2": "car-steer-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-2",
+			"p1": "car-steer-out-Body",
+			"p2": "car-drive-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-3",
+			"p1": "car-drive-out-Body",
+			"p2": "car-drag-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-4",
+			"p1": "car-drag-out-Body",
+			"p2": "car-tyres-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-5",
+			"p1": "car-tyres-out-Body",
+			"p2": "car-move-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-6",
+			"p1": "car-move-out-Body",
+			"p2": "car-ride-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-7",
+			"p1": "car-ride-out-Body",
+			"p2": "car-moved-in-Body",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-8",
+			"p1": "car-gearbox-out-Gearbox",
+			"p2": "car-drive-in-Gearbox",
+			"kind": "value"
+		},
+		{
+			"id": "car-link-9",
+			"p1": "car-tyre-out-Tyre",
+			"p2": "car-tyres-in-Tyre",
+			"kind": "value"
+		}
+	]
+}

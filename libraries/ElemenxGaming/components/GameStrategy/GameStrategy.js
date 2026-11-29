@@ -14,6 +14,8 @@
  * press orders, one finger carries the map (with Framing on it draws a frame that selects), two bring it near, turn and
  * tilt it. Selected: the units selected from the start, as they come into the scene.
  *
+ * With no Command it plays while no hero is under the keys (Control): beside one (a game of a hero and squads) the presses
+ * are the scene's, which takes the pointer and fires.
  * Command seat: it plays only while the hero is in the strategic view of its seat (SceneTactics: Tactic strategic), and
  * its units are then those it commands from there (Command of the scene: the crew of its vehicle on foot, or every crew of
  * its fleet), whatever their team; the units it has told go on doing it when the view is left (none is selected then).
@@ -102,11 +104,18 @@ Elemenx.Component('GameStrategy', {
 		return String(object.Team || '') === String(this.Team);
 	},
 
-	/* Whether it plays now: always, or with Command seat in the strategic view of the seat of the hero. */
+	/*
+	 * Whether it plays now: with no hero under the keys, or with Command seat in the strategic view of the seat of the
+	 * hero. Regression: beside a hero (Combat) it took every left press for its frame, and the scene neither took the
+	 * pointer nor fired.
+	 */
 	Playing: function () {
 		var scene = this.ParentScene();
 
-		return this.Command !== 'seat' || !!scene && typeof scene.Tactic === 'function' && scene.Tactic() === 'strategic';
+		if (this.Command === 'seat')
+			return !!scene && typeof scene.Tactic === 'function' && scene.Tactic() === 'strategic';
+
+		return !(scene && scene.Scene && scene.Scene() && scene.Scene().Hero);
 	},
 
 	/*

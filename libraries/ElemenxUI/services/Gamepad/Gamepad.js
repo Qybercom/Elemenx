@@ -10,6 +10,7 @@
  * - The pad drives the page only while the page is shown and has the focus, and one Elemenx drives it when several
  *   Applications or widgets use pads (the first to start: window.ElemenxGamepad); a pad of the page made with
  *   Navigate false (InputDevices.Virtual) drives nothing.
+ * - A game that takes the pads (InputDevices.Capture: a Scene with a hero) has them alone: the page is not moved by them.
  * Navigate (true) turns the keys and the focus off when false. Move(direction, scope) moves the focus to the nearest
  * control left, right, up or down (inside the open dialog, or scope); the keyboard may call it too.
  */
@@ -27,7 +28,7 @@ Elemenx.Service('Gamepad', {
 		this.Devices = this.$Service('InputDevices');
 
 		this.Pressed = function (detail) {
-			if (self.Navigate && !detail.Quiet && self.Leads())
+			if (self.Navigate && !detail.Quiet && !(self.Devices.Captured && self.Devices.Captured()) && self.Leads())
 				self.Act(detail.Button);
 		};
 

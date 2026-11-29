@@ -58,6 +58,24 @@ Elemenx.Component('OrbitDemo', {
 	OrbitGraphs: null,
 	OrbitGraphOpened: function (name) {
 		this.OrbitGraphOpen = this.OrbitGraphOpen === name ? '' : name;
+
+		this.OrbitMarked();
+	},
+	/* The phases the ship is in now (of a landing, of a warp), and the block of each in the graph of states open: it shines. */
+	OrbitPhases: {'landing/phases': 'space', 'vehicles/travel': ''},
+	OrbitActive: null,
+	OrbitMarked: function () {
+		var name = this.OrbitGraphOpen;
+		var phase = this.OrbitPhases[name];
+		var graph = phase ? (this.OrbitGraphs || {})[name] || Elemenx.Resources('Blueprints', 'ElemenxGraphics/' + name) : null;
+
+		this.OrbitActive = graph ? graph.blocks.filter(function (block) {
+			return block.type === 'State' && (block.properties || []).some(function (one) {
+				return one.key === 'Name' && one.value === phase;
+			});
+		}).map(function (block) {
+			return block.id;
+		}) : null;
 	},
 	OrbitGraphChanged: function (event) {
 		var given = event && event.detail ? event.detail : event;
@@ -164,10 +182,54 @@ Elemenx.Component('OrbitDemo', {
 		});
 	},
 	OrbitTravelled: function (event) {
+		this.OrbitPhases['vehicles/travel'] = event.Phase === 'done' ? '' : event.Phase;
+
+		this.OrbitMarked();
+
 		this.OrbitPhase = event.Phase === 'done' ? (event.Reason && event.Reason !== 'arrived' ? event.Kind + ' out: ' + event.Reason + (event.By ? ' (' + event.By + ')' : '') : '') : event.Kind + ': ' + event.Phase + (event.Reason ? ' (' + event.Reason + ')' : '');
 	},
 	/* The phases of a landing and of a take-off, where those of a warp are. */
 	OrbitLanding: function (event) {
+		this.OrbitPhases['landing/phases'] = event.Phase;
+
+		this.OrbitMarked();
+
 		this.OrbitPhase = event.Phase === 'orbit' || event.Phase === 'landed' ? '' : event.Phase;
+
+		if (event.Phase === 'transfer' || event.Phase === 'lift')
+			this.OrbitTimed(event.Phase === 'transfer' ? 'landing' : 'take-off');
+	},
+	/*
+	 * How long a landing (a take-off) has gone, and how many squares of its ground it waits for now (of the surface of the
+	 * planet over it, of the location under it): what the ground costs, seen as it comes down. Off once it is down (up).
+	 */
+	OrbitWaiting: '',
+	OrbitTimed: function (what) {
+		var self = this;
+		var started = Date.now();
+
+		clearInterval(this.OrbitTimer);
+
+		this.OrbitTimer = setInterval(function () {
+			var scene = self.OrbitScene ? self.OrbitScene() : null;
+			var inner = scene ? scene.Scene() : null;
+			var phase = self.OrbitPhases['landing/phases'];
+			var seconds = Math.round((Date.now() - started) / 1000);
+			var surface = inner && inner.Surface ? Object.keys(inner.Surface.Asked || {}).length : 0;
+			var ground = inner && inner.Ground ? Object.keys(inner.Ground.Asked || {}).length : 0;
+
+			if (!inner || phase === 'landed' && !ground || phase === 'orbit' || phase === 'space') {
+				clearInterval(self.OrbitTimer);
+
+				self.OrbitWaiting = inner ? what + ' ' + seconds + ' s' : '';
+
+				return;
+			}
+
+			self.OrbitWaiting = what + ' ' + seconds + ' s · squares waited for ' + (surface + ground);
+		}, 500);
+	},
+	$OnDestroy: function () {
+		clearInterval(this.OrbitTimer);
 	}
 });

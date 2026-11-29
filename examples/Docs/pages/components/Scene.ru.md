@@ -74,6 +74,12 @@ SeasonGraph — граф сезона (по умолчанию blueprints/weathe
 
 Зеркала машины рисуются только из салона. Автокачество снижает разрешение шагами ×0,85 и проверяет каждый шаг: если кадры не стали на десятую быстрее, разрешение возвращается и полминуты не снижается (тогда снижается уровень качества). Тени рассева дальше ближнего среза — по ShadowScatter набора качества (см. SceneScatter).
 
+Графы движения кораблей: PhasesGraph — фазы посадки и взлёта (граф состояний `landing/phases`: каждое решение посадки — переход с формулой и действием), TravelGraph — фазы варпа и прыжка (`vehicles/travel`), CruiseGraph — наибольшая скорость корабля по высоте над телом (`vehicles/cruise`). Пусто — графы библиотеки.
+
+GroundPictures (true по умолчанию) — картинки ближних квадратов планеты (цвета, рельеф, леса, поля, снег) рисует видеокарта (ScenePictures), когда её программы готовы; worker'ы тогда находят на странице только то, что ей нужно. false — их красят только worker'ы (ScenePlanet.PatchPicture), как у планеты, для которой шейдер не собрать.
+
+TimeScale (1) — как быстро идёт время игры: 1 — как часы, 0,15 — почти стоит (так делает открытое колесо оружия GameWheel), 0 — стоит. Вид и поведения (SceneBehaviour) идут по часам, чтобы то, что они показывают, отвечало сразу. Пока на сцене есть герой под управлением и она не на паузе, сцена забирает геймпады у страницы (InputDevices.Capture): наклонённый для ходьбы стик не двигает фокус и не нажимает стрелки элементов интерфейса. Слои сцены (прицел, HUD, колесо) не выходят из неё (isolation): раньше они ложились поверх выдвижных панелей Workspace.
+
 ## Свойства
 
 | Свойство | По умолчанию |
@@ -232,4 +238,4 @@ SeasonGraph — граф сезона (по умолчанию blueprints/weathe
 - [counts down, counts the laps of each racer through its checkpoints, their times and best, finishes and ends](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-game-race.test.js#L100) — `tests/regression/library-game-race.test.js`
 - [counts no lap of a racer that goes back over the line, and tells the wrong way and the right way again](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-game-race.test.js#L160) — `tests/regression/library-game-race.test.js`
 
-+394 ещё в тех же файлах
++405 ещё в тех же файлах

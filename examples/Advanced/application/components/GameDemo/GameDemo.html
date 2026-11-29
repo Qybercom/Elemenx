@@ -118,10 +118,12 @@
 				<div slot="top" *if="GameLevel === 'ground' && !GameDriving && !GameCommanding" class="elemenx-game-hotbar" role="group" aria-label="Weapons">
 					<GameSlot *for="weapon of GameWeapons" *key="weapon.Value" Size="small" Draggable="false" [accept]="[]" [icon]="weapon.Icon" [label]="weapon.Label" [key]="weapon.Key" [active]="weapon.Value === GameWeapon" (use)="GameWeaponChosen(weapon.Value)" />
 				</div>
+				<GameKey slot="bottom-start" *if="GameLevel === 'ground' && !GameDriving && !GameCommanding" Keyboard="Q" Button="lb" Label="Weapons (hold)" />
 				<GameFlight slot="bottom" Engineer="true" Commands="true" Arms="true" Size="small" />
 				<GameDash slot="bottom" *if="GameLevel === 'ground'" Size="small" Label="Speed" />
 			</GameHud>
 			<GameCombat Bars="hurt" />
+			<GameWheel *if="GameEntered && GameLevel === 'ground' && !GameDriving && !GameCommanding" [items]="GameWeapons" [value]="GameWeapon" Label="Weapons" (choose)="GameWheeled" />
 			<GameRace Road="game-track" Countdown="0" [laps]="3" (lap)="GameLapped" />
 			<GameStrategy *if="GameCommanding" Team="blue" [fog]="GameFog" (select)="GameSelected" (order)="GameOrdered" />
 			<div slot="screens" data-screen="console" class="scene-demo-console"><GameConsole /></div><div slot="screens" data-screen="console:pilot" class="scene-demo-console"><GameConsole Role="pilot" Radar="true" /></div><div slot="screens" data-screen="console:engineer" class="scene-demo-console"><GameConsole Role="engineer" /></div><div slot="screens" data-screen="console:gunner" class="scene-demo-console"><GameConsole Role="gunner" Radar="true" /></div>

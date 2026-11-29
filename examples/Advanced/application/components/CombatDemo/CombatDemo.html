@@ -32,10 +32,12 @@
 				<GameBar slot="top-start" *if="CombatTargetHealth" Kind="health" Size="small" [label]="CombatTargetHealth.Name" [value]="CombatTargetHealth.Value" [max]="CombatTargetHealth.Max" />
 				<GameKey slot="bottom-start" Keyboard="Mouse" Button="rt" Label="Fire" />
 				<GameKey slot="bottom-start" Keyboard="W A S D" Button="ls" Label="Walk" />
+				<GameKey slot="bottom-start" Keyboard="Q" Button="lb" Label="Weapons and magic (hold)" />
 				<GameKey slot="bottom-start" Keyboard="Escape" Button="start" Label="Free the pointer" />
 			</GameHud>
 			<SceneObject ID="range" Kind="ground" [world]="WorldOf('meadow')" />
 			<SceneObject ID="noon" Kind="sun" Time="14" Latitude="45" />
+			<GameWheel [items]="CombatWeapons" [outer]="CombatSpells" [value]="CombatWeapon" Label="Weapons and magic" (choose)="CombatWheeled" />
 			<GameCombat Bars="hurt" (death)="CombatDied" />
 			<GameStrategy Team="blue" />
 		</Scene>

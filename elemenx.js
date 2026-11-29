@@ -3996,6 +3996,8 @@
 		var placedDirectives = new WeakMap();
 		/* The instance of each root element of a Component (the placeholder of a deferred one: its deferred instance). */
 		var elementInstances = new WeakMap();
+		/* The definition each instance of a Component is made of: the names its $OnProps hears props under. */
+		var instanceDefinitions = new WeakMap();
 
 		/*
 		 * The title and the icon of the page: the $Title and the $Icon of an instance (or of an Application), their {{ }}
@@ -6907,12 +6909,33 @@
 				instance = instance._Component();
 			}
 
+			/*
+			 * Any Component hears them under the names of its state too. Regression: one made at once heard them as its tag
+			 * spelled them ([active] as active): 'Active' in changed was false, and what it did on a change never ran.
+			 */
 			if (instance && !instance._Component && typeof instance.$OnProps === 'function') {
+				changed = canonicalProps(changed, instanceDefinitions.get(instance));
+
 				Runtime.Untracked(function () {
 					instance.$OnProps(changed);
 				});
 			}
 		};
+
+		/* The names of props that changed, each as the definition of its Component spells it (its own name when it has none). */
+		function canonicalProps (changed, definition) {
+			var result = {};
+			var key;
+
+			if (!changed || typeof changed !== 'object' || !definition) return changed;
+
+			for (key in changed) {
+				if (own(changed, key))
+					result[own(definition, key) ? key : Runtime.CaseName(definition, key) || key] = changed[key];
+			}
+
+			return result;
+		}
 
 		function copyComponentMethods (definition, target) {
 			var methodName;
@@ -8288,6 +8311,7 @@
 				if (root && root.nodeType === 1)
 					elementInstances.set(root, api);
 
+				instanceDefinitions.set(api, definition);
 				refOwners.set(api, refOwner);
 				refOwners.set(apiTarget, refOwner);
 

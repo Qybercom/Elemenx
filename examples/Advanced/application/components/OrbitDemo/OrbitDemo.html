@@ -7,6 +7,7 @@
 		<Select Label="Warp step" [options]="OrbitSteps" [value]="OrbitStep" (change)="OrbitStepChosen" />
 		<Button Label="Warp blocker on Luna" Icon="lock" Variant="ghost" [pressed]="OrbitBlocked" [title]="'A blocker of warp (an anomaly of Luna): a warp to it comes out at the edge of its reach'" (click)="OrbitBlocker" />
 		<span *if="OrbitPhase">{{OrbitPhase}}</span>
+		<span *if="OrbitWaiting" [title]="'How long the landing (the take-off) has gone, and how many squares of its ground it waits for now: the surface of the planet over it, the location under it'">{{OrbitWaiting}}</span>
 		<span *if="OrbitPassing">{{OrbitPassing}}</span>
 		<span *if="OrbitAiming">{{OrbitAiming}}</span>
 		<Button Label="Clouds graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'shader/clouds'" [title]="'The clouds of a planet: its globe, their shadows, round the ship over its surface'" (click)="OrbitGraphOpened('shader/clouds')" />
@@ -15,11 +16,13 @@
 		<Button Label="Planet graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'shader/planet'" [title]="'The globe from far as blocks: its picture lit, its clouds and their shadows, its towns at night, its air at the edge'" (click)="OrbitGraphOpened('shader/planet')" />
 		<Button Label="Ground graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'shader/ground'" [title]="'The ground of the globe near and from over it as blocks: its picture, woods, fields, snow, dunes, relief, the tiles near, its light, water, towns at night, clouds and air'" (click)="OrbitGraphOpened('shader/ground')" />
 		<Button Label="Far ground graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'shader/ground-far'" [title]="'The picture of the ground of the globe from far as blocks: alpine meadow, rock on the steep, deserts, salt and marsh, snow, ice, the water by the coast, fields and houses, a river and a highway, as much of a texel as they cover'" (click)="OrbitGraphOpened('shader/ground-far')" />
+		<Button Label="Phases graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'landing/phases'" [title]="'The phases of a landing and of a take-off as states, each choice of the ship a transition: a key takes it over, low its approach, the location under it, touchdown, up to orbit. The phase it is in shines'" (click)="OrbitGraphOpened('landing/phases')" />
+		<Button Label="Travel graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'vehicles/travel'" [title]="'The phases of a warp and of a jump as states: in, inside the tunnel, out, done. The phase it is in shines'" (click)="OrbitGraphOpened('vehicles/travel')" />
 		<Button Label="Forces graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'aboard/forces'" [title]="'What is felt aboard as the ship flies (G: out of the seat): how much its artificial gravity takes away, how far a walker is carried and the view shaken by its speeding up, its turns, hits and warp'" (click)="OrbitGraphOpened('aboard/forces')" />
 		<Button Label="Galaxy graph" Icon="code" Variant="ghost" [pressed]="OrbitGraphOpen === 'shader/galaxy'" [title]="'The arms of the galaxy the system lies in: the band across its sky follows them'" (click)="OrbitGraphOpened('shader/galaxy')" />
 	</div>
 	<div class="scene-demo-scene" *if="OrbitGraphOpen">
-		<DemoGraph [name]="OrbitGraphOpen" (change)="OrbitGraphChanged" />
+		<DemoGraph [name]="OrbitGraphOpen" [active]="OrbitActive" (change)="OrbitGraphChanged" />
 	</div>
 	<div class="scene-demo-scene">
 		<Scene [graphs]="OrbitGraphs" Scale="real" Team="blue" Speed="0.004" DaySeconds="600" Orbits="false" [quality]="SceneQuality === 'auto' ? '' : SceneQuality" [cosmos]="OrbitCosmos" (ready)="OrbitReady" (travel)="OrbitTravelled" (landing)="OrbitLanding"><DemoLoading slot="loading" Title="Orbit" />

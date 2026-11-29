@@ -1,0 +1,80 @@
+/* Over the middle of the scene, as large as its smaller side allows; the presses go to the scene, which gives them to it. */
+.elemenx-game-wheel {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	background: radial-gradient(circle at center, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.55));
+}
+
+.elemenx-game-wheel[hidden] {
+	display: none;
+}
+
+.elemenx-game-wheel-face {
+	position: relative;
+	width: min(92%, 420px);
+	aspect-ratio: 1;
+	max-height: 92%;
+	color: var(--elemenx-game-text);
+	font-family: var(--elemenx-game-font);
+}
+
+.elemenx-game-wheel-rings {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.elemenx-game-wheel-back {
+	fill: rgb(0 0 0 / 0.35);
+}
+
+.elemenx-game-wheel-sector {
+	fill: var(--elemenx-game-cell);
+	stroke: rgb(255 255 255 / 0.18);
+	stroke-width: 1.5;
+	transition: fill 0.08s;
+}
+
+.elemenx-game-wheel-sector.outer {
+	fill: color-mix(in srgb, var(--elemenx-game-cell) 80%, #6a4bd8);
+}
+
+.elemenx-game-wheel-sector.chosen {
+	stroke: var(--elemenx-game-accent);
+	stroke-width: 2.5;
+}
+
+.elemenx-game-wheel-sector.active {
+	fill: var(--elemenx-game-accent);
+}
+
+.elemenx-game-wheel-item {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	transform: translate(-50%, -50%);
+	color: var(--elemenx-game-wheel-color, var(--elemenx-game-text));
+}
+
+.elemenx-game-wheel-item.active {
+	color: #111111;
+}
+
+.elemenx-game-wheel-middle {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	max-width: 110px;
+	transform: translate(-50%, -50%);
+	font-size: var(--elemenx-font-size-small);
+	font-weight: var(--elemenx-font-weight-bold);
+	text-align: center;
+}

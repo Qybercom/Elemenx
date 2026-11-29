@@ -96,6 +96,42 @@ describe('Contract: the Renderer, its textures and what it drew', function () {
 		});
 	});
 
+	/*
+	 * Contract: ReleaseAfter, a context let go given back so long after, the card done with it. Regression: kept till the
+	 * page had more than MostContexts, each held all the card had of its scene (a page of 24 scenes in a row: 9 of them,
+	 * 1.7 GB of the graphics process, 0.5 given back).
+	 */
+	it('gives the context of a renderer let go back ReleaseAfter later, though the page has room for it', async function () {
+		var service = Elemenx.Service('Renderer');
+		var was = service.ReleaseAfter;
+		var own;
+		var gl;
+
+		expect(was).toBe(3000);
+
+		service.ReleaseAfter = 50;
+
+		try {
+			own = service.Create(document.createElement('canvas'), {Antialias: false});
+			gl = own.GL;
+
+			own.Destroy();
+
+			expect(gl.isContextLost()).toBe(false);
+			expect(service.Contexts.Released.length).toBeLessThan(service.MostContexts);
+
+			await new Promise(function (done) {
+				setTimeout(done, 200);
+			});
+
+			expect(gl.isContextLost()).toBe(true);
+			expect(service.Contexts.Released.indexOf(gl.getExtension('WEBGL_lose_context'))).toBe(-1);
+		}
+		finally {
+			service.ReleaseAfter = was;
+		}
+	});
+
 	/* A mask of one byte a texel (the ground kept bare of grass), read as .r: rows of any length, not padded to four bytes. */
 	it('makes a texture of one byte a texel with Single, its rows as long as they are', function () {
 		var gl = renderer.GL;
@@ -690,6 +726,62 @@ describe('Contract: the Renderer, its textures and what it drew', function () {
 		target.End();
 
 		expect([pixel[0], pixel[1]]).toEqual([0, 0]);
+	});
+
+	/*
+	 * Contract: a target of Exact floats keeps a number a shader works out as it is (32 bits, not 16), and Read gives back a
+	 * color of a target when the card has it, with no wait of the page: floats of an Exact target, bytes of another.
+	 */
+	it('keeps floats of 32 bits in an Exact target and reads a color of a target back with no wait', async function () {
+		var vertex = ['#version 300 es', 'in vec3 aPosition;', 'void main() { gl_Position = vec4(aPosition.xy, 0.0, 1.0); }'].join('\n');
+		var program = renderer.Program(vertex, ['#version 300 es', 'precision highp float;', 'layout(location = 0) out vec4 outValue;', 'layout(location = 1) out vec4 outByte;', 'void main() { outValue = vec4(6371.1234, gl_FragCoord.x, -0.000123, 1.0); outByte = vec4(1.0, 0.5, 0.0, 1.0); }'].join('\n'));
+		var exact = renderer.Target(3, 2, {Exact: true, Colors: 2});
+		var bytes = renderer.Target(2, 2, {});
+		var quad = renderer.Mesh({Positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], Indices: [0, 1, 2, 0, 2, 3]});
+		var sync = false;
+		var got = [];
+
+		exact.Begin();
+
+		renderer.Draw(quad, program, {}, {Depth: false, Cull: 'none'});
+
+		exact.End();
+
+		bytes.Begin();
+
+		renderer.Clear([1, 0, 0.6, 1]);
+
+		bytes.End();
+
+		[[exact, 0], [exact, 1], [bytes, 0]].forEach(function (one, index) {
+			one[0].Read(one[1], function (error, data) {
+				got[index] = error || data;
+			});
+		});
+
+		sync = got.length === 0;
+
+		await new Promise(function (done) {
+			(function wait () {
+				if (got[0] && got[1] && got[2]) done();
+				else setTimeout(wait, 10);
+			})();
+		});
+
+		expect(sync).toBe(true);
+		expect(got[0]).toBeInstanceOf(Float32Array);
+		expect(got[0].length).toBe(3 * 2 * 4);
+		/* 6371.1234 is no number of 16 bits (6372 there). */
+		expect(got[0][0]).toBeCloseTo(6371.1234, 3);
+		expect(got[0][2]).toBeCloseTo(-0.000123, 7);
+		expect([got[0][1], got[0][5], got[0][9]]).toEqual([0.5, 1.5, 2.5]);
+		expect(Array.from(got[1].slice(0, 4))).toEqual([1, 0.5, 0, 1]);
+		expect(got[2]).toBeInstanceOf(Uint8Array);
+		expect(Array.from(got[2].slice(0, 4))).toEqual([255, 0, 153, 255]);
+
+		exact.Destroy();
+		bytes.Destroy();
+		quad.Destroy();
 	});
 
 	/*

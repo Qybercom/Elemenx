@@ -117,7 +117,7 @@ Elemenx.Trait('SceneScreens', {
 			return {Texture: kept.Texture};
 		}
 
-		function canvasPicture (key, source, every) {
+		function canvasPicture (key, source, every, still) {
 			var element = engine.ScreenElement(source);
 			var kept = state.Canvases[key] = state.Canvases[key] || {Texture: null, At: -Infinity};
 			var moment = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -129,7 +129,7 @@ Elemenx.Trait('SceneScreens', {
 				kept.Texture = renderer.Texture(element, {});
 				kept.At = moment;
 			}
-			else if (moment - kept.At >= every * 1000) {
+			else if (!still && moment - kept.At >= every * 1000) {
 				kept.Texture.Update(element);
 
 				kept.At = moment;
@@ -138,8 +138,11 @@ Elemenx.Trait('SceneScreens', {
 			return {Texture: kept.Texture};
 		}
 
-		/* What a screen shows now: {Texture, Flip (rows from the bottom: a picture the scene drew)} or null. */
-		engine.ScreenPicture = function (object) {
+		/*
+		 * What a screen shows now: {Texture, Flip (rows from the bottom: a picture the scene drew)} or null. still: it is not
+		 * seen (behind the eye, too small), a picture of a canvas or an element is not drawn again, the last one stays.
+		 */
+		engine.ScreenPicture = function (object, still) {
 			var settings = settingsOf(object);
 			var made;
 
@@ -156,10 +159,10 @@ Elemenx.Trait('SceneScreens', {
 				return video(String(settings.Video));
 
 			if (settings.Canvas)
-				return canvasPicture(object.ID, settings.Canvas, number(settings.Every, 0));
+				return canvasPicture(object.ID, settings.Canvas, number(settings.Every, 0), still);
 
 			if (settings.Element) {
-				made = engine.ElementPicture('object:' + object.ID, settings.Element, elementPixels(settings), number(settings.Every, 0.15));
+				made = engine.ElementPicture('object:' + object.ID, settings.Element, elementPixels(settings), number(settings.Every, 0.15), still);
 
 				return made ? {Texture: made} : null;
 			}

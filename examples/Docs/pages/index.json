@@ -1589,6 +1589,14 @@
 					"Library": "ElemenxGaming"
 				},
 				{
+					"ID": "GameWheel",
+					"Title": {
+						"en": "GameWheel"
+					},
+					"Group": "game",
+					"Library": "ElemenxGaming"
+				},
+				{
 					"ID": "Icon",
 					"Title": {
 						"en": "Icon"
@@ -3276,6 +3284,13 @@
 					"ID": "SceneModels",
 					"Title": {
 						"en": "SceneModels"
+					},
+					"Library": "ElemenxGraphics"
+				},
+				{
+					"ID": "ScenePictures",
+					"Title": {
+						"en": "ScenePictures"
 					},
 					"Library": "ElemenxGraphics"
 				},

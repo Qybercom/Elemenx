@@ -12,6 +12,10 @@
  *   Alpha, Cutoff, DoubleSided, Unlit}], Images: [{Data, Type, URI, Picture}], Skins: [{Joints, Inverse}], Animations:
  *   [{Name, Length, Channels: [{Node, Path, Times, Values, Step}]}], Scene (the indices of its roots)}. A Geometry has
  *   Positions, Normals, UVs, Indices, and Joints and Weights when it is skinned.
+ * - Unpack(image, callback, size) the picture of an image of an asset unpacked of its bytes (an ImageBitmap; callback(error,
+ *   picture)), its longer side at most size when told (a scene asks the size it is seen at); Let(image) lets go of it once
+ *   it is on the card, to unpack again when another needs it (Load lets go of each once read); Tiny(picture) it in 32 x 32
+ *   bytes ({Size, Data}), as each image of Load keeps it (Tiny, with its Mean color and its Width and Height).
  * - The extensions read: KHR_mesh_quantization, KHR_texture_transform, KHR_materials_unlit, KHR_materials_specular,
  *   KHR_materials_clearcoat, KHR_materials_emissive_strength, EXT_meshopt_compression
  *   (Meshopt(mode, source, count, stride, filter) decodes one buffer); a file that requires another is refused:
@@ -25,7 +29,7 @@
 Elemenx.Service('Gltf', {
 	$Meta: {
 		Description: 'glTF 2.0 and GLB: meshes, materials, skins and animations of the models other programs make.',
-		Methods: ['Parse(data, callback, options)', 'Load(url, callback)', 'Write(asset, options)', 'Meshopt(mode, source, count, stride, filter)']
+		Methods: ['Parse(data, callback, options)', 'Load(url, callback)', 'Write(asset, options)', 'Unpack(image, callback, size)', 'Let(image)', 'Tiny(picture)', 'Meshopt(mode, source, count, stride, filter)']
 	},
 
 	/* What a file may ask for at most (options MaxValues, MaxBytes of Parse): the numbers of an accessor of no buffer, the bytes a meshopt buffer unpacks to. */
@@ -200,20 +204,32 @@ Elemenx.Service('Gltf', {
 
 		/* A picture in the file is unpacked behind the page: a large one would hold a frame up for a long while. */
 		function behind (image) {
-			var blob = new Blob([image.Data], {type: image.Type || 'image/png'});
+			self.Unpack(image, function (error, bitmap) {
+				if (!bitmap) {
+					finished();
 
-			createImageBitmap(blob, {premultiplyAlpha: 'none', colorSpaceConversion: 'none'}).then(function (bitmap) {
-				image.Picture = bitmap;
+					return;
+				}
 
-				return createImageBitmap(bitmap, {resizeWidth: 4, resizeHeight: 4}).then(function (small) {
+				image.Tiny = self.Tiny(bitmap);
+
+				/*
+				 * Let go of once read: a scene unpacks it again of its bytes at the size it is seen at. Regression: kept unpacked
+				 * till a scene drew it (4 MB of one of 1024 square), of a model drawn by none for ever.
+				 */
+				createImageBitmap(bitmap, {resizeWidth: 4, resizeHeight: 4}).then(function (small) {
 					image.Mean = self.Mean(small);
 
 					small.close();
 
+					self.Let(image);
+
+					finished();
+				}).catch(function () {
+					self.Let(image);
+
 					finished();
 				});
-			}).catch(function () {
-				finished();
 			});
 		}
 
@@ -238,6 +254,7 @@ Elemenx.Service('Gltf', {
 			picture.onload = function () {
 				image.Picture = picture;
 				image.Mean = self.Mean(picture);
+				image.Tiny = self.Tiny(picture);
 
 				if (image.Data)
 					URL.revokeObjectURL(address);
@@ -251,6 +268,93 @@ Elemenx.Service('Gltf', {
 
 			picture.src = address;
 		});
+	},
+
+	/*
+	 * The picture of an image of a file, unpacked behind the page of its bytes (Data) into an ImageBitmap: callback(error,
+	 * picture), at once when it has it; the calls made while it unpacks wait for the same one. Its size (Width, Height) is
+	 * kept on the image once it is unpacked whole. size: its longer side at most, made smaller as it is unpacked (of an image
+	 * of a size known, larger than that); such a one is the caller's alone, not kept on the image, to close once used.
+	 */
+	Unpack: function (image, callback, size) {
+		var longest = Math.max(image.Width || 0, image.Height || 0);
+		var scale;
+		var waiting;
+
+		if (size > 0 && longest > size && image.Data && typeof createImageBitmap === 'function') {
+			scale = size / longest;
+
+			createImageBitmap(new Blob([image.Data], {type: image.Type || 'image/png'}), {resizeWidth: Math.max(1, Math.round(image.Width * scale)), resizeHeight: Math.max(1, Math.round(image.Height * scale)), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none'}).then(function (bitmap) {
+				callback(null, bitmap);
+			}, function (error) {
+				callback(error || new Error('Elemenx Gltf: a picture could not be unpacked'), null);
+			});
+
+			return;
+		}
+
+		if (image.Picture || !image.Data || typeof createImageBitmap !== 'function') {
+			callback(image.Picture ? null : new Error('Elemenx Gltf: a picture with no bytes cannot be unpacked'), image.Picture || null);
+
+			return;
+		}
+
+		if (image.Unpacking) {
+			image.Unpacking.push(callback);
+
+			return;
+		}
+
+		waiting = image.Unpacking = [callback];
+
+		createImageBitmap(new Blob([image.Data], {type: image.Type || 'image/png'}), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'}).then(function (bitmap) {
+			image.Unpacking = null;
+			image.Picture = bitmap;
+			image.Width = bitmap.width;
+			image.Height = bitmap.height;
+
+			waiting.forEach(function (one) {
+				one(null, bitmap);
+			});
+		}, function (error) {
+			image.Unpacking = null;
+
+			waiting.forEach(function (one) {
+				one(error || new Error('Elemenx Gltf: a picture could not be unpacked'), null);
+			});
+		});
+	},
+
+	/*
+	 * Lets go of the unpacked picture of an image once it is on the card (4 bytes a texel, 4 MB of one of 1024 square): true
+	 * when it did. Only one of bytes it can be unpacked again of (Unpack); its Mean and Tiny stay.
+	 */
+	Let: function (image) {
+		if (!image || !image.Data || !image.Picture || typeof image.Picture.close !== 'function') return false;
+
+		image.Picture.close();
+		image.Picture = null;
+
+		return true;
+	},
+
+	/* A picture in a few pixels, to read: {Size, Data} its bytes by rows of Size (32); null with no page. */
+	Tiny: function (picture) {
+		var size = 32;
+		var canvas;
+		var context;
+
+		if (!picture || typeof document === 'undefined') return null;
+
+		canvas = document.createElement('canvas');
+		canvas.width = canvas.height = size;
+		context = canvas.getContext('2d', {willReadFrequently: true});
+
+		if (!context) return null;
+
+		context.drawImage(picture, 0, 0, size, size);
+
+		return {Size: size, Data: context.getImageData(0, 0, size, size).data};
 	},
 
 	Mean: function (picture) {

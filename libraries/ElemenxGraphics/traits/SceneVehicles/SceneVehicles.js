@@ -23,6 +23,11 @@
  * it. Each ship on its way tells the Ether (travel: {Kind, Phase, Step, Speed km/s, Tunnel, To, Left km, Reason, By, Passing:
  * [{ID, Name, Pass km, Seconds, Distance km}]}) once a frame; the event travel tells each phase, refused (Reason well,
  * blocked, relay), joined, and why it came out (Reason arrived, command, blocked, body, released, leader).
+ * Its phases (enter, inside, exit, done) are the states of a graph of states (Blueprints.Machine: blueprints/vehicles/travel,
+ * or TravelGraph of the scene, or its Graphs['vehicles/travel']): in when the way in is over (travel-enter, its task
+ * into-tunnel), out when it comes to an end (travel-inside, out-of-tunnel; at the exit arrive: into the system it jumped to),
+ * done when the way out is over (travel-exit, come-out). How fast a ship may go in real sizes is of the graph of cruise
+ * (blueprints/vehicles/cruise, or CruiseGraph of the scene: Speed and Cruise of its Vehicle, by how high it is).
  * A ship sets its step by itself up to Most of its Warp (6; 7 and 8 are the steps of relays). Between galaxies (To
  * galaxy:<ID>, one of the far galaxies of the sky of a universe: Far of SceneCosmos, SceneUniverse) it goes at the steps 9
  * to its Far (12: some 8 000 light-years a second, five or six minutes across the 2.5 million light-years to a neighbour;
@@ -1924,16 +1929,25 @@ Elemenx.Trait('SceneVehicles', {
 		 */
 		function real (settings, around, state) {
 			var metre = engine.Metre();
-			var speed = given(settings.Speed, 3000);
+			var code;
+			var told = {};
 			var high;
 
 			if (!metre)
 				return settings;
 
+			/* Of the graph of cruise (vehicles/cruise, or CruiseGraph of the scene): Speed and Cruise of the Vehicle over its own. */
+			code = engine.GraphCode('CruiseGraph', 'vehicles/cruise');
+
+			['Speed', 'Cruise'].forEach(function (key) {
+				if (given(settings[key], null) !== null)
+					told[key] = given(settings[key], null);
+			});
+
 			high = nearHeight(around && around.World ? vectors.Add(around.World, state.At) : state.At);
 			high = isFinite(high) ? high : 60000;
 
-			return Object.assign({}, settings, {Top: (speed + speed * (given(settings.Cruise, 1000) - 1) * Math.sqrt(Math.min(1, high / 60000))) * metre});
+			return Object.assign({}, settings, {Top: code.Run(told, {Height: high, Metre: metre}).Top});
 		}
 
 		/* How fast a ship may go where it is now (of its Vehicle, as real sizes have it; scene units a second). */
@@ -2325,30 +2339,8 @@ Elemenx.Trait('SceneVehicles', {
 
 				hero.Thrust = look.Thrust;
 
-				if (t >= 1) {
-					travel.Start = vectors.Add(origin, state.At);
-					travel.Target = target ? target.ID : '';
-					travel.Axis = travel.Way ? travel.Way.slice() : state.Ahead.slice();
-					travel.Speed = vectors.Length(state.Way);
-
-					/* A jump straight ahead of a length: to as far as told (seconds of its top speed); held, as long as it is held. */
-					/* Of what it flies round (it goes on round its star): its goal with it. */
-					if (!warp && !target && !travel.Hold)
-						travel.Ahead = vectors.Add(state.At, vectors.Scale(travel.Axis, travel.Length * top));
-
-					if (target)
-						travel.Axis = vectors.Normalize(vectors.Subtract(goalOf(hero, travel), travel.Start));
-
-					/* Its tunnel: of the relay it goes by (for good), else one of its own. */
-					if (warp) {
-						travel.Tunnel = travel.Relay ? 'relay:' + [travel.Relay, travel.To].sort().join('-') : 'tunnel-' + (scene.TunnelCount = (scene.TunnelCount || 0) + 1);
-						tunnels()[travel.Tunnel] = tunnels()[travel.Tunnel] || {ID: travel.Tunnel, Members: [], Step: travel.Step, Permanent: !!travel.Relay};
-
-						tunnels()[travel.Tunnel].Members.push(hero.ID);
-					}
-
-					next(hero, travel, 'inside');
-				}
+				/* In: inside its tunnel, or on its way of a jump (the graph of travel: travel-enter). */
+				travelChoose(hero, travel, 'travel-enter', {T: t, Travel: travel, State: state, Origin: origin, Target: target, Warp: warp, Top: top});
 			}
 			else if (travel.Phase === 'inside') {
 				var goal = travel.Ahead ? vectors.Add(origin, travel.Ahead) : goalOf(hero, travel);
@@ -2437,26 +2429,8 @@ Elemenx.Trait('SceneVehicles', {
 
 				hero.Thrust = look.Thrust;
 
-				if (end) {
-					/* Never out in a body: a tunnel goes through them, its way out on their outside. */
-					to = outOfBodies(hero, to);
-					state.At = vectors.Subtract(to, origin);
-					travel.Reason = end;
-					travel.Exit = to;
-					travel.Coast = driftOf(hero, travel, travel.Target ? scene.Objects[travel.Target] : null);
-
-					leaveTunnel(hero, travel);
-
-					next(hero, travel, 'exit');
-
-					/* At the star it jumped to: its system, at once (the ship of a game made there again: event travel Phase arrived). */
-					if (travel.Kind === 'hyper' && end === 'arrived' && self.EnterSystem)
-						arrive(hero, travel);
-
-					/* Out of a jump between galaxies on its way: between them, where it got to. */
-					if (travel.Universe && end === 'command' && self.EnterVoid)
-						arrive(hero, travel);
-				}
+				/* Come to an end (why: end): out of it (travel-inside). */
+				travelChoose(hero, travel, 'travel-inside', {Ended: !!end, End: end, To: to, Travel: travel, State: state, Origin: origin});
 			}
 			else {
 				/* Its speed out falls as the square of what is left: over its Exit it goes as far as it was to drift (Coast). */
@@ -2469,14 +2443,8 @@ Elemenx.Trait('SceneVehicles', {
 
 				hero.Thrust = look.Thrust;
 
-				if (t >= 1) {
-					state.Throttle = Math.max(state.Throttle, 0.4);
-					state.Way = vectors.Scale(state.Ahead, top * state.Throttle);
-					hero.Travel = null;
-					scene.Warp = null;
-
-					next(hero, travel, 'done');
-				}
+				/* Out: a ship of space again (travel-exit). */
+				travelChoose(hero, travel, 'travel-exit', {T: t, Travel: travel, State: state, Top: top});
 			}
 
 			hero.Last = {At: state.At, Right: state.Right, Up: state.Up, Ahead: state.Ahead};
@@ -2576,6 +2544,91 @@ Elemenx.Trait('SceneVehicles', {
 				if (travel.Callback)
 					travel.Callback(error || null, {ID: id, Kind: 'hyper', Galaxy: travel.Galaxy, Reason: 'arrived'});
 			}, {Now: true});
+		}
+
+		/*
+		 * What a ship does as the phases of its way far at once go, the tasks of the transitions of the graph of travel
+		 * (vehicles/travel, or TravelGraph of the scene): told what they need by the board of the check.
+		 */
+		var travelTasks = {
+			'into-tunnel': function (request) {
+				var board = request.Board;
+				var hero = request.Agent;
+				var travel = board.Travel;
+				var state = board.State;
+				var target = board.Target;
+
+				travel.Start = vectors.Add(board.Origin, state.At);
+				travel.Target = target ? target.ID : '';
+				travel.Axis = travel.Way ? travel.Way.slice() : state.Ahead.slice();
+				travel.Speed = vectors.Length(state.Way);
+
+				/* A jump straight ahead of a length: to as far as told (seconds of its top speed); held, as long as it is held. */
+				/* Of what it flies round (it goes on round its star): its goal with it. */
+				if (!board.Warp && !target && !travel.Hold)
+					travel.Ahead = vectors.Add(state.At, vectors.Scale(travel.Axis, travel.Length * board.Top));
+
+				if (target)
+					travel.Axis = vectors.Normalize(vectors.Subtract(goalOf(hero, travel), travel.Start));
+
+				/* Its tunnel: of the relay it goes by (for good), else one of its own. */
+				if (board.Warp) {
+					travel.Tunnel = travel.Relay ? 'relay:' + [travel.Relay, travel.To].sort().join('-') : 'tunnel-' + (scene.TunnelCount = (scene.TunnelCount || 0) + 1);
+					tunnels()[travel.Tunnel] = tunnels()[travel.Tunnel] || {ID: travel.Tunnel, Members: [], Step: travel.Step, Permanent: !!travel.Relay};
+
+					tunnels()[travel.Tunnel].Members.push(hero.ID);
+				}
+			},
+			'out-of-tunnel': function (request) {
+				var board = request.Board;
+				var hero = request.Agent;
+				var travel = board.Travel;
+				/* Never out in a body: a tunnel goes through them, its way out on their outside. */
+				var to = outOfBodies(hero, board.To);
+
+				board.State.At = vectors.Subtract(to, board.Origin);
+				travel.Reason = board.End;
+				travel.Exit = to;
+				travel.Coast = driftOf(hero, travel, travel.Target ? scene.Objects[travel.Target] : null);
+
+				leaveTunnel(hero, travel);
+			},
+			/* At the star it jumped to: its system, at once (event travel Phase arrived); out of a jump between galaxies on its way: between them, where it got to. */
+			'arrive': function (request) {
+				var travel = request.Board.Travel;
+				var end = travel.Reason;
+				if (travel.Kind === 'hyper' && end === 'arrived' && self.EnterSystem)
+					arrive(request.Agent, travel);
+
+				if (travel.Universe && end === 'command' && self.EnterVoid)
+					arrive(request.Agent, travel);
+			},
+			'come-out': function (request) {
+				var state = request.Board.State;
+
+				state.Throttle = Math.max(state.Throttle, 0.4);
+				state.Way = vectors.Scale(state.Ahead, request.Board.Top * state.Throttle);
+				request.Agent.Travel = null;
+				scene.Warp = null;
+			}
+		};
+
+		/*
+		 * The machine of the phases of the ways far at once of a ship (Blueprints.Machine of the graph vehicles/travel, or
+		 * TravelGraph, or Graphs['vehicles/travel']): where its way is (Phase), each choice of travelStep a transition of it.
+		 */
+		function travelChoose (hero, travel, check, board) {
+			var own = self.GraphOf('TravelGraph', 'vehicles/travel');
+			var key = own || 'library';
+			var kept = hero.TravelMachine;
+
+			if (!kept || kept.Key !== key) {
+				kept = hero.TravelMachine = {Key: key, Machine: self.$Service('Blueprints').Machine(own || Elemenx.Resources('Blueprints', 'ElemenxGraphics/vehicles/travel'), {Agent: hero, Tasks: travelTasks, Changed: function (change) {
+					next(hero, change.Board.Travel, change.To);
+				}})};
+			}
+
+			return kept.Machine.Set(travel.Phase).Check(check, board);
 		}
 
 		/* The next phase of a way far at once: told as an event (why it came out, what stopped it, its tunnel), and to whom asked for it at its end. */

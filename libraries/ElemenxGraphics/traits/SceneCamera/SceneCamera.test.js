@@ -401,4 +401,48 @@ describe('Contract: the cameras of a Scene, each with the lens of a real one', f
 
 		expect(Math.max.apply(null, heights) - Math.min.apply(null, heights)).toBeGreaterThan(still * 2);
 	});
+
+	it('shakes the view of a car by its engine and its road as much as its Trauma says: none at 0, a blast still', async function () {
+		var scene = await mount();
+		var engine = scene.Engine();
+
+		function car (trauma, strokes) {
+			return {Car: {Rpm: 7400}, Size: 1, Strokes: strokes, Values: {Vehicle: {Redline: 7500, Trauma: trauma}}};
+		}
+
+		function size (turn) {
+			return turn ? Math.abs(turn.Pitch) + Math.abs(turn.Yaw) + Math.abs(turn.Roll) : 0;
+		}
+
+		function shaken (trauma) {
+			var one = car(trauma, [0, 0, 0, 0]);
+			var most = 0;
+			var i;
+
+			engine.Trauma(one, 0.016);
+
+			for (i = 1; i < 40; i++) {
+				scene.Scene().Seconds = i * 0.013;
+				one.Strokes = [Math.sin(i) * 0.02, 0, Math.cos(i) * 0.02, 0];
+				most = Math.max(most, size(engine.Trauma(one, 0.016)));
+			}
+
+			return most;
+		}
+
+		scene.Scene().Blast = 0;
+
+		var full = shaken(undefined);
+		var half = shaken(0.5);
+
+		expect(full).toBeGreaterThan(0);
+		expect(half).toBeGreaterThan(0);
+		expect(half).toBeLessThan(full);
+		expect(shaken(0)).toBe(0);
+
+		/* A blast near shakes it still. */
+		scene.Scene().Blast = 0.8;
+
+		expect(size(engine.Trauma(car(0, null), 0.016))).toBeGreaterThan(0);
+	});
 });

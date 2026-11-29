@@ -1,0 +1,290 @@
+{
+	"version": 1,
+	"type": "states",
+	"name": "vehicles-travel",
+	"parameters": [
+		{
+			"key": "Full",
+			"type": "float",
+			"value": 1,
+			"comment": "The part of its length a phase into it or out of it is over at"
+		}
+	],
+	"blocks": [
+		{
+			"id": "vehicles-travel-machine",
+			"type": "Machine",
+			"x": 0,
+			"y": 160,
+			"properties": []
+		},
+		{
+			"id": "vehicles-travel-state-enter",
+			"type": "State",
+			"x": 240,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "enter"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-state-inside",
+			"type": "State",
+			"x": 760,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "inside"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-state-exit",
+			"type": "State",
+			"x": 1280,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "exit"
+				},
+				{
+					"key": "Enter",
+					"value": "arrive"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-state-done",
+			"type": "State",
+			"x": 1800,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "done"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-input-t",
+			"type": "Input",
+			"x": 240,
+			"y": 420,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "T"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-input-ended",
+			"type": "Input",
+			"x": 760,
+			"y": 420,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Ended"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-parameter-full",
+			"type": "Parameter",
+			"x": 240,
+			"y": 520,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Full"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-transition-travel-enter",
+			"type": "Transition",
+			"x": 500,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "travel-enter"
+				},
+				{
+					"key": "Task",
+					"value": "into-tunnel"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-test-travel-enter",
+			"type": "Formula",
+			"x": 500,
+			"y": 320,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "T >= Full"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-transition-travel-inside",
+			"type": "Transition",
+			"x": 1020,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "travel-inside"
+				},
+				{
+					"key": "Task",
+					"value": "out-of-tunnel"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-test-travel-inside",
+			"type": "Formula",
+			"x": 1020,
+			"y": 320,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Ended"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-transition-travel-exit",
+			"type": "Transition",
+			"x": 1540,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "travel-exit"
+				},
+				{
+					"key": "Task",
+					"value": "come-out"
+				}
+			]
+		},
+		{
+			"id": "vehicles-travel-test-travel-exit",
+			"type": "Formula",
+			"x": 1540,
+			"y": 320,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "T >= Full"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "vehicles-travel-link-0",
+			"p1": "vehicles-travel-machine-out-Start",
+			"p2": "vehicles-travel-state-enter-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-1",
+			"p1": "vehicles-travel-state-enter-out-Transitions",
+			"p2": "vehicles-travel-transition-travel-enter-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-2",
+			"p1": "vehicles-travel-transition-travel-enter-out-To",
+			"p2": "vehicles-travel-state-inside-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-3",
+			"p1": "vehicles-travel-test-travel-enter-out-Value",
+			"p2": "vehicles-travel-transition-travel-enter-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-4",
+			"p1": "vehicles-travel-input-t-out-Value",
+			"p2": "vehicles-travel-test-travel-enter-in-T",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-5",
+			"p1": "vehicles-travel-parameter-full-out-Value",
+			"p2": "vehicles-travel-test-travel-enter-in-Full",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-6",
+			"p1": "vehicles-travel-state-inside-out-Transitions",
+			"p2": "vehicles-travel-transition-travel-inside-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-7",
+			"p1": "vehicles-travel-transition-travel-inside-out-To",
+			"p2": "vehicles-travel-state-exit-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-8",
+			"p1": "vehicles-travel-test-travel-inside-out-Value",
+			"p2": "vehicles-travel-transition-travel-inside-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-9",
+			"p1": "vehicles-travel-input-ended-out-Value",
+			"p2": "vehicles-travel-test-travel-inside-in-Ended",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-10",
+			"p1": "vehicles-travel-state-exit-out-Transitions",
+			"p2": "vehicles-travel-transition-travel-exit-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-11",
+			"p1": "vehicles-travel-transition-travel-exit-out-To",
+			"p2": "vehicles-travel-state-done-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-12",
+			"p1": "vehicles-travel-test-travel-exit-out-Value",
+			"p2": "vehicles-travel-transition-travel-exit-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-13",
+			"p1": "vehicles-travel-input-t-out-Value",
+			"p2": "vehicles-travel-test-travel-exit-in-T",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-travel-link-14",
+			"p1": "vehicles-travel-parameter-full-out-Value",
+			"p2": "vehicles-travel-test-travel-exit-in-Full",
+			"kind": "value"
+		}
+	]
+}

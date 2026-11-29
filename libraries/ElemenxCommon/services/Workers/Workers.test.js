@@ -67,7 +67,46 @@ describe('Contract: Workers, the work of the Services off the main thread', func
 
 		expect(read).toEqual([7, 7, 7, 7, 8, null]);
 
+		/* Regression: every pool kept in the page all it ever shared (the grounds of every scene), till the page broke; one of all its workers made keeps none. */
+		expect(pool.Kept()).toBe(0);
+
 		pool.Destroy();
+	});
+
+	/* A worker of Share made later gets what was shared before it; once all are made the pool keeps nothing of it. */
+	it('sends a worker of Share made later what was shared before it, and keeps none of it once all are made', async function () {
+		var name = service();
+		var was = workers.Most;
+		var pool;
+		var read;
+
+		try {
+			workers.Most = 1;
+			pool = workers.Pool(name, {[name]: ['Plus', 'Twice', 'Read']}, 2, {Share: 2});
+
+			pool.Share('ground', {Value: 9});
+
+			expect(pool.Kept()).toBe(1);
+
+			/* Many at once: the second worker made, and told what is shared. */
+			read = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(function () {
+				return run(pool, name, 'Read', ['ground']);
+			}));
+			read = read.concat(await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(function () {
+				return run(pool, name, 'Read', ['ground']);
+			})));
+
+			expect(read.every(function (value) {
+				return value === 9;
+			})).toBe(true);
+			expect(pool.Kept()).toBe(0);
+		}
+		finally {
+			workers.Most = was;
+
+			if (pool)
+				pool.Destroy();
+		}
 	});
 
 	/* Most: a pool of a size of 3 has as many workers as Most lets it, for the pools made after it is set. */
@@ -109,9 +148,96 @@ describe('Contract: Workers, the work of the Services off the main thread', func
 			workers.Most = 1;
 
 			expect(await count(workers.Pool(unique('One'), {[name]: ['Who']}, 3))).toBe(1);
+
+			/*
+			 * Contract: Share lets a pool have so many times Most, never more than its size: its first jobs go to as many as
+			 * without it (their first job is the dear one), the rest join while all of those have two waiting.
+			 */
+			var shared = workers.Pool(unique('Shared'), {[name]: ['Who']}, 3, {Share: 2});
+			var first = await Promise.all([0, 1, 2, 3, 4, 5].map(function () {
+				return run(shared, name, 'Who', []);
+			}));
+			var all = first.concat(await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(function () {
+				return run(shared, name, 'Who', []);
+			})));
+
+			shared.Destroy();
+
+			expect(first.filter(function (one, index) {
+				return first.indexOf(one) === index;
+			}).length).toBe(1);
+			expect(all.filter(function (one, index) {
+				return all.indexOf(one) === index;
+			}).length).toBe(2);
+			expect(await count(workers.Pool(unique('Capped'), {[name]: ['Who']}, 3, {Share: 8}))).toBeLessThanOrEqual(3);
 		}
 		finally {
 			workers.Most = was;
+		}
+	});
+
+	/*
+	 * Contract: Total, the most workers of all the pools of a page; pools of the same workers, a Service one in a worker for
+	 * all of them. Regression: each pool of its own workers, a page of a planet had 16, each with a planet of its own, and
+	 * its tab took 3 GB.
+	 */
+	it('keeps all the pools of a page within Total workers, and a Service one in a worker for all the pools it carries', async function () {
+		var name = unique('Kept');
+		var was = workers.Most;
+		var wasTotal = workers.Total;
+		var made = [];
+
+		Elemenx.Service(name, {
+			Keep: function (value) {
+				this.Value = value;
+
+				return value;
+			},
+			Made: function () {
+				return this.Value === undefined ? null : this.Value;
+			},
+			Source: function (names) {
+				return this.$Service('Workers').Source(this, names);
+			}
+		});
+
+		/* 4 unless told. */
+		expect(source).toMatch(/\n\tTotal: 4,\n/);
+
+		try {
+			workers.Most = 4;
+			workers.Total = 3;
+
+			made = [workers.Pool(unique('First'), {[name]: ['Keep']}, 2), workers.Pool(unique('Second'), {[name]: ['Made']}, 2), workers.Pool(unique('Wide'), {[name]: ['Made']}, 4)];
+
+			/* The two of a size of the same two workers; the wide one has them and one more, no fourth. */
+			expect(made.map(function (pool) {
+				return pool.Workers();
+			})).toEqual([2, 2, 3]);
+			expect(workers.Threads().List.length).toBe(3);
+
+			/* What a run of the first pool made, a run of the second reads in the same worker: one Service there, not one a pool. */
+			await Promise.all([run(made[0], name, 'Keep', [5]), run(made[0], name, 'Keep', [5])]);
+
+			expect(await Promise.all([run(made[1], name, 'Made', []), run(made[1], name, 'Made', [])])).toEqual([5, 5]);
+
+			/* Gone, a pool lets go of the workers no other has. */
+			made[2].Destroy();
+
+			expect(workers.Threads().List.length).toBe(2);
+
+			made[0].Destroy();
+			made[1].Destroy();
+
+			expect(workers.Threads().List.length).toBe(0);
+		}
+		finally {
+			workers.Most = was;
+			workers.Total = wasTotal;
+
+			made.forEach(function (pool) {
+				pool.Destroy();
+			});
 		}
 	});
 

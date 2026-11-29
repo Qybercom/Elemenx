@@ -1,0 +1,1795 @@
+{
+	"version": 1,
+	"type": "states",
+	"name": "landing-phases",
+	"parameters": [
+		{
+			"key": "Keys",
+			"type": "float",
+			"value": 0.1,
+			"comment": "How far a key or a stick is pressed to take a ship over from its plan"
+		},
+		{
+			"key": "Approach",
+			"type": "float",
+			"value": 12,
+			"comment": "Km over the ground below which the way down is its approach"
+		},
+		{
+			"key": "Low",
+			"type": "float",
+			"value": 0.6,
+			"comment": "Km over the ground at which the location under it is come into"
+		},
+		{
+			"key": "Margin",
+			"type": "float",
+			"value": 2,
+			"comment": "Km over the top of the air at which a ship flown by hand is in space"
+		},
+		{
+			"key": "Touch",
+			"type": "float",
+			"value": 3,
+			"comment": "Metres from its point a ship sets down from"
+		},
+		{
+			"key": "Slow",
+			"type": "float",
+			"value": 1.5,
+			"comment": "Metres a second it goes at most as it sets down"
+		},
+		{
+			"key": "Settle",
+			"type": "float",
+			"value": 4,
+			"comment": "Metres a second at most of a ship that stands on the ground"
+		}
+	],
+	"blocks": [
+		{
+			"id": "landing-phases-machine",
+			"type": "Machine",
+			"x": 780,
+			"y": -150,
+			"properties": []
+		},
+		{
+			"id": "landing-phases-state-space",
+			"type": "State",
+			"x": 780,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "space"
+				},
+				{
+					"key": "Enter",
+					"value": "spaced"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-transfer",
+			"type": "State",
+			"x": 780,
+			"y": 200,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "transfer"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-orbit",
+			"type": "State",
+			"x": 780,
+			"y": 400,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "orbit"
+				},
+				{
+					"key": "Enter",
+					"value": "orbiting"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-entry",
+			"type": "State",
+			"x": 780,
+			"y": 600,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "entry"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-approach",
+			"type": "State",
+			"x": 780,
+			"y": 800,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "approach"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-ascent",
+			"type": "State",
+			"x": 780,
+			"y": 1000,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "ascent"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-manual",
+			"type": "State",
+			"x": 780,
+			"y": 1200,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "manual"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-hover",
+			"type": "State",
+			"x": 780,
+			"y": 1400,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "hover"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-touchdown",
+			"type": "State",
+			"x": 780,
+			"y": 1600,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "touchdown"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-landed",
+			"type": "State",
+			"x": 780,
+			"y": 1800,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "landed"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-lift",
+			"type": "State",
+			"x": 780,
+			"y": 2000,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "lift"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-state-climb",
+			"type": "State",
+			"x": 780,
+			"y": 2200,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "climb"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-any",
+			"type": "Any",
+			"x": 520,
+			"y": -150,
+			"properties": []
+		},
+		{
+			"id": "landing-phases-transition-air-keys-manual",
+			"type": "Transition",
+			"x": 520,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-keys"
+				},
+				{
+					"key": "Task",
+					"value": "take-over"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-keys-manual",
+			"type": "Formula",
+			"x": 250,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "!Manual && Keyed > Keys"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-manual",
+			"type": "Input",
+			"x": 0,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Manual"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-keyed",
+			"type": "Input",
+			"x": 0,
+			"y": 80,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Keyed"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-keys",
+			"type": "Parameter",
+			"x": 0,
+			"y": 1960,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Keys"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-air-phase-entry",
+			"type": "Transition",
+			"x": 520,
+			"y": 140,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-phase"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-phase-entry",
+			"type": "Formula",
+			"x": 250,
+			"y": 140,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "!Manual && !Going && Over > Approach"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-going",
+			"type": "Input",
+			"x": 0,
+			"y": 160,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Going"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-over",
+			"type": "Input",
+			"x": 0,
+			"y": 240,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Over"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-approach",
+			"type": "Parameter",
+			"x": 0,
+			"y": 2040,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Approach"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-air-phase-approach",
+			"type": "Transition",
+			"x": 520,
+			"y": 280,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-phase"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-phase-approach",
+			"type": "Formula",
+			"x": 250,
+			"y": 280,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "!Manual && !Going && !(Over > Approach)"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-air-low-manual",
+			"type": "Transition",
+			"x": 520,
+			"y": 420,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-low"
+				},
+				{
+					"key": "Task",
+					"value": "enter-location"
+				},
+				{
+					"key": "End",
+					"value": true
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-low-manual",
+			"type": "Formula",
+			"x": 250,
+			"y": 420,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Over <= Low + 0.000001 && !Going && Manual"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-low",
+			"type": "Parameter",
+			"x": 0,
+			"y": 2120,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Low"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-air-low-hover",
+			"type": "Transition",
+			"x": 520,
+			"y": 560,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-low"
+				},
+				{
+					"key": "Task",
+					"value": "enter-location"
+				},
+				{
+					"key": "End",
+					"value": true
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-low-hover",
+			"type": "Formula",
+			"x": 250,
+			"y": 560,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Over <= Low + 0.000001 && !Going && !Manual"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-air-high-space",
+			"type": "Transition",
+			"x": 520,
+			"y": 700,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-high"
+				},
+				{
+					"key": "Task",
+					"value": "to-space"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-high-space",
+			"type": "Formula",
+			"x": 250,
+			"y": 700,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Manual && Height >= Top + Margin"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-height",
+			"type": "Input",
+			"x": 0,
+			"y": 320,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Height"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-top",
+			"type": "Input",
+			"x": 0,
+			"y": 400,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Top"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-margin",
+			"type": "Parameter",
+			"x": 0,
+			"y": 2200,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Margin"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-air-high-orbit",
+			"type": "Transition",
+			"x": 520,
+			"y": 840,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "air-high"
+				},
+				{
+					"key": "Task",
+					"value": "to-space"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-air-high-orbit",
+			"type": "Formula",
+			"x": 250,
+			"y": 840,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "!Manual && Height >= Parking"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-parking",
+			"type": "Input",
+			"x": 0,
+			"y": 480,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Parking"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-transfer-orbit",
+			"type": "Transition",
+			"x": 520,
+			"y": 980,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "transfer"
+				},
+				{
+					"key": "Task",
+					"value": "into-orbit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-transfer-orbit",
+			"type": "Formula",
+			"x": 250,
+			"y": 980,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Arrived && Orbit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-arrived",
+			"type": "Input",
+			"x": 0,
+			"y": 560,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Arrived"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-orbit",
+			"type": "Input",
+			"x": 0,
+			"y": 640,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Orbit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-transfer-entry",
+			"type": "Transition",
+			"x": 520,
+			"y": 1120,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "transfer"
+				},
+				{
+					"key": "Task",
+					"value": "into-air"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-transfer-entry",
+			"type": "Formula",
+			"x": 250,
+			"y": 1120,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Arrived && !Orbit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-orbit-keys-space",
+			"type": "Transition",
+			"x": 520,
+			"y": 1260,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "orbit-keys"
+				},
+				{
+					"key": "Task",
+					"value": "release-orbit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-orbit-keys-space",
+			"type": "Formula",
+			"x": 250,
+			"y": 1260,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Flown"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-flown",
+			"type": "Input",
+			"x": 0,
+			"y": 720,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Flown"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-airborne-manual",
+			"type": "Transition",
+			"x": 520,
+			"y": 1400,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "airborne"
+				},
+				{
+					"key": "Task",
+					"value": "into-air-by-hand"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-airborne-manual",
+			"type": "Formula",
+			"x": 250,
+			"y": 1400,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Height <= Top && Descent <= 0"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-descent",
+			"type": "Input",
+			"x": 0,
+			"y": 800,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Descent"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-land-key-hover",
+			"type": "Transition",
+			"x": 520,
+			"y": 1540,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-land-key"
+				},
+				{
+					"key": "Task",
+					"value": "plan-land"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-land-key-hover",
+			"type": "Formula",
+			"x": 250,
+			"y": 1540,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "KeyL && !Landed && !Planned"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-keyl",
+			"type": "Input",
+			"x": 0,
+			"y": 880,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "KeyL"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-landed",
+			"type": "Input",
+			"x": 0,
+			"y": 960,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Landed"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-planned",
+			"type": "Input",
+			"x": 0,
+			"y": 1040,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Planned"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-take-manual",
+			"type": "Transition",
+			"x": 520,
+			"y": 1680,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-take"
+				},
+				{
+					"key": "Task",
+					"value": "take-over-plan"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-take-manual",
+			"type": "Formula",
+			"x": 250,
+			"y": 1680,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Plan && Keyed > Keys"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-plan",
+			"type": "Input",
+			"x": 0,
+			"y": 1120,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Plan"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-touch-touchdown",
+			"type": "Transition",
+			"x": 520,
+			"y": 1820,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-touch"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-touch-touchdown",
+			"type": "Formula",
+			"x": 250,
+			"y": 1820,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Apart < Touch && Flying < Slow"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-apart",
+			"type": "Input",
+			"x": 0,
+			"y": 1200,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Apart"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-touch",
+			"type": "Parameter",
+			"x": 0,
+			"y": 2280,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Touch"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-flying",
+			"type": "Input",
+			"x": 0,
+			"y": 1280,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Flying"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-slow",
+			"type": "Parameter",
+			"x": 0,
+			"y": 2360,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Slow"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-climb-climb",
+			"type": "Transition",
+			"x": 520,
+			"y": 1960,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-climb"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-climb-climb",
+			"type": "Formula",
+			"x": 250,
+			"y": 1960,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Forward"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-forward",
+			"type": "Input",
+			"x": 0,
+			"y": 1360,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Forward"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-leave-plan-ascent",
+			"type": "Transition",
+			"x": 520,
+			"y": 2100,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-leave-plan"
+				},
+				{
+					"key": "Task",
+					"value": "leave-location"
+				},
+				{
+					"key": "End",
+					"value": true
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-leave-plan-ascent",
+			"type": "Formula",
+			"x": 250,
+			"y": 2100,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Located && Over > Exit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-located",
+			"type": "Input",
+			"x": 0,
+			"y": 1440,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Located"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-exit",
+			"type": "Input",
+			"x": 0,
+			"y": 1520,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Exit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-leave-hand-manual",
+			"type": "Transition",
+			"x": 520,
+			"y": 2240,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-leave-hand"
+				},
+				{
+					"key": "Task",
+					"value": "leave-location-by-hand"
+				},
+				{
+					"key": "End",
+					"value": true
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-leave-hand-manual",
+			"type": "Formula",
+			"x": 250,
+			"y": 2240,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Located && Landing && Rising > 0 && Over > Exit"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-landing",
+			"type": "Input",
+			"x": 0,
+			"y": 1600,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Landing"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-rising",
+			"type": "Input",
+			"x": 0,
+			"y": 1680,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Rising"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-transition-flight-settle-landed",
+			"type": "Transition",
+			"x": 520,
+			"y": 2380,
+			"properties": [
+				{
+					"key": "Check",
+					"value": "flight-settle"
+				},
+				{
+					"key": "Task",
+					"value": "settle"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-test-flight-settle-landed",
+			"type": "Formula",
+			"x": 250,
+			"y": 2380,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "Flat < Settle && Wanted <= 0 && !Landed"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-flat",
+			"type": "Input",
+			"x": 0,
+			"y": 1760,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Flat"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-parameter-settle",
+			"type": "Parameter",
+			"x": 0,
+			"y": 2440,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Settle"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "landing-phases-input-wanted",
+			"type": "Input",
+			"x": 0,
+			"y": 1840,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Wanted"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "landing-phases-link-0",
+			"p1": "landing-phases-machine-out-Start",
+			"p2": "landing-phases-state-space-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-1",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-keys-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-2",
+			"p1": "landing-phases-transition-air-keys-manual-out-To",
+			"p2": "landing-phases-state-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-3",
+			"p1": "landing-phases-test-air-keys-manual-out-Value",
+			"p2": "landing-phases-transition-air-keys-manual-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-4",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-keys-manual-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-5",
+			"p1": "landing-phases-input-keyed-out-Value",
+			"p2": "landing-phases-test-air-keys-manual-in-Keyed",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-6",
+			"p1": "landing-phases-parameter-keys-out-Value",
+			"p2": "landing-phases-test-air-keys-manual-in-Keys",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-7",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-phase-entry-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-8",
+			"p1": "landing-phases-transition-air-phase-entry-out-To",
+			"p2": "landing-phases-state-entry-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-9",
+			"p1": "landing-phases-test-air-phase-entry-out-Value",
+			"p2": "landing-phases-transition-air-phase-entry-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-10",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-phase-entry-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-11",
+			"p1": "landing-phases-input-going-out-Value",
+			"p2": "landing-phases-test-air-phase-entry-in-Going",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-12",
+			"p1": "landing-phases-input-over-out-Value",
+			"p2": "landing-phases-test-air-phase-entry-in-Over",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-13",
+			"p1": "landing-phases-parameter-approach-out-Value",
+			"p2": "landing-phases-test-air-phase-entry-in-Approach",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-14",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-phase-approach-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-15",
+			"p1": "landing-phases-transition-air-phase-approach-out-To",
+			"p2": "landing-phases-state-approach-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-16",
+			"p1": "landing-phases-test-air-phase-approach-out-Value",
+			"p2": "landing-phases-transition-air-phase-approach-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-17",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-phase-approach-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-18",
+			"p1": "landing-phases-input-going-out-Value",
+			"p2": "landing-phases-test-air-phase-approach-in-Going",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-19",
+			"p1": "landing-phases-input-over-out-Value",
+			"p2": "landing-phases-test-air-phase-approach-in-Over",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-20",
+			"p1": "landing-phases-parameter-approach-out-Value",
+			"p2": "landing-phases-test-air-phase-approach-in-Approach",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-21",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-low-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-22",
+			"p1": "landing-phases-transition-air-low-manual-out-To",
+			"p2": "landing-phases-state-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-23",
+			"p1": "landing-phases-test-air-low-manual-out-Value",
+			"p2": "landing-phases-transition-air-low-manual-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-24",
+			"p1": "landing-phases-input-over-out-Value",
+			"p2": "landing-phases-test-air-low-manual-in-Over",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-25",
+			"p1": "landing-phases-parameter-low-out-Value",
+			"p2": "landing-phases-test-air-low-manual-in-Low",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-26",
+			"p1": "landing-phases-input-going-out-Value",
+			"p2": "landing-phases-test-air-low-manual-in-Going",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-27",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-low-manual-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-28",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-low-hover-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-29",
+			"p1": "landing-phases-transition-air-low-hover-out-To",
+			"p2": "landing-phases-state-hover-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-30",
+			"p1": "landing-phases-test-air-low-hover-out-Value",
+			"p2": "landing-phases-transition-air-low-hover-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-31",
+			"p1": "landing-phases-input-over-out-Value",
+			"p2": "landing-phases-test-air-low-hover-in-Over",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-32",
+			"p1": "landing-phases-parameter-low-out-Value",
+			"p2": "landing-phases-test-air-low-hover-in-Low",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-33",
+			"p1": "landing-phases-input-going-out-Value",
+			"p2": "landing-phases-test-air-low-hover-in-Going",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-34",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-low-hover-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-35",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-high-space-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-36",
+			"p1": "landing-phases-transition-air-high-space-out-To",
+			"p2": "landing-phases-state-space-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-37",
+			"p1": "landing-phases-test-air-high-space-out-Value",
+			"p2": "landing-phases-transition-air-high-space-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-38",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-high-space-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-39",
+			"p1": "landing-phases-input-height-out-Value",
+			"p2": "landing-phases-test-air-high-space-in-Height",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-40",
+			"p1": "landing-phases-input-top-out-Value",
+			"p2": "landing-phases-test-air-high-space-in-Top",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-41",
+			"p1": "landing-phases-parameter-margin-out-Value",
+			"p2": "landing-phases-test-air-high-space-in-Margin",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-42",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-air-high-orbit-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-43",
+			"p1": "landing-phases-transition-air-high-orbit-out-To",
+			"p2": "landing-phases-state-orbit-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-44",
+			"p1": "landing-phases-test-air-high-orbit-out-Value",
+			"p2": "landing-phases-transition-air-high-orbit-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-45",
+			"p1": "landing-phases-input-manual-out-Value",
+			"p2": "landing-phases-test-air-high-orbit-in-Manual",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-46",
+			"p1": "landing-phases-input-height-out-Value",
+			"p2": "landing-phases-test-air-high-orbit-in-Height",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-47",
+			"p1": "landing-phases-input-parking-out-Value",
+			"p2": "landing-phases-test-air-high-orbit-in-Parking",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-48",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-transfer-orbit-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-49",
+			"p1": "landing-phases-transition-transfer-orbit-out-To",
+			"p2": "landing-phases-state-orbit-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-50",
+			"p1": "landing-phases-test-transfer-orbit-out-Value",
+			"p2": "landing-phases-transition-transfer-orbit-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-51",
+			"p1": "landing-phases-input-arrived-out-Value",
+			"p2": "landing-phases-test-transfer-orbit-in-Arrived",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-52",
+			"p1": "landing-phases-input-orbit-out-Value",
+			"p2": "landing-phases-test-transfer-orbit-in-Orbit",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-53",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-transfer-entry-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-54",
+			"p1": "landing-phases-transition-transfer-entry-out-To",
+			"p2": "landing-phases-state-entry-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-55",
+			"p1": "landing-phases-test-transfer-entry-out-Value",
+			"p2": "landing-phases-transition-transfer-entry-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-56",
+			"p1": "landing-phases-input-arrived-out-Value",
+			"p2": "landing-phases-test-transfer-entry-in-Arrived",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-57",
+			"p1": "landing-phases-input-orbit-out-Value",
+			"p2": "landing-phases-test-transfer-entry-in-Orbit",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-58",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-orbit-keys-space-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-59",
+			"p1": "landing-phases-transition-orbit-keys-space-out-To",
+			"p2": "landing-phases-state-space-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-60",
+			"p1": "landing-phases-test-orbit-keys-space-out-Value",
+			"p2": "landing-phases-transition-orbit-keys-space-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-61",
+			"p1": "landing-phases-input-flown-out-Value",
+			"p2": "landing-phases-test-orbit-keys-space-in-Flown",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-62",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-airborne-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-63",
+			"p1": "landing-phases-transition-airborne-manual-out-To",
+			"p2": "landing-phases-state-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-64",
+			"p1": "landing-phases-test-airborne-manual-out-Value",
+			"p2": "landing-phases-transition-airborne-manual-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-65",
+			"p1": "landing-phases-input-height-out-Value",
+			"p2": "landing-phases-test-airborne-manual-in-Height",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-66",
+			"p1": "landing-phases-input-top-out-Value",
+			"p2": "landing-phases-test-airborne-manual-in-Top",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-67",
+			"p1": "landing-phases-input-descent-out-Value",
+			"p2": "landing-phases-test-airborne-manual-in-Descent",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-68",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-land-key-hover-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-69",
+			"p1": "landing-phases-transition-flight-land-key-hover-out-To",
+			"p2": "landing-phases-state-hover-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-70",
+			"p1": "landing-phases-test-flight-land-key-hover-out-Value",
+			"p2": "landing-phases-transition-flight-land-key-hover-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-71",
+			"p1": "landing-phases-input-keyl-out-Value",
+			"p2": "landing-phases-test-flight-land-key-hover-in-KeyL",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-72",
+			"p1": "landing-phases-input-landed-out-Value",
+			"p2": "landing-phases-test-flight-land-key-hover-in-Landed",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-73",
+			"p1": "landing-phases-input-planned-out-Value",
+			"p2": "landing-phases-test-flight-land-key-hover-in-Planned",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-74",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-take-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-75",
+			"p1": "landing-phases-transition-flight-take-manual-out-To",
+			"p2": "landing-phases-state-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-76",
+			"p1": "landing-phases-test-flight-take-manual-out-Value",
+			"p2": "landing-phases-transition-flight-take-manual-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-77",
+			"p1": "landing-phases-input-plan-out-Value",
+			"p2": "landing-phases-test-flight-take-manual-in-Plan",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-78",
+			"p1": "landing-phases-input-keyed-out-Value",
+			"p2": "landing-phases-test-flight-take-manual-in-Keyed",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-79",
+			"p1": "landing-phases-parameter-keys-out-Value",
+			"p2": "landing-phases-test-flight-take-manual-in-Keys",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-80",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-touch-touchdown-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-81",
+			"p1": "landing-phases-transition-flight-touch-touchdown-out-To",
+			"p2": "landing-phases-state-touchdown-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-82",
+			"p1": "landing-phases-test-flight-touch-touchdown-out-Value",
+			"p2": "landing-phases-transition-flight-touch-touchdown-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-83",
+			"p1": "landing-phases-input-apart-out-Value",
+			"p2": "landing-phases-test-flight-touch-touchdown-in-Apart",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-84",
+			"p1": "landing-phases-parameter-touch-out-Value",
+			"p2": "landing-phases-test-flight-touch-touchdown-in-Touch",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-85",
+			"p1": "landing-phases-input-flying-out-Value",
+			"p2": "landing-phases-test-flight-touch-touchdown-in-Flying",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-86",
+			"p1": "landing-phases-parameter-slow-out-Value",
+			"p2": "landing-phases-test-flight-touch-touchdown-in-Slow",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-87",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-climb-climb-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-88",
+			"p1": "landing-phases-transition-flight-climb-climb-out-To",
+			"p2": "landing-phases-state-climb-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-89",
+			"p1": "landing-phases-test-flight-climb-climb-out-Value",
+			"p2": "landing-phases-transition-flight-climb-climb-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-90",
+			"p1": "landing-phases-input-forward-out-Value",
+			"p2": "landing-phases-test-flight-climb-climb-in-Forward",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-91",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-leave-plan-ascent-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-92",
+			"p1": "landing-phases-transition-flight-leave-plan-ascent-out-To",
+			"p2": "landing-phases-state-ascent-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-93",
+			"p1": "landing-phases-test-flight-leave-plan-ascent-out-Value",
+			"p2": "landing-phases-transition-flight-leave-plan-ascent-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-94",
+			"p1": "landing-phases-input-located-out-Value",
+			"p2": "landing-phases-test-flight-leave-plan-ascent-in-Located",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-95",
+			"p1": "landing-phases-input-over-out-Value",
+			"p2": "landing-phases-test-flight-leave-plan-ascent-in-Over",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-96",
+			"p1": "landing-phases-input-exit-out-Value",
+			"p2": "landing-phases-test-flight-leave-plan-ascent-in-Exit",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-97",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-leave-hand-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-98",
+			"p1": "landing-phases-transition-flight-leave-hand-manual-out-To",
+			"p2": "landing-phases-state-manual-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-99",
+			"p1": "landing-phases-test-flight-leave-hand-manual-out-Value",
+			"p2": "landing-phases-transition-flight-leave-hand-manual-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-100",
+			"p1": "landing-phases-input-located-out-Value",
+			"p2": "landing-phases-test-flight-leave-hand-manual-in-Located",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-101",
+			"p1": "landing-phases-input-landing-out-Value",
+			"p2": "landing-phases-test-flight-leave-hand-manual-in-Landing",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-102",
+			"p1": "landing-phases-input-rising-out-Value",
+			"p2": "landing-phases-test-flight-leave-hand-manual-in-Rising",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-103",
+			"p1": "landing-phases-input-over-out-Value",
+			"p2": "landing-phases-test-flight-leave-hand-manual-in-Over",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-104",
+			"p1": "landing-phases-input-exit-out-Value",
+			"p2": "landing-phases-test-flight-leave-hand-manual-in-Exit",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-105",
+			"p1": "landing-phases-any-out-Transitions",
+			"p2": "landing-phases-transition-flight-settle-landed-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-106",
+			"p1": "landing-phases-transition-flight-settle-landed-out-To",
+			"p2": "landing-phases-state-landed-in-In",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-107",
+			"p1": "landing-phases-test-flight-settle-landed-out-Value",
+			"p2": "landing-phases-transition-flight-settle-landed-in-When",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-108",
+			"p1": "landing-phases-input-flat-out-Value",
+			"p2": "landing-phases-test-flight-settle-landed-in-Flat",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-109",
+			"p1": "landing-phases-parameter-settle-out-Value",
+			"p2": "landing-phases-test-flight-settle-landed-in-Settle",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-110",
+			"p1": "landing-phases-input-wanted-out-Value",
+			"p2": "landing-phases-test-flight-settle-landed-in-Wanted",
+			"kind": "value"
+		},
+		{
+			"id": "landing-phases-link-111",
+			"p1": "landing-phases-input-landed-out-Value",
+			"p2": "landing-phases-test-flight-settle-landed-in-Landed",
+			"kind": "value"
+		}
+	]
+}

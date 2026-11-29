@@ -280,4 +280,20 @@ describe('Contract: the effects that come with a ship, of the graphs of its look
 			expect(Elemenx.Resources('Blueprints', 'ElemenxGraphics/effects/' + name).type).toBe('effect');
 		});
 	});
+
+	/*
+	 * Regression: how fast a ship may go in real sizes (its Speed near a body, up to Cruise times as fast from 60 000 km over
+	 * it) was a formula of the code. It is the graph vehicles/cruise, the same to the bit.
+	 */
+	it('gives how fast a ship may go by how high it is as the code did (vehicles/cruise)', function () {
+		var code = Elemenx.Service('Blueprints').Code(Elemenx.Resources('Blueprints', 'ElemenxGraphics/vehicles/cruise'));
+
+		[[{}, 0], [{}, 400], [{}, 60000], [{}, 90000], [{Speed: 500}, 1200], [{Speed: 4000, Cruise: 20}, 33.3], [{Cruise: 1}, 5000]].forEach(function (one) {
+			var speed = one[0].Speed === undefined ? 3000 : one[0].Speed;
+			var cruise = one[0].Cruise === undefined ? 1000 : one[0].Cruise;
+			var metre = 1 / 1737.4;
+
+			expect(code.Run(one[0], {Height: one[1], Metre: metre}).Top).toBe((speed + speed * (cruise - 1) * Math.sqrt(Math.min(1, one[1] / 60000))) * metre);
+		});
+	});
 });

@@ -28,4 +28,4 @@ A value is made a text first (null and undefined as 'null' and 'undefined', as S
 - [tells a prop the Component has not and an expression nothing can be given to](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/component-two-way.test.js#L89) — `tests/regression/component-two-way.test.js`
 - [discovered child keeps its (events) and receives later \[prop\] updates under the declared spelling](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/deferred-structural.test.js#L84) — `tests/regression/deferred-structural.test.js`
 
-+23 more in the same files
++24 more in the same files

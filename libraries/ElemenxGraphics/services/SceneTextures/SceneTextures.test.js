@@ -164,7 +164,8 @@ describe('Contract: SceneTextures, textures of materials baked once into tiles w
 			/* Asked again in turn: the very same arrays, nothing made again. */
 			expect(textures.Array(renderer, ['lawn'], {lawn: {Size: 64}})).toBe(first);
 			expect(textures.Array(renderer, ['asphalt'], {asphalt: {Size: 64}})).toBe(second);
-			expect(deleted).toEqual([]);
+			expect(deleted).not.toContain(first.Color.Handle);
+			expect(deleted).not.toContain(second.Color.Handle);
 
 			/* More sets than are kept: the oldest goes, its two textures given back. */
 			sets.slice(2).forEach(function (names) {
@@ -177,7 +178,87 @@ describe('Contract: SceneTextures, textures of materials baked once into tiles w
 				textures.Array(renderer, names, params);
 			});
 
-			expect(deleted).toEqual([first.Color.Handle, first.Surface.Handle]);
+			expect(deleted).toEqual(expect.arrayContaining([first.Color.Handle, first.Surface.Handle]));
+			expect(deleted).not.toContain(second.Color.Handle);
+			expect(gl.getError()).toBe(gl.NO_ERROR);
+		}
+		finally {
+			gl.deleteTexture = remove;
+
+			renderer.Destroy();
+		}
+	}, 60000);
+
+	/*
+	 * Regression: each tile of a ground was on the card twice (its targets and the array) and 1024 across seen from hundreds
+	 * of metres: 170 MB of the card of a page of Orbit over a location. A tile of a size of its own is let go of once in its
+	 * array, the array of the same materials at another size takes the place of the one before; a tile of the size of its
+	 * recipe (the one models draw) stays.
+	 */
+	it('lets go of the tiles of a size of their own once in their array, and of the array of the same materials at another size', function () {
+		var canvas = document.createElement('canvas');
+		var renderer = Elemenx.Service('Renderer').Create(canvas, {Antialias: false});
+		var gl = renderer.GL;
+		var deleted = [];
+		var remove = gl.deleteTexture;
+		var whole = textures.Get('dirt').Size;
+		var model;
+		var small;
+		var larger;
+
+		gl.deleteTexture = function (handle) {
+			deleted.push(handle);
+
+			return remove.apply(this, arguments);
+		};
+
+		try {
+			expect(textures.Keyed('dirt', {Size: 64}).Slot).toBe('dirt@64');
+			expect(textures.Keyed('dirt', {}).Slot).toBe('dirt');
+			expect(textures.Keyed('dirt', {}).Size).toBe(whole);
+			expect(textures.Keyed('nothing', {})).toBe(null);
+
+			/* The tile a model draws, of the size of its recipe. */
+			model = textures.Bake(renderer, 'dirt');
+			small = textures.Array(renderer, ['dirt', 'lawn'], {dirt: {Size: 64}, lawn: {Size: 64}});
+
+			gl.bindTexture(gl.TEXTURE_2D_ARRAY, small.Color.Handle);
+
+			expect(gl.getTexParameter(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_IMMUTABLE_LEVELS)).toBe(7);
+
+			/* Its tiles of 64 let go of; the one of the model kept, the same tile asked again. */
+			expect(textures.Baked.get(renderer)['dirt@64']).toBe(undefined);
+			expect(textures.Baked.get(renderer)['lawn@64']).toBe(undefined);
+			expect(textures.Bake(renderer, 'dirt')).toBe(model);
+			expect(deleted).not.toContain(model.Color.Handle);
+
+			/* One of the size of its recipe no model asked for: let go of too, once in its array. */
+			textures.Array(renderer, ['paving'], {});
+
+			expect(textures.Baked.get(renderer).paving).toBe(undefined);
+
+			/* Asked again: the same array, nothing baked. */
+			expect(textures.Array(renderer, ['dirt', 'lawn'], {dirt: {Size: 64}, lawn: {Size: 64}})).toBe(small);
+
+			/* Seen nearer: an array of 256 in its place, the one of 64 given back. */
+			larger = textures.Array(renderer, ['dirt', 'lawn'], {dirt: {Size: 256}, lawn: {Size: 256}});
+
+			expect(larger).not.toBe(small);
+			expect(deleted).toEqual(expect.arrayContaining([small.Color.Handle, small.Surface.Handle]));
+			expect(textures.Array(renderer, ['dirt', 'lawn'], {dirt: {Size: 256}, lawn: {Size: 256}})).toBe(larger);
+
+			/* Let drops one tile, Forget all the sizes of a name. */
+			textures.Bake(renderer, 'dirt', {Size: 128});
+			textures.Forget(renderer, 'dirt');
+
+			expect(textures.Baked.get(renderer).dirt).toBe(undefined);
+			expect(textures.Baked.get(renderer)['dirt@128']).toBe(undefined);
+			expect(deleted).toContain(model.Color.Handle);
+
+			textures.Bake(renderer, 'lawn', {Size: 128});
+			textures.Let(renderer, 'lawn@128');
+
+			expect(textures.Baked.get(renderer)['lawn@128']).toBe(undefined);
 			expect(gl.getError()).toBe(gl.NO_ERROR);
 		}
 		finally {

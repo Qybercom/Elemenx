@@ -38,7 +38,24 @@ Elemenx.Component('RacingDemo', {
 		var scene = this.RaceScene ? this.RaceScene() : null;
 		if (!scene) return;
 
+		/* The physics of the car (Physics.Car of its graph): of the car itself, each change of it on the car as it drives. */
+		if (given.Name === 'ElemenxCommon/physics/car') {
+			this.RacePhysics = given.Graph ? JSON.parse(JSON.stringify(given.Graph)) : null;
+
+			this.RacePhysicsOn();
+
+			return;
+		}
+
 		scene[{'vehicles/wheel': 'WheelGraph', 'vehicles/body': 'BodyGraph'}[given.Name] || 'DrivesGraph'] = given.Graph || null;
+	},
+	/* The graph of physics of the car as changed (none: the library one). */
+	RacePhysics: null,
+	RacePhysicsOn: function () {
+		var scene = this.RaceScene ? this.RaceScene() : null;
+		var car = scene ? scene.Scene().Objects.car : null;
+		if (car && car.Values.Vehicle)
+			car.Values.Vehicle.PhysicsGraph = this.RacePhysics;
 	},
 	RaceReady: function (scene) {
 		this.RaceScene = function () {
@@ -134,7 +151,16 @@ Elemenx.Component('RacingDemo', {
 		if (scene.Get('car'))
 			scene.Remove('car');
 
-		scene.Add('unit', this.$Service('DemoData').Car(this.RaceCar, {ID: 'car', X: start.X, Y: start.Z, Heading: start.Heading}, {Tune: this.RaceTune, Wet: this.RaceWashed, Drops: this.RaceDrops}));
+		/* Its physics as its graph was changed. */
+		var spec = this.$Service('DemoData').Car(this.RaceCar, {ID: 'car', X: start.X, Y: start.Z, Heading: start.Heading}, {Tune: this.RaceTune, Wet: this.RaceWashed, Drops: this.RaceDrops});
+		if (this.RacePhysics && spec.Vehicle)
+			spec.Vehicle.PhysicsGraph = this.RacePhysics;
+
+		/* No shake of the view by its engine and the road (Trauma): the view of a race stays steady. */
+		if (spec.Vehicle)
+			spec.Vehicle.Trauma = 0;
+
+		scene.Add('unit', spec);
 
 		/* Its doors and windows as the ribbon has them (their roles). */
 		scene.OpenPart('car', 'role:doors', this.RaceDoors ? 1 : 0);

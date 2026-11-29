@@ -3,5 +3,5 @@
 		<span class="elemenx-caption">{{Name}}</span>
 		<Button Label="Reset" Icon="refresh" Variant="ghost" Size="small" (click)="Reset" />
 	</div>
-	<Blueprint class="demo-graph-editor" *if="Value" [value]="Value" (change)="Changed" />
+	<Blueprint class="demo-graph-editor" *if="Value" [value]="Value" [active]="Active" (change)="Changed" />
 </div>

@@ -1382,6 +1382,82 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		expect(inner.Globes.terra.CloudsOver).toBe(true);
 		expect(shells).toBe(0);
 		expect(clouded).toBeGreaterThan(0);
+
+		/*
+		 * Regression: under its surface (a ship come down, a location) its globe kept all its squares, 434 of Orbit, 90 MB of
+		 * the card and three times that of the GPU process; and those its workers brought after came back. Not drawn for
+		 * GlobeIdle, it keeps the two coarsest levels only, each frame.
+		 */
+		var globe = inner.Globes.terra;
+		var gone = 0;
+		var drawn;
+
+		/*
+		 * Regression: a square not drawn was kept 240 frames (8 to 12 s of the frames of a descent), 2744 of them over a
+		 * location, 350 drawn. Now 90, and past SquaresKept those not drawn, the longest unused first.
+		 */
+		expect(engine.SquaresKept).toBe(800);
+
+		globe.Nodes.old = {Place: [0, 0, 0, 0.01, 9], Used: globe.Frame - 91, Mesh: {Destroy: function () {
+			gone++;
+		}}};
+
+		inner.Rest = 0;
+
+		engine.Frame(now += 1);
+
+		expect(globe.Nodes.old).toBe(undefined);
+		expect(gone).toBe(1);
+
+		engine.SquaresKept = 2;
+
+		try {
+			['a', 'b', 'c', 'd'].forEach(function (name, index) {
+				globe.Nodes[name] = {Place: [0, 0, 0, 0.01, 9], Used: globe.Frame - 10 + index, Mesh: {Destroy: function () {
+					gone++;
+				}}};
+			});
+
+			inner.Rest = 0;
+
+			engine.Frame(now += 1);
+
+			drawn = Object.keys(globe.Nodes).filter(function (key) {
+				return globe.Nodes[key].Used === globe.Frame;
+			}).length;
+
+			expect(Object.keys(globe.Nodes).length).toBeLessThanOrEqual(Math.max(2, drawn));
+			expect(globe.Nodes.a).toBe(undefined);
+		}
+		finally {
+			engine.SquaresKept = 800;
+		}
+
+		gone = 0;
+
+		expect(engine.GlobeIdle).toBe(5000);
+
+		globe.Nodes.deep = {Place: [0, 0, 0, 0.01, 5], Used: globe.Frame, Mesh: {Destroy: function () {
+			gone++;
+		}}};
+		globe.DrawnAt = Date.now() - 6000;
+
+		engine.Frame(now += 1, true);
+
+		expect(Object.keys(globe.Nodes).every(function (key) {
+			return !globe.Nodes[key].Place || globe.Nodes[key].Place[4] <= 1;
+		})).toBe(true);
+		expect(Object.keys(globe.Nodes).length).toBeGreaterThan(0);
+
+		globe.Nodes.late = {Place: [0, 0, 0, 0.01, 9], Mesh: {Destroy: function () {
+			gone++;
+		}}};
+
+		engine.Frame(now += 1, true);
+
+		expect(globe.Nodes.deep).toBe(undefined);
+		expect(globe.Nodes.late).toBe(undefined);
+		expect(gone).toBe(2);
 	}, 150000);
 
 	/*

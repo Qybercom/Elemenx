@@ -1,0 +1,12 @@
+<div class="elemenx-game-wheel" [class]="[Open ? 'open' : '']" [hidden]="!Open" role="dialog" [attribute.aria-label]="Label || $T('gaming.ui.wheel')" [attribute.aria-hidden]="Open ? null : 'true'">
+	<div class="elemenx-game-wheel-face">
+		<svg class="elemenx-game-wheel-rings" viewBox="-210 -210 420 420" aria-hidden="true">
+			<circle class="elemenx-game-wheel-back" r="204"></circle>
+			<path *for="sector of Sectors(Items, Outer, Value, Hover)" *key="sector.Key" [attribute.d]="sector.Path" [attribute.class]="'elemenx-game-wheel-sector ' + sector.Ring + (sector.Active ? ' active' : '') + (sector.Chosen ? ' chosen' : '')"></path>
+		</svg>
+		<span *for="sector of Sectors(Items, Outer, Value, Hover)" *key="'item:' + sector.Key" [class]="['elemenx-game-wheel-item', sector.Ring, sector.Active ? 'active' : '', sector.Chosen ? 'chosen' : '']" [attribute.style]="sector.Style" [attribute.aria-selected]="sector.Active ? 'true' : null" role="option">
+			<Icon *if="sector.Item.Icon" [name]="sector.Item.Icon" [size]="sector.Ring === 'inner' ? 22 : 18" />
+		</span>
+		<span class="elemenx-game-wheel-middle" aria-live="polite">{{HoverLabel(Hover, Items, Outer)}}</span>
+	</div>
+</div>

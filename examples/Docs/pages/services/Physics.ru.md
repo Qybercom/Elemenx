@@ -13,13 +13,16 @@ Fluid принимает и землю: Ground — высота или функ�
 
 CarDefaults — то, что берёт машина, которой не задано своё: Top (наибольшая скорость, 92 м/с) и Redline (красная зона двигателя, 7500 об/мин). Стрелки приборов машины (Drive speed и rpm) читают те же значения.
 
+Машина, лодка и корабль (Car, Boat, Ship) считаются графом физики — видом графов physics сервиса Blueprints. Граф — это один шаг: каждый этап алгоритма отдельный блок (функция этого сервиса с тем же именем), каждое число — свойство блока. Берётся граф библиотеки (ElemenxCommon/physics/car, boat, ship) или свой граф машины: settings.PhysicsGraph (граф или его имя). Машина: CarGrip (сцепление), CarSteer (руль), CarDrive (двигатель и тормоза, правила коробки — блок CarGearbox), CarDrag (сопротивление), CarTyres (шины, их кривая — блок CarTyre), CarMove, CarRide (подвеска). Лодка: BoatMotor, BoatRudder, BoatMove, BoatRide. Корабль: ShipTurn, ShipThrottle, ShipThrust. Граф превращается в код один раз (GraphCode(graph, kind)), поэтому считается почти так же быстро, как прежний код, и даёт те же числа. RideDefaults и GearboxDefaults — числа подвески и коробки, когда блок их не задал.
+
 ## Методы
 
+- `GraphCode(graph, kind)`
 - `Steps(clock, elapsed, length, each)`
 - `Blend(from, to, part)`
 - `Spring(value, speed, target, stiffness, damping, elapsed)`
 - `Car(state, input, surface, settings, elapsed)`
-- `Gearbox(state, input, settings, gas, braking, speed, elapsed)`
+- `Gearbox(state, input, settings, gas, braking, speed, elapsed, told)`
 - `Hit(state, normal, depth, at, settings)`
 - `Boat(state, input, sea, bed, settings, elapsed)`
 - `Bounce(way, normal, depth, bounce)`
@@ -45,4 +48,4 @@ CarDefaults — то, что берёт машина, которой не зад
 - [Physics brings a ship to rest, all of it, and then it stays](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L6457) — `tests/regression/library-scene.test.js`
 - [Physics flies a ship: its speed comes after its throttle, its axes stay square](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L6481) — `tests/regression/library-scene.test.js`
 
-+32 ещё в тех же файлах
++33 ещё в тех же файлах

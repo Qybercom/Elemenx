@@ -173,7 +173,11 @@ describe('Contract: FPS, how smoothly a page draws, and FPSMeter, which shows it
 				})[0]];
 
 				return scene && scene.Cpu;
-			}, 10000);
+			/*
+			 * Regression: 10 s. A scene tells the time of a frame only once it is made ready (all its programs: 110 of a ground,
+			 * 23 s in a browser of no cache of its own), so it failed each run.
+			 */
+			}, 45000);
 
 			expect(scene.Cpu.Mean).toBeGreaterThan(0);
 			expect(scene.Quiet.Last).toBe(0);

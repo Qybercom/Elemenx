@@ -14285,6 +14285,15 @@
 					"Description": "What its owner found wrong as it used the graph: [{Block, Line, Message}] (a Scene tells them in its event shader), marked on the blocks."
 				},
 				{
+					"Name": "Active",
+					"Type": "json",
+					"Default": null,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "What its owner runs of the graph now: ids of blocks (the state of a machine of states, the tasks of a tree of behaviour running), marked as running."
+				},
+				{
 					"Name": "Comments",
 					"Type": "select",
 					"Default": "caption",
@@ -26192,6 +26201,7 @@
 			"selected"
 		],
 		"elemenx-blueprint-block": [
+			"active",
 			"off",
 			"selected",
 			"wrong"

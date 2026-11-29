@@ -125,6 +125,40 @@ describe('Contract: Blueprint, the editor of a graph of the Blueprints Service',
 		}
 	});
 
+	/* Contract: Active marks the blocks its owner runs now (the state a machine of states is in), and moves with it. */
+	it('marks the blocks its owner runs now (Active) as running, and none when it is empty', async function () {
+		var host = mount('<div style="height: 100%"><Blueprint #Editor [Value]="Graph" [Active]="Running" /></div>', {Graph: graph(), Running: ['m']});
+		var element;
+
+		function marked () {
+			return Array.prototype.slice.call(element.querySelectorAll('.elemenx-blueprint-block.active')).map(function (block) {
+				return block.getAttribute('data-id');
+			});
+		}
+
+		await waitFor(function () {
+			element = editor(host);
+
+			return element && element.querySelector('[data-id="m"]');
+		}, 4000);
+
+		expect(marked()).toEqual(['m']);
+
+		host.Running = ['n', 'r'];
+
+		await waitFor(function () {
+			return marked().length === 2;
+		}, 2000);
+
+		expect(marked().sort()).toEqual(['n', 'r']);
+
+		host.Running = null;
+
+		await waitFor(function () {
+			return marked().length === 0;
+		}, 2000);
+	});
+
 	it('shows the blocks where they stand with their pins, the links between the pins, and the file it keeps', async function () {
 		var host = mount('<div style="height: 100%"><Blueprint #Editor [Value]="Graph" /></div>', {Graph: graph()});
 		var element;

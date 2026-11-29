@@ -18,10 +18,14 @@
  * - Bake(renderer, name, params): the tile on that renderer ({Color: albedo in sRGB with roughness in a, Surface: the normal
  *   xy, the height and the light reached, Metres, Size, Name}), made once for the same params (its own, Seed, and Size: the
  *   texels across, smaller for a quick look); null while the card is still making its programs (a renderer of Patient
- *   programs: asked again a frame later); Forget(renderer, name) drops it.
+ *   programs: asked again a frame later); Forget(renderer, name) drops it, at any size; Keyed(name, params) what a tile
+ *   is known by ({Key, Values, Size, Slot}: Slot its name, name@size at a size not of its recipe); Let(renderer, slot)
+ *   drops one kept tile.
  * - Array(renderer, names, params): the tiles of names as the layers of two textures ({Color, Surface, Layers: {name: index},
  *   Metres: {name: metres}}), for a ground of many materials: one sampler each, however many materials; params {name:
- *   {param: value}}. Made again only when one of its tiles is; null till all its tiles are baked.
+ *   {param: value}}. Made again only when one of its tiles is; null till all its tiles are baked. Its tiles no Bake asked
+ *   for (a model draws those) are let go of once in it (only it draws them); one of the same materials at another size takes the
+ *   place of the one before (a ground asks the size it is seen at).
  * - Chunk(layered): the GLSL of tex_sample(Color, Surface, place, metres, spin, ...) (spin 1: each hexagon turns the tile its
  *   own way, for what has no way of its own; 0: only shifted, for beds and flutes that must stay level and upright; below 0:
  *   the tile as it is, no hexagons, for blocks laid in rows) a ground samples a tile with: a grid of hexagons
@@ -42,7 +46,7 @@
 Elemenx.Service('SceneTextures', {
 	$Meta: {
 		Description: 'Textures of materials made of code and baked once into tiles that repeat with no seam, with mipmaps and anisotropic filtering.',
-		Methods: ['Define(name, recipe)', 'Get(name)', 'Has(name)', 'Names(group)', 'Bake(renderer, name, params)', 'Array(renderer, names, params)', 'Forget(renderer, name)', 'Chunk(layered)', 'Source(name)']
+		Methods: ['Define(name, recipe)', 'Get(name)', 'Has(name)', 'Names(group)', 'Bake(renderer, name, params)', 'Array(renderer, names, params)', 'Forget(renderer, name)', 'Keyed(name, params)', 'Let(renderer, slot)', 'Chunk(layered)', 'Source(name)']
 	},
 
 	$OnCreate: function () {
@@ -247,23 +251,23 @@ Elemenx.Service('SceneTextures', {
 		return most;
 	},
 
-	/* The tiles baked, of each renderer: {key: {Key, Made}}. */
+	/* The tiles baked, of each renderer: {slot: {Key, Held (asked by Bake, not only by an array), Made}}. */
 	Baked: typeof WeakMap === 'function' ? new WeakMap() : null,
 
-	Bake: function (renderer, name, params) {
-		var self = this;
+	/* True while an array bakes its tiles: a tile baked then is not held. */
+	Arraying: false,
+
+	/*
+	 * What a tile of params is known by: its params, Seed and Size ({Key, Values, Size, Slot}); null of no recipe. Slot: where it
+	 * is kept, its name at the size of its recipe, name@size at another (a ground's smaller one beside a model's).
+	 */
+	Keyed: function (name, params) {
 		var recipe = this.Get(name);
-		var kept;
-		var key;
-		var values;
-		var target;
-		var gl;
-		var slant;
+		var values = {};
 		var size;
 
-		if (!recipe || !renderer) return null;
-
-		values = {};
+		if (!recipe)
+			return null;
 
 		Object.keys(recipe.Params || {}).forEach(function (param) {
 			var given = params && params[param] !== undefined && params[param] !== null && params[param] !== '' ? Number(params[param]) : Number(recipe.Params[param].Value);
@@ -272,7 +276,29 @@ Elemenx.Service('SceneTextures', {
 		});
 
 		size = Number(params && params.Size) || Number(recipe.Size) || 1024;
-		key = name + ':' + JSON.stringify(values) + ':' + (params && params.Seed !== undefined ? params.Seed : 1) + ':' + size;
+
+		return {Key: name + ':' + JSON.stringify(values) + ':' + (params && params.Seed !== undefined ? params.Seed : 1) + ':' + size, Values: values, Size: size, Slot: size === (Number(recipe.Size) || 1024) ? name : name + '@' + size};
+	},
+
+	Bake: function (renderer, name, params) {
+		var self = this;
+		var recipe = this.Get(name);
+		var known = this.Keyed(name, params);
+		var kept;
+		var key;
+		var slot;
+		var values;
+		var target;
+		var gl;
+		var slant;
+		var size;
+
+		if (!recipe || !renderer) return null;
+
+		values = known.Values;
+		size = known.Size;
+		key = known.Key;
+		slot = known.Slot;
 		kept = this.Baked ? this.Baked.get(renderer) : renderer.TexturesBaked;
 
 		if (!kept) {
@@ -282,10 +308,15 @@ Elemenx.Service('SceneTextures', {
 			else renderer.TexturesBaked = kept;
 		}
 
-		if (kept[name] && kept[name].Key === key) return kept[name].Made;
+		/* Asked by a model (not by an array): kept once its array is made. */
+		if (kept[slot] && kept[slot].Key === key) {
+			kept[slot].Held = kept[slot].Held || !this.Arraying;
 
-		if (kept[name])
-			this.Forget(renderer, name);
+			return kept[slot].Made;
+		}
+
+		if (kept[slot])
+			this.Let(renderer, slot);
 
 		/*
 		 * Its programs made by the card first, the frames going on meanwhile: null till then (what draws it draws with none
@@ -336,37 +367,49 @@ Elemenx.Service('SceneTextures', {
 				gl.texParameterf(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, self.SlantOf(gl, slant));
 		});
 
-		kept[name] = {Key: key, Made: {Key: key, Name: name, Color: target.Textures[0], Surface: surface.Textures[0], Metres: Number(recipe.Metres) || 1, Size: size, Target: target, Targets: [target, surface]}};
+		kept[slot] = {Key: key, Held: !this.Arraying, Made: {Key: key, Name: name, Color: target.Textures[0], Surface: surface.Textures[0], Metres: Number(recipe.Metres) || 1, Size: size, Target: target, Targets: [target, surface]}};
 
-		return kept[name].Made;
+		return kept[slot].Made;
 	},
 
 	Array: function (renderer, names, params) {
 		var self = this;
 		var kept = this.Baked ? this.Baked.get(renderer) : renderer && renderer.TexturesBaked;
-		var made = (names || []).filter(function (name) {
+		var given = (names || []).filter(function (name) {
 			return self.Has(name);
-		}).map(function (name) {
-			return self.Bake(renderer, name, params && params[name]);
 		});
-		var key;
+		var key = given.map(function (name) {
+			return self.Keyed(name, params && params[name]).Key;
+		}).join('|');
+		var set = given.join('|');
+		var made;
 		var gl;
 		var size;
 		var slant;
 		var arrays;
 
-		/* A tile not baked yet (its program not made): no array till all are. */
-		if (!made.length || made.some(function (one) {
-			return !one;
-		})) return null;
+		/* Known by what its tiles are known by: made once, nothing baked to find it. */
+		if (!given.length) return null;
 
-		key = made.map(function (one) {
-			return one.Key;
-		}).join('|');
+		if (kept && kept.Arrays && kept.Arrays[key]) return kept.Arrays[key];
+
+		this.Arraying = true;
+
+		try {
+			made = given.map(function (name) {
+				return self.Bake(renderer, name, params && params[name]);
+			});
+		}
+		finally {
+			this.Arraying = false;
+		}
 
 		kept = this.Baked ? this.Baked.get(renderer) : renderer.TexturesBaked;
 
-		if (kept.Arrays && kept.Arrays[key]) return kept.Arrays[key];
+		/* A tile not baked yet (its program not made): no array till all are. */
+		if (made.some(function (one) {
+			return !one;
+		})) return null;
 
 		gl = renderer.GL;
 		size = made[0].Size;
@@ -405,6 +448,19 @@ Elemenx.Service('SceneTextures', {
 			arrays.Metres[one.Name] = one.Metres;
 		});
 
+		arrays.Set = set;
+
+		/*
+		 * A tile no model asked for (Bake) is let go of once in the array: only the array draws it, and it is baked again (one
+		 * draw) if wanted. Regression: each tile was on the card twice, in its targets and in the array, 73 MB more of a page
+		 * of Orbit over a location.
+		 */
+		given.forEach(function (name) {
+			var slot = self.Keyed(name, params && params[name]).Slot;
+			if (kept[slot] && !kept[slot].Held)
+				self.Let(renderer, slot);
+		});
+
 		/*
 		 * Regression: only the last array was kept, the one before dropped without its textures given back. Two grounds of
 		 * other materials asked in turn (a planet near and the ground of a location, as a ship hovers over it) made two
@@ -413,6 +469,20 @@ Elemenx.Service('SceneTextures', {
 		 */
 		kept.Arrays = kept.Arrays || {};
 		kept.ArrayOrder = kept.ArrayOrder || [];
+
+		/* The one of the same materials at other sizes is given back: a ground seen nearer or farther wants another. */
+		kept.ArrayOrder = kept.ArrayOrder.filter(function (other) {
+			var old = kept.Arrays[other];
+			if (!old || old.Set !== set) return true;
+
+			delete kept.Arrays[other];
+
+			gl.deleteTexture(old.Color.Handle);
+			gl.deleteTexture(old.Surface.Handle);
+
+			return false;
+		});
+
 		kept.Arrays[key] = arrays;
 
 		kept.ArrayOrder.push(key);
@@ -429,15 +499,28 @@ Elemenx.Service('SceneTextures', {
 		return arrays;
 	},
 
+	/* Drops the tiles of a name: of the size of its recipe and of any other. */
 	Forget: function (renderer, name) {
+		var self = this;
 		var kept = this.Baked ? this.Baked.get(renderer) : renderer && renderer.TexturesBaked;
-		if (!kept || !kept[name]) return;
+		if (!kept) return;
 
-		kept[name].Made.Targets.forEach(function (target) {
+		Object.keys(kept).forEach(function (slot) {
+			if (slot === name || slot.indexOf(name + '@') === 0)
+				self.Let(renderer, slot);
+		});
+	},
+
+	/* Drops one kept tile, its targets given back. */
+	Let: function (renderer, slot) {
+		var kept = this.Baked ? this.Baked.get(renderer) : renderer && renderer.TexturesBaked;
+		if (!kept || !kept[slot] || !kept[slot].Made) return;
+
+		kept[slot].Made.Targets.forEach(function (target) {
 			target.Destroy();
 		});
 
-		delete kept[name];
+		delete kept[slot];
 	},
 
 	/*

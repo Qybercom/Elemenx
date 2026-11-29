@@ -67,6 +67,49 @@ describe('Contract: pads of the page, the motion of a device (InputDevices), the
 		while (owned.length) owned.pop().$Destroy();
 	});
 
+	/*
+	 * Regression: the dead zone of a pad of the browser was 0.12 on each axis: a stick of an Xbox One pad left at 0.15 after
+	 * a lean walked the hero and turned the view by itself. Now round, as XInput has it (Dead 0.24, DeadRight 0.27), the rest
+	 * of the way past it from 0 to 1; a pad of the page keeps its own.
+	 */
+	it('InputDevices: the sticks of a pad of the browser within a round dead zone are still, past it the rest of the way', function () {
+		var real = navigator.getGamepads;
+		var axes = [0, 0, 0, 0];
+		var pad = {index: 0, id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', mapping: 'standard', connected: true, axes: axes, buttons: Array.from({length: 17}, function () {
+			return {pressed: false, value: 0};
+		})};
+
+		navigator.getGamepads = function () {
+			return [pad];
+		};
+
+		try {
+			expect(input.Dead).toBe(0.24);
+			expect(input.DeadRight).toBe(0.27);
+
+			/* Left where it was let go: still. */
+			axes.splice(0, 4, 0.15, 0.12, -0.2, 0.1);
+
+			expect(input.Axes()).toMatchObject({LeftX: 0, LeftY: 0, RightX: 0, RightY: 0});
+			expect(input.Value('LeftX+')).toBe(0);
+
+			/* Past it: the rest of the way, along its lean; all the way, all of it. */
+			axes.splice(0, 4, 0.62, 0, 0, -1);
+
+			expect(input.Axes().LeftX).toBeCloseTo((0.62 - 0.24) / 0.76, 6);
+			expect(input.Axes().RightY).toBeCloseTo(-1, 6);
+
+			axes.splice(0, 4, 0.6, 0.8, 0, 0);
+
+			expect(input.Axes().LeftX).toBeCloseTo(0.6, 6);
+			expect(input.Axes().LeftY).toBeCloseTo(0.8, 6);
+			expect(input.Leaned(0.1, 0.1, 0)).toEqual([0.1, 0.1]);
+		}
+		finally {
+			navigator.getGamepads = real;
+		}
+	});
+
 	it('InputDevices: a pad of the page is a pad as any other: its events, its sticks and triggers, its buttons held; quiet by choice', async function () {
 		var events = [];
 		var listen = input.On('button', function (detail) {
@@ -129,6 +172,36 @@ describe('Contract: pads of the page, the motion of a device (InputDevices), the
 		await frame();
 
 		expect(keys).toContain('Enter');
+
+		/*
+		 * Regression: a stick leaned to walk widened the side panel of the demos (its arrows went to its handle in the focus).
+		 * Taken by a game (Capture), the pads move nothing of the page; given back, they do again.
+		 */
+		loud.Release('a');
+
+		await frame();
+
+		keys.length = 0;
+
+		input.Capture('game');
+
+		loud.Stick('left', 1, 0);
+
+		await frame();
+
+		expect(keys).toEqual([]);
+
+		loud.Stick('left', 0, 0);
+
+		await frame();
+
+		input.Capture('game', false);
+
+		loud.Stick('left', 1, 0);
+
+		await frame();
+
+		expect(keys).toContain('ArrowRight');
 
 		loud.Destroy();
 

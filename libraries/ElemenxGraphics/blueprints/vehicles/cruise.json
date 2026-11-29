@@ -1,0 +1,161 @@
+{
+	"version": 1,
+	"type": "generator",
+	"name": "vehicles-cruise",
+	"parameters": [
+		{
+			"key": "Speed",
+			"type": "float",
+			"value": 3000,
+			"comment": "How fast a ship goes near a body (m/s)"
+		},
+		{
+			"key": "Cruise",
+			"type": "float",
+			"value": 1000,
+			"comment": "How many times as fast it goes from High over it"
+		},
+		{
+			"key": "High",
+			"type": "float",
+			"value": 60000,
+			"comment": "Km over the body nearest from which it goes Cruise times as fast"
+		}
+	],
+	"blocks": [
+		{
+			"id": "vehicles-cruise-input-height",
+			"type": "Input",
+			"x": 0,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Height"
+				}
+			]
+		},
+		{
+			"id": "vehicles-cruise-input-metre",
+			"type": "Input",
+			"x": 0,
+			"y": 130,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Metre"
+				}
+			]
+		},
+		{
+			"id": "vehicles-cruise-parameter-speed",
+			"type": "Parameter",
+			"x": 0,
+			"y": 220,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Speed"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "vehicles-cruise-parameter-cruise",
+			"type": "Parameter",
+			"x": 0,
+			"y": 310,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Cruise"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "vehicles-cruise-parameter-high",
+			"type": "Parameter",
+			"x": 0,
+			"y": 400,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "High"
+				},
+				{
+					"key": "Type",
+					"value": "float"
+				}
+			]
+		},
+		{
+			"id": "vehicles-cruise-formula-top",
+			"type": "Formula",
+			"x": 360,
+			"y": 120,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "(Speed + Speed * (Cruise - 1) * sqrt(min(1, Height / High))) * Metre"
+				}
+			]
+		},
+		{
+			"id": "vehicles-cruise-result-top",
+			"type": "Result",
+			"x": 760,
+			"y": 120,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Top"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "vehicles-cruise-link-0",
+			"p1": "vehicles-cruise-input-height-out-Value",
+			"p2": "vehicles-cruise-formula-top-in-Height",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-cruise-link-1",
+			"p1": "vehicles-cruise-input-metre-out-Value",
+			"p2": "vehicles-cruise-formula-top-in-Metre",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-cruise-link-2",
+			"p1": "vehicles-cruise-parameter-speed-out-Value",
+			"p2": "vehicles-cruise-formula-top-in-Speed",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-cruise-link-3",
+			"p1": "vehicles-cruise-parameter-cruise-out-Value",
+			"p2": "vehicles-cruise-formula-top-in-Cruise",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-cruise-link-4",
+			"p1": "vehicles-cruise-parameter-high-out-Value",
+			"p2": "vehicles-cruise-formula-top-in-High",
+			"kind": "value"
+		},
+		{
+			"id": "vehicles-cruise-link-5",
+			"p1": "vehicles-cruise-formula-top-out-Value",
+			"p2": "vehicles-cruise-result-top-in-Value",
+			"kind": "value"
+		}
+	]
+}

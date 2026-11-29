@@ -32,5 +32,6 @@
 	'components/GameRadar/GameRadar.js',
 	'components/GameConsole/GameConsole.js',
 	'components/GameTargets/GameTargets.js',
-	'components/GameStrategy/GameStrategy.js'
+	'components/GameStrategy/GameStrategy.js',
+	'components/GameWheel/GameWheel.js'
 ];

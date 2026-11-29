@@ -1285,4 +1285,129 @@ describe('Contract: the graphs of the Libraries as resources, made for their opt
 		expect(response({Shape: 'step', Shift: 0.3, Invert: true}, 0.2)).toBe(1);
 		expect(response({Shape: 'linear'}, 3)).toBe(1);
 	});
+
+	/*
+	 * Contract: a graph of states (Machine): one state at a time, the transitions of the state (and of Any) by their tests of the
+	 * blocks of numbers, before or after the task of the step; Enter, Leave and Changed as it goes; Go into one at once.
+	 */
+	it('runs a machine of states: a transition by its test, before or after the task or by a check of its name, its task, Enter and Leave, Any, Go and Set', function () {
+		var blueprints = Elemenx.Service('Blueprints');
+		var graph = blueprints.Create('states');
+		var machine = blueprints.Add(graph, 'Machine', {x: 0, y: 0});
+		var down = blueprints.Add(graph, 'State', {x: 200, y: 0, properties: {Name: 'down', Task: 'fall', Enter: 'open', Leave: 'close'}});
+		var landed = blueprints.Add(graph, 'State', {x: 600, y: 0, properties: {Name: 'landed'}});
+		var up = blueprints.Add(graph, 'State', {x: 600, y: 200, properties: {Name: 'up', Task: 'climb'}});
+		var touch = blueprints.Add(graph, 'Transition', {x: 400, y: 0, properties: {Check: 'after'}});
+		var lift = blueprints.Add(graph, 'Transition', {x: 400, y: 200});
+		var any = blueprints.Add(graph, 'Any', {x: 200, y: 300});
+		var crash = blueprints.Add(graph, 'Transition', {x: 400, y: 300});
+		var height = blueprints.Add(graph, 'Input', {x: 0, y: 400, properties: {Name: 'Height'}});
+		var asked = blueprints.Add(graph, 'Input', {x: 0, y: 500, properties: {Name: 'Asked'}});
+		var broken = blueprints.Add(graph, 'Input', {x: 0, y: 600, properties: {Name: 'Broken'}});
+		var low = blueprints.Add(graph, 'Formula', {x: 200, y: 400, properties: {Expression: 'Height <= 0'}});
+		var again = blueprints.Add(graph, 'Transition', {x: 800, y: 0, properties: {Check: 'probe', Task: 'beep', End: true}});
+		var told = [];
+		var changes = [];
+		var board = {Height: 2, Asked: false, Broken: false};
+		var step;
+		var one;
+
+		blueprints.Link(graph, [machine.id, 'Start'], [down.id, 'In']);
+		blueprints.Link(graph, [down.id, 'Transitions'], [touch.id, 'In']);
+		blueprints.Link(graph, [touch.id, 'To'], [landed.id, 'In']);
+		blueprints.Link(graph, [landed.id, 'Transitions'], [lift.id, 'In']);
+		blueprints.Link(graph, [lift.id, 'To'], [up.id, 'In']);
+		blueprints.Link(graph, [any.id, 'Transitions'], [crash.id, 'In']);
+		blueprints.Link(graph, [crash.id, 'To'], [landed.id, 'In']);
+		blueprints.Link(graph, [height.id, 'Value'], [low.id, 'Height']);
+		blueprints.Link(graph, [low.id, 'Value'], [touch.id, 'When']);
+		blueprints.Link(graph, [asked.id, 'Value'], [lift.id, 'When']);
+		blueprints.Link(graph, [broken.id, 'Value'], [crash.id, 'When']);
+		blueprints.Link(graph, [landed.id, 'Transitions'], [again.id, 'In']);
+		blueprints.Link(graph, [again.id, 'To'], [landed.id, 'In']);
+		blueprints.Link(graph, [asked.id, 'Value'], [again.id, 'When']);
+
+		function stored (graphOf) {
+			return JSON.parse(blueprints.Write(graphOf));
+		}
+
+		expect(blueprints.Check(stored(graph))).toEqual([]);
+		expect(blueprints.Graphs()).toContain('states');
+		expect(blueprints.Nodes('states')).toEqual(expect.arrayContaining(['Machine', 'State', 'Transition', 'Any', 'Formula', 'Input']));
+
+		one = blueprints.Machine(stored(graph), {Agent: 'ship', Tasks: {
+			fall: function (request) {
+				request.Board.Height -= 1;
+
+				told.push('fall:' + request.State + ':' + request.Agent + (request.First ? ':first' : ''));
+
+				return 'running';
+			},
+			open: function () {
+				told.push('open');
+			},
+			close: function () {
+				told.push('close');
+			},
+			climb: function (request) {
+				told.push('climb:' + request.Time);
+			},
+			beep: function () {
+				told.push('beep');
+			}
+		}, Changed: function (change) {
+			changes.push(change.From + '>' + change.To);
+		}});
+
+		/* It begins in down: its task, then the test after it (2 - 1 is not down yet). */
+		step = one.Step(board, 0.5);
+
+		expect(step).toEqual({State: 'down', Changed: true, From: '', Status: 'running'});
+		expect(told).toEqual(['open', 'fall:down:ship:first']);
+
+		/* Down to the ground in the task of this step: landed by the test after it, at once. */
+		step = one.Step(board, 0.5);
+
+		expect(step.State).toBe('landed');
+		expect(step.From).toBe('down');
+		expect(told).toEqual(['open', 'fall:down:ship:first', 'fall:down:ship', 'close']);
+
+		/* Asked up: the test before the task, so the task of up runs this very step. */
+		board.Asked = true;
+		step = one.Step(board, 0.25);
+
+		expect(step.State).toBe('up');
+		expect(told[told.length - 1]).toBe('climb:0.25');
+
+		/* Any holds before the state's own transitions, and Go takes it at once. */
+		board.Broken = true;
+
+		expect(one.Step(board, 0.1).State).toBe('landed');
+
+		/* A check of a name of its own: taken only so; one to its own state does its task alone (no change), End told. */
+		expect(one.Check('probe', board)).toEqual({To: 'landed', Task: 'beep', End: true});
+		expect(told[told.length - 1]).toBe('beep');
+		expect(one.State()).toBe('landed');
+		expect(one.Check('nothing', board)).toBe(null);
+
+		/* Set puts it in a state with none of its tasks, none told as changed. */
+		one.Set('up');
+
+		expect(one.State()).toBe('up');
+
+		one.Go('down');
+
+		expect(one.State()).toBe('down');
+		expect(one.Time()).toBe(0);
+		expect(one.Block()).toBe(down.id);
+		expect(changes).toEqual(['>down', 'down>landed', 'landed>up', 'up>landed', 'up>down']);
+
+		expect(function () {
+			one.Go('nowhere');
+		}).toThrow(/no state nowhere/);
+
+		expect(function () {
+			blueprints.Machine(blueprints.Create('flow'));
+		}).toThrow(/runs a states graph/);
+	});
 });

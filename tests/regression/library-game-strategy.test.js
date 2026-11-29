@@ -119,6 +119,32 @@ describe('Contract: GameStrategy, selection, orders, attacks and the fog of war 
 		scene.PointerUp({button: 0, clientX: box.right - 1, clientY: box.bottom - 1, pointerId: 1, target: scene.$Element(), preventDefault: function () {}});
 
 		expect(game.Selection().sort()).toEqual(['a', 'b']);
+
+		/*
+		 * Regression: beside a hero under the keys (the Combat demo) it took every left press for its frame: the scene neither
+		 * took the pointer nor fired. With a hero the press is the scene's; with none again, its frame.
+		 */
+		var locked = 0;
+		var press = {button: 0, clientX: box.left + 10, clientY: box.top + 10, pointerId: 2, target: {requestPointerLock: function () {
+			locked++;
+		}}, preventDefault: function () {}};
+
+		scene.Control('a');
+
+		expect(scene.Scene().Hero).toBe('a');
+		expect(game.ScenePointer('down', press)).toBe(false);
+
+		scene.PointerDown(press);
+		scene.PointerUp(Object.assign({}, press));
+
+		expect(locked).toBe(1);
+		expect(game.Box).toBe(null);
+
+		scene.Control('');
+
+		expect(game.ScenePointer('down', press)).toBe(true);
+
+		game.Box = null;
 	}, 60000);
 
 	/*

@@ -11,6 +11,7 @@
 				<Button Label="Drives graph" Icon="code" Variant="ghost" Size="small" [pressed]="RaceGraphOpen === 'vehicles/drives'" [title]="'What each moving part, lamp and pop of the car is driven to, as blocks: the wheel, the pedals, the wipers, the brake lights...'" (click)="RaceGraphOpened('vehicles/drives')" />
 				<Button Label="Wheel graph" Icon="code" Variant="ghost" Size="small" [pressed]="RaceGraphOpen === 'vehicles/wheel'" [title]="'How each wheel turns, as blocks: its spin, its steering, its spring, its lean'" (click)="RaceGraphOpened('vehicles/wheel')" />
 				<Button Label="Body graph" Icon="code" Variant="ghost" Size="small" [pressed]="RaceGraphOpen === 'vehicles/body'" [title]="'How the body of the car leans on its springs, as blocks: nose up speeding up, down braking, out of a turn'" (click)="RaceGraphOpened('vehicles/body')" />
+				<Button Label="Physics graph" Icon="code" Variant="ghost" Size="small" [pressed]="RaceGraphOpen === 'ElemenxCommon/physics/car'" [title]="'How the car drives, as stages: its grip, steering, engine and gearbox, drag, tyres (and their curve), its springs; each number a property, each change on the car as it drives'" (click)="RaceGraphOpened('ElemenxCommon/physics/car')" />
 				<span>{{RaceSpeed}} km/h{{RaceGear ? ' · ' + RaceGear : ''}}{{RaceLapText ? ' · ' + RaceLapText : ''}}{{RaceWrong ? ' · wrong way' : ''}}</span>
 			</RibbonGroup>
 			<RibbonGroup Title="Weather" Icon="sliders">

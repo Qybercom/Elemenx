@@ -249,6 +249,10 @@ Elemenx.Component('Scene', {
 			ShipButtons: 'Its own buttons of the commands of a ship (Landing, Take off, To orbit) over the view; false: none, the commands given by a game (ShipCommands, ShipCommand: on its consoles, its panels).',
 			MassLock: 'Ships near ships of another team go no faster than a fight goes, by the frame of their fight (the soft mass lock: MassLockGraph); off by default.',
 			MassLockGraph: 'How fast a ship may go near ships of another team (Distance, Top -> Top, Lock): a generator graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/masslock).',
+			CruiseGraph: 'How fast a ship may go by how high it is over the body nearest (Height km, Metre -> Top; parameters Speed, Cruise of its Vehicle): a generator graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/cruise).',
+			GroundPictures: 'The pictures of the squares of a planet (its colors, relief, woods, fields, snow) drawn by the card (ScenePictures) once its programs are made, the workers finding only what it needs of the page; false: painted by the workers alone (ScenePlanet.PatchPicture), as a planet no shader is made of is.',
+			PhasesGraph: 'The phases of a landing and what takes a ship from one to another (Blueprints.Machine: each transition a choice of SceneLanding where it stands, its test of the numbers there, its task): a states graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/landing/phases).',
+			TravelGraph: 'The phases of a way far at once of a ship (enter, inside, exit, done) and what takes it from one to the next (Blueprints.Machine, each transition a choice of travelStep, its task): a states graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/travel).',
 			StarsGraph: 'The stars round the eye in space (Seed, Count, Power, Scale, Low, Radius -> Position, Color): a cloud graph of the Blueprints Service (CloudBlueprints; or its JSON); empty, Graphs of cloud/sky, else the one of the library (blueprints/cloud/sky).',
 			NightGraph: 'The stars of the night of a ground (Seed, Count, Power, Scale, Low, Radius -> Position, Color): a cloud graph of the Blueprints Service (CloudBlueprints; or its JSON); empty, Graphs of cloud/night, else the one of the library (blueprints/cloud/night).',
 			BoardGraph: 'How one gets into a vehicle and out of it step by step (Kind, Height, Door -> Open, Enter, Sit, Close: seconds; Clip, Duck): a generator graph of the Blueprints Service (or its JSON); empty, the one of the library (blueprints/vehicles/board).',
@@ -278,6 +282,7 @@ Elemenx.Component('Scene', {
 			Front: 'The seconds a change of the weather takes.',
 			View: {Options: ['', 'top', 'isometric'], Description: 'A ground seen in parallel rays, as a game of two dimensions: from above or at an angle (empty: in perspective).'},
 			Paused: 'Holds the time.',
+			TimeScale: 'How fast the time of the game goes: 1 as the clock, 0.15 nearly still (a wheel of weapons open), 0 stopped; the view and the behaviours keep to the clock.',
 			Loader: 'Shows how much of the scene has come; a slot named loading takes its place.',
 			Focus: 'The ID of the object in the middle of the view.',
 			Selected: 'The ID of the selected object.',
@@ -319,6 +324,7 @@ Elemenx.Component('Scene', {
 	Compute: 'auto',
 	View: '',
 	Paused: false,
+	TimeScale: 1,
 	Focus: '',
 	Bokeh: 0,
 	BokehFocus: '',
@@ -354,6 +360,10 @@ Elemenx.Component('Scene', {
 	BoardGraph: null,
 	MassLock: false,
 	MassLockGraph: null,
+	GroundPictures: true,
+	CruiseGraph: null,
+	PhasesGraph: null,
+	TravelGraph: null,
 	ShipButtons: true,
 	ReactorGraph: null,
 	PowerGraph: null,
@@ -4196,13 +4206,15 @@ Elemenx.Component('Scene', {
 			var axes = input.Axes();
 			var made = Object.assign({}, keys);
 			var buttons = {a: 'Space', b: 'KeyC', rb: 'ShiftLeft', ls: 'ShiftLeft', lb: 'AltLeft', x: 'KeyH', y: 'KeyJ'};
+			/* What a behaviour holds for itself (PadTaken: a wheel of weapons open takes LB, the right stick, the trigger): none of it here. */
+			var taken = scene.PadTaken || {};
 
 			Object.keys(buttons).forEach(function (button) {
-				if (input.Held(button))
+				if (input.Held(button) && !taken[button])
 					made[buttons[button]] = true;
 			});
 
-			made.Pad = {X: axes.LeftX, Y: -axes.LeftY, LookX: axes.RightX, LookY: -axes.RightY, Gas: axes.RightTrigger, Brake: axes.LeftTrigger, DX: (input.Held('right') ? 1 : 0) - (input.Held('left') ? 1 : 0), DY: (input.Held('up') ? 1 : 0) - (input.Held('down') ? 1 : 0)};
+			made.Pad = {X: taken.move ? 0 : axes.LeftX, Y: taken.move ? 0 : -axes.LeftY, LookX: taken.look ? 0 : axes.RightX, LookY: taken.look ? 0 : -axes.RightY, Gas: axes.RightTrigger, Brake: axes.LeftTrigger, DX: (input.Held('right') ? 1 : 0) - (input.Held('left') ? 1 : 0), DY: (input.Held('up') ? 1 : 0) - (input.Held('down') ? 1 : 0)};
 
 			return made;
 		};
@@ -5978,19 +5990,29 @@ Elemenx.Component('Scene', {
 			return material.Alpha === 'BLEND' && !cutOut(material);
 		}
 
-		/* The textures of a material on this renderer, made once; a white one for what it has none of. */
+		/*
+		 * The textures of a material on this renderer, made once; a white one for what it has none of. One of a picture of bytes
+		 * is as large as it is seen (sized): its few pixels (Tiny) at first, then a power of two of 64 up to its own, the
+		 * pixels its model covers on the screen at most (of what drew it the last 30 s), made smaller once it is seen four
+		 * times smaller. Regression: each was on the card whole, 96 of 1024 square (5.3 MB with its levels each), 500 MB of a
+		 * page of Orbit, of ships seen as a few pixels.
+		 */
 		function surface (list) {
 			var material = list.Material;
 			var asset = list.Asset;
+			var made;
 
 			function texture (map, srgb) {
 				var image = map ? asset.Images[map.Image] : null;
-				var made;
+				var kind = srgb ? 'Srgb' : 'Plain';
+				var mine;
+				var tiny;
 
 				if (!gpu.White)
 					gpu.White = renderer.Texture({Width: 1, Height: 1, Data: new Uint8Array([255, 255, 255, 255])}, {Nearest: true});
 
-				if (!image || !image.Picture) return gpu.White;
+				if (!image)
+					return gpu.White;
 
 				/* A model is shared by the scenes of a page, a texture belongs to one of them. */
 				gpu.Pictures = gpu.Pictures || new WeakMap();
@@ -5998,19 +6020,36 @@ Elemenx.Component('Scene', {
 				if (!gpu.Pictures.has(image))
 					gpu.Pictures.set(image, {});
 
-				made = gpu.Pictures.get(image);
+				mine = gpu.Pictures.get(image);
 
-				if (!made[srgb ? 'Srgb' : 'Plain'])
-					made[srgb ? 'Srgb' : 'Plain'] = renderer.Texture(image.Picture, {Srgb: srgb, Mipmaps: true, Repeat: true});
+				if (mine[kind])
+					return mine[kind].Texture;
 
-				return made[srgb ? 'Srgb' : 'Plain'];
+				/* One of no bytes (an element of the page, a picture made by code): whole, as it is. */
+				if (!image.Data || typeof createImageBitmap !== 'function') {
+					mine[kind] = {Texture: image.Picture ? renderer.Texture(image.Picture, {Srgb: srgb, Mipmaps: true, Repeat: true}) : gpu.White};
+
+					return mine[kind].Texture;
+				}
+
+				tiny = image.Tiny && typeof ImageData === 'function' ? new ImageData(new Uint8ClampedArray(image.Tiny.Data), image.Tiny.Size, image.Tiny.Size) : null;
+				mine[kind] = {Texture: renderer.Texture(tiny || {Width: 1, Height: 1, Data: new Uint8Array([255, 255, 255, 255])}, {Srgb: srgb, Mipmaps: true, Repeat: true}), Image: image, Size: tiny ? tiny.width : 1, Need: 0, NeedAt: 0, Asking: false};
+
+				gpu.Sized = gpu.Sized || new WeakMap();
+
+				if (!gpu.Sized.has(material))
+					gpu.Sized.set(material, []);
+
+				gpu.Sized.get(material).push(mine[kind]);
+
+				return mine[kind].Texture;
 			}
 
 			/* A material is shared by the scenes of a page; what it holds of a renderer is not. */
 			gpu.Surfaces = gpu.Surfaces || new WeakMap();
 
 			if (!gpu.Surfaces.has(material)) {
-				gpu.Surfaces.set(material, {
+				made = {
 					uBaseColor: material.BaseColor,
 					uMetallic: material.Metallic,
 					uRoughness: material.Roughness,
@@ -6031,10 +6070,121 @@ Elemenx.Component('Scene', {
 					uMetalMap: texture(material.MetalMap, false),
 					uOcclusionMap: texture(material.OcclusionMap, false),
 					uEmissiveMap: texture(material.EmissiveMap, true)
-				});
+				};
+
+				gpu.Surfaces.set(material, made);
+			}
+
+			/* Measured twice a second: a list may hold thousands. */
+			if (gpu.Sized && gpu.Sized.has(material) && !(list.SeenAt > Date.now() - 500)) {
+				list.SeenAt = Date.now();
+
+				sized(gpu.Sized.get(material), seenPixels(list));
 			}
 
 			return gpu.Surfaces.get(material);
+		}
+
+		/* engine.SizedFor: how long the largest a sized texture was seen at is kept (ms), before it is made smaller. */
+		engine.SizedFor = 30000;
+
+		/* Each sized texture of a material as large as the pixels it is seen at: unpacked again at a power of two, one at a time. */
+		function sized (entries, pixels) {
+			var now = Date.now();
+
+			entries.forEach(function (one) {
+				var image = one.Image;
+				var full = Math.max(image.Width || 0, image.Height || 0);
+				var target;
+
+				if (pixels >= one.Need || now - one.NeedAt > engine.SizedFor) {
+					one.Need = pixels;
+					one.NeedAt = now;
+				}
+
+				if (one.Asking) return;
+
+				/* Of a size not known yet: unpacked whole once, which tells it. */
+				target = full ? Math.min(full, Math.max(64, Math.pow(2, Math.ceil(Math.log(Math.max(1, one.Need)) / Math.LN2)))) : 0;
+
+				if (full && !(target > one.Size || target * 4 <= one.Size || one.Whole && target < one.Size)) return;
+
+				one.Asking = true;
+
+				self.$Service('Gltf').Unpack(image, function (error, picture) {
+					one.Asking = false;
+
+					if (picture && !scene.Gone && renderer.GL)
+						one.Texture.Update(picture);
+
+					/* Whole as its size was not known: made as large as it is seen at once after. */
+					if (picture) {
+						one.Size = Math.max(picture.width, picture.height);
+						one.Whole = !full;
+					}
+
+					/* The whole one is the image's, let go of a while after (the other textures of it made by then); a smaller one is ours. */
+					if (picture && picture === image.Picture) {
+						clearTimeout(image.Letting);
+
+						image.Letting = setTimeout(function () {
+							self.$Service('Gltf').Let(image);
+						}, 2000);
+					}
+					else if (picture && picture.close) {
+						picture.close();
+					}
+				}, target && target < full ? target : 0);
+			});
+		}
+
+		/*
+		 * The pixels a list of models covers on the screen at most, by the size of its shape: each of it at its place (those
+		 * not still, about the eye), by the largest of its axes.
+		 */
+		function seenPixels (list) {
+			var geometry = list.Geometry;
+			var focal = renderer.Height / (2 * Math.tan((scene.Camera.Fov || 50) * Math.PI / 360));
+			var eye = list.Still ? scene.Eye || [0, 0, 0] : [0, 0, 0];
+			var most = 0;
+			var radius;
+			var i;
+
+			if (!geometry || !geometry.Positions || !geometry.Positions.length) return Infinity;
+
+			gpu.Radii = gpu.Radii || new WeakMap();
+
+			if (!gpu.Radii.has(geometry))
+				gpu.Radii.set(geometry, radiusOf(geometry.Positions));
+
+			radius = gpu.Radii.get(geometry);
+
+			for (i = 0; i < list.Count * 4; i += 4) {
+				var scale = Math.max(Math.hypot(list.X[i], list.X[i + 1], list.X[i + 2]), Math.hypot(list.Y[i], list.Y[i + 1], list.Y[i + 2]), Math.hypot(list.Z[i], list.Z[i + 1], list.Z[i + 2]));
+				var far = Math.hypot(list.Places[i] - eye[0], list.Places[i + 1] - eye[1], list.Places[i + 2] - eye[2]);
+
+				most = Math.max(most, focal * 2 * radius * scale / Math.max(far, radius * scale, 1e-9));
+			}
+
+			return most;
+		}
+
+		/* Half the diagonal of the box of positions. */
+		function radiusOf (positions) {
+			var low = [Infinity, Infinity, Infinity];
+			var high = [-Infinity, -Infinity, -Infinity];
+			var i;
+
+			for (i = 0; i < positions.length; i += 3) {
+				low[0] = Math.min(low[0], positions[i]);
+				low[1] = Math.min(low[1], positions[i + 1]);
+				low[2] = Math.min(low[2], positions[i + 2]);
+				high[0] = Math.max(high[0], positions[i]);
+				high[1] = Math.max(high[1], positions[i + 1]);
+				high[2] = Math.max(high[2], positions[i + 2]);
+			}
+
+			return Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
 		}
 
 		/*
@@ -9572,6 +9722,11 @@ Elemenx.Component('Scene', {
 		 * square itself. Another version of a generator, a graph changed, a road laid: another key.
 		 */
 		function pieceKey (field, roads, shape, args) {
+			/* What is made of a picture given (what stands on a square of a picture the card drew) is not kept: made again of it. */
+			if (args.some(function (one) {
+				return one && typeof one === 'object';
+			})) return null;
+
 			if (gpu.PieceMaker === undefined) {
 				gpu.PieceMaker = digestOf(self.$Service('SceneTerrainGenerator').Source(true) + self.$Service('ScenePlanet').Source(true) + self.$Service('Noise').Source(true) + JSON.stringify(Elemenx.Resources('Blueprints') || null));
 			}
@@ -10279,6 +10434,28 @@ Elemenx.Component('Scene', {
 			return {Center: center, Normal: math.Apply(turn, [0, 0, 1]), Width: width, Height: height, Model: math.Multiply(math.Translation(at[0], at[1], at[2]), math.Multiply(turn, math.Multiply(math.Rotation([1, 0, 0], Math.PI / 2), math.Scaling(width, 1, height))))};
 		}
 
+		/*
+		 * Whether a pane is seen: before the eye, within its view, 16 pixels across at least. Regression: each screen of an
+		 * element of the page was drawn again five times a second, those of the consoles inside a ship seen from outside too:
+		 * 19 pictures of SVG a second in Orbit, megabytes each, 400 MB of the page waiting for the collector.
+		 */
+		function paneSeen (pane) {
+			var camera = scene.Camera;
+			var at = vectors.Subtract(pane.Center, camera.Position);
+			var far = Math.hypot(at[0], at[1], at[2]);
+			var ahead = vectors.Subtract(camera.Target, camera.Position);
+			var size = Math.max(pane.Width, pane.Height);
+			var half = Math.tan((camera.Fov || 50) * Math.PI / 360);
+			var aspect = renderer.Width / Math.max(1, renderer.Height);
+			var cone;
+
+			if (far < size) return true;
+
+			cone = Math.atan(half * Math.sqrt(1 + aspect * aspect)) + Math.atan(size / far);
+
+			return renderer.Height / (2 * half) * size / far >= 16 && vectors.Dot(at, ahead) / (far * Math.max(1e-9, Math.hypot(ahead[0], ahead[1], ahead[2]))) >= Math.cos(Math.min(Math.PI, cone));
+		}
+
 		/* A pane of an object (a mirror, a glass, a screen) for the traits: its middle, the ways of it, its size. */
 		engine.PaneOf = function (object, settings) {
 			var pane = paneOf(object, settings);
@@ -10648,7 +10825,7 @@ Elemenx.Component('Scene', {
 				 * is behind it after all (what it covers no longer glossy: no reflection of the screen shows through it); its depth is written where it is not clear, or the air would lay the far over it. It is not there until it came.
 				 */
 				if (screen) {
-					var picture = engine.ScreenPicture ? engine.ScreenPicture(object) : null;
+					var picture = engine.ScreenPicture ? engine.ScreenPicture(object, !paneSeen(paneOf(object, screen))) : null;
 					var camera = !!screen.Camera;
 
 					if (camera || !picture) {
@@ -10740,9 +10917,10 @@ Elemenx.Component('Scene', {
 		/*
 		 * The picture of an element of the page (source: the name of a data-screen in the slot screens, a selector of the page, or
 		 * the element itself) as a texture of pixels [width, height], drawn again when it changed, every seconds at most; null
-		 * until its first picture came. Changed(key) has it drawn again (a hover or a focus that is no change of the DOM).
+		 * until its first picture came. Changed(key) has it drawn again (a hover or a focus that is no change of the DOM). still:
+		 * not seen now, not drawn again, the last picture kept.
 		 */
-		engine.ElementPicture = function (key, source, pixels, every) {
+		engine.ElementPicture = function (key, source, pixels, every, still) {
 			var state = (gpu.Screens = gpu.Screens || {})[key] = gpu.Screens[key] || {At: 0, Changed: true, Styles: null};
 			var moment = view.performance ? view.performance.now() : Date.now();
 			var element = state.Element && state.Element.isConnected ? state.Element : engine.ScreenElement(source);
@@ -10794,7 +10972,7 @@ Elemenx.Component('Scene', {
 				state.Changed = true;
 			}
 
-			if (element && !state.Busy && !state.Failed && (state.Changed || !state.Texture || !view.MutationObserver) && moment - state.At > every * 1000) {
+			if (element && !still && !state.Busy && !state.Failed && (state.Changed || !state.Texture || !view.MutationObserver) && moment - state.At > every * 1000) {
 				state.Busy = true;
 				state.Changed = false;
 				state.Styles = state.Styles || {At: moment, List: null, Own: null, Dirty: [], Defaults: {}};
@@ -10897,7 +11075,12 @@ Elemenx.Component('Scene', {
 		 */
 		engine.Rasterize = function (element, width, height, callback, styles) {
 			var document = element.ownerDocument;
-			var canvas = document.createElement('canvas');
+			/*
+			 * One canvas for what keeps its styles (a screen), drawn again each time; a new one for what keeps the picture
+			 * (SceneCinema). Regression: a new canvas for each picture of a screen, hundreds of them waiting for the collector at
+			 * once, each on the card too: 177 MB of the page and as much of the card in Orbit.
+			 */
+			var canvas = styles && styles.Canvas || document.createElement('canvas');
 			var picture = new view.Image();
 			var whole = !styles || !styles.List;
 			var dirty = styles && !whole ? styles.Dirty : [];
@@ -11295,13 +11478,22 @@ Elemenx.Component('Scene', {
 			canvas.width = width;
 			canvas.height = height;
 
+			if (styles)
+				styles.Canvas = canvas;
+
+			/* The picture let go of once drawn: of a large screen it is megabytes unpacked. */
 			picture.onload = function () {
 				canvas.getContext('2d').drawImage(picture, 0, 0, width, height);
+
+				picture.onload = picture.onerror = null;
+				picture.src = '';
 
 				callback(null, canvas);
 			};
 
 			picture.onerror = function () {
+				picture.onload = picture.onerror = null;
+
 				callback(new Error('Elemenx Scene: a screen could not be drawn'));
 			};
 
@@ -11329,6 +11521,49 @@ Elemenx.Component('Scene', {
 				picture.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><foreignObject width="100%" height="100%">' + made + '</foreignObject></svg>');
 			});
 		};
+
+		/*
+		 * The tiles of the materials of a ground as large as they are seen from the eye, over metres above it: the texels the
+		 * nearest ground under it shows of each tile on the screen (twice that), a power of two from 64 to the size of its
+		 * recipe, the same for all (one array), kept by its materials; grown at once, made smaller once a quarter of it does for engine.SizedFor (30 s). Regression: they were
+		 * 1024 across seen from hundreds of metres over a location, 170 MB of the card in Orbit as a ship hovered.
+		 */
+		function tileSizes (names, over) {
+			var textures = self.$Service('SceneTextures');
+			var high = Math.max(0.5, over || 0);
+			var across = renderer.Height / (2 * Math.tan((scene.Camera.Fov || 50) * Math.PI / 360) * high);
+			var sizes = gpu.TileSizes = gpu.TileSizes || {};
+			var kept = sizes[names.join('|')] = sizes[names.join('|')] || {Size: 0, Need: 0, NeedAt: 0};
+			var now = Date.now();
+			var most = 64;
+			var need = 0;
+			var params = {};
+
+			if (!names.length) return null;
+
+			names.forEach(function (name) {
+				var recipe = textures.Get(name);
+				var full = Number(recipe && recipe.Size) || 1024;
+
+				most = Math.max(most, full);
+				need = Math.max(need, (Number(recipe && recipe.Metres) || 1) * across * 2);
+			});
+
+			if (need >= kept.Need || now - kept.NeedAt > engine.SizedFor) {
+				kept.Need = need;
+				kept.NeedAt = now;
+			}
+
+			var target = Math.min(most, Math.max(64, Math.pow(2, Math.ceil(Math.log(Math.max(1, kept.Need)) / Math.LN2))));
+			if (!kept.Size || target > kept.Size || target * 4 <= kept.Size)
+				kept.Size = target;
+
+			names.forEach(function (name) {
+				params[name] = {Size: Math.min(kept.Size, Number(textures.Get(name).Size) || 1024)};
+			});
+
+			return params;
+		}
 
 		function drawGround (matrix, nodes, shade, mirror) {
 			var ground = scene.Ground;
@@ -11363,7 +11598,8 @@ Elemenx.Component('Scene', {
 			/* Of a location come in a flight: made behind (gpu.LandOf), the land of no materials drawn till then (below). */
 			var program = gpu.LandOf(own, field.Materials, !!scene.Location);
 			/* The tiles of its materials of a texture, the layers of two textures (SceneTextures.Array). */
-			var tiles = self.$Service('SceneTextures').Array(renderer, self.$Service('SceneMaterials').Textured(field.Materials || []));
+			var textured = self.$Service('SceneMaterials').Textured(field.Materials || []);
+			var tiles = self.$Service('SceneTextures').Array(renderer, textured, tileSizes(textured, (scene.Eye || [0, 0, 0])[1] - Math.max(0, field.Height ? field.Height((scene.Eye || [0, 0, 0])[0], (scene.Eye || [0, 0, 0])[2]) : 0)));
 			var land = Object.assign({uViewProjection: matrix, uSun: ground.Sun, uSunColor: ground.SunColor, uAir: air, uFog: fog, uSea: field.Water ? 1 : 0, uSkyLight: ground.SkyLight, uFloorLight: ground.FloorLight, uWet: ground.Air.Wet, uSnowed: snowed(), uRainDrops: ground.Air.Rain, uTime2: scene.Seconds % 1000}, shade, own ? own.Made.Values(settings.Parameters || {}, {Time: scene.Seconds % 3000}) : null, self.LandValues(scene.Seconds));
 
 			if (tiles) {
@@ -11423,6 +11659,31 @@ Elemenx.Component('Scene', {
 		var terrain = self.$Service('SceneTerrainGenerator');
 
 		/* The ground of a body: of its planet (Surface: Planet, ScenePlanet: the very ground of its globe), else of its baked look. */
+		/*
+		 * The programs that draw the pictures of the ground of a planet (ScenePictures) begun behind what is drawn, once for a
+		 * body (SceneLanding: as a ship is told down to it), so the card has them as the ship comes down.
+		 */
+		engine.WarmPictures = function (object) {
+			var warmed = scene.WarmedPictures = scene.WarmedPictures || {};
+			if (!object || warmed[object.ID] || self.GroundPictures === false || self.GroundPictures === 'false' || !renderer || !renderer.GL || !(trait(object, 'Surface') || {}).Planet) return;
+
+			warmed[object.ID] = true;
+
+			try {
+				self.$Service('ScenePictures').Ready(renderer, surfaceField(object).Planet);
+			}
+			catch (error) {
+				warmed[object.ID] = error;
+			}
+		};
+
+		/* Whether the card draws the pictures of the ground of a body now (its programs made). */
+		engine.PicturesReady = function (object) {
+			if (!object || !renderer || !renderer.GL || !(trait(object, 'Surface') || {}).Planet) return false;
+
+			return self.$Service('ScenePictures').Ready(renderer, surfaceField(object).Planet);
+		};
+
 		function surfaceField (object) {
 			var surface = trait(object, 'Surface') || {};
 			var type = surface.Type || 'rocky';
@@ -11791,13 +12052,13 @@ Elemenx.Component('Scene', {
 			up = vectors.Normalize(vectors.Length(anchor) > 1 ? anchor : eye);
 			east = Math.abs(up[1]) > 0.99 ? [1, 0, 0] : vectors.Normalize(vectors.Cross([0, 1, 0], up));
 
+			/* As large as they are seen from its altitude (kilometres); none drawn, the blank of the renderer in their place. */
 			made = altitude > 40 || !names.every(function (name) {
 				return textures.Has(name);
-			}) ? null : textures.Array(renderer, names);
-			gpu.NoArray = gpu.NoArray || made && made.Color;
+			}) ? null : textures.Array(renderer, names, tileSizes(names, altitude * 1000));
 
 			/* The anchor always: what is finer than a kilometre is of the point from it (see Ground), near or not. */
-			return {uTextured: made ? 1 : 0, uLandColor: made ? made.Color : gpu.NoArray || null, uLandSurface: made ? made.Surface : gpu.NoArray || null, uAnchor: vectors.Subtract(eye, anchor), uUp: up, uEast: east, uNorth: vectors.Cross(up, east), uMetres: names.map(function (name) {
+			return {uTextured: made ? 1 : 0, uLandColor: made ? made.Color : null, uLandSurface: made ? made.Surface : null, uAnchor: vectors.Subtract(eye, anchor), uUp: up, uEast: east, uNorth: vectors.Cross(up, east), uMetres: names.map(function (name) {
 				return textures.Has(name) ? textures.Get(name).Metres : 1;
 			})};
 		}
@@ -12606,6 +12867,39 @@ Elemenx.Component('Scene', {
 		/* The same for the traits: what they draw of the view each frame (not what they bake and keep). */
 		engine.DrawReady = drawReady;
 
+		/*
+		 * A globe not drawn for engine.GlobeIdle (5 s; a ship come down to its surface, a location) lets go of its squares
+		 * but the two coarsest levels (30 of them, a globe at once when the view goes up again), those its workers bring later
+		 * too. Regression: all its squares were kept under the surface, 434 of a globe of Orbit, 90 MB of the card, three
+		 * times that of the GPU process.
+		 */
+		function globesIdle () {
+			var now = Date.now();
+
+			Object.keys(scene.Globes || {}).forEach(function (id) {
+				var globe = scene.Globes[id];
+				/* Each frame while it is not drawn: the squares its workers bring after (asked before) go too. */
+				if (!globe.DrawnAt || now - globe.DrawnAt < engine.GlobeIdle) return;
+
+				Object.keys(globe.Nodes).forEach(function (key) {
+					var node = globe.Nodes[key];
+					if (!node.Place || node.Place[4] <= 1) return;
+
+					unpictured(node);
+
+					if (node.Mesh)
+						node.Mesh.Destroy();
+
+					if (node.Wire)
+						node.Wire.Destroy();
+
+					delete globe.Nodes[key];
+				});
+			});
+		}
+
+		engine.GlobeIdle = 5000;
+
 		function drawGlobe (object, planes) {
 			var camera = scene.Camera;
 			var clouds;
@@ -12635,6 +12929,7 @@ Elemenx.Component('Scene', {
 			field = globe.Field;
 			eye = vectors.Scale(math.Apply(turn, vectors.Subtract(camera.Position, object.World)), 1 / scale);
 			globe.Eye = eye;
+			globe.DrawnAt = Date.now();
 			globe.Altitude = Math.max(0.002, vectors.Length(eye) - field.Radius - field.Elevation(vectors.Normalize(eye)));
 
 			needData(object, globe);
@@ -12916,16 +13211,25 @@ Elemenx.Component('Scene', {
 				 */
 				var far = vectors.Distance(vectors.Scale(vectors.Normalize(terrain.Face(face, u, v)), field.Radius), surface.Eye || [0, 0, 0]) > size * Math.PI / 4 * field.Radius * 3;
 				var picture = field.Picture ? far ? 32 : 64 : 0;
+				/*
+				 * Its picture drawn by the card once it can (GroundPictures), a square near the eye only (the far ones, of 32 texels,
+				 * by the workers as before: a globe of hundreds of them at once took the frames); the worker finds what the card
+				 * needs of the page (Sides).
+				 */
+				var card = picture && !far && cardPictures();
 				var made;
 
 				if (level) {
-					askPiece(surface, key, 'Sphere', [face, u, v, size, surface.Resolution || 32, picture, picture && standsOn(size) ? picture : 0], function (piece) {
+					askPiece(surface, key, 'Sphere', [face, u, v, size, surface.Resolution || 32, card ? 0 : picture, !card && picture && standsOn(size) ? picture : 0, card ? picture : 0], function (piece) {
 						made = piece || field.Patch(face, u, v, size, surface.Resolution || 32);
 
 						surface.Nodes[key] = pictured({Mesh: renderer.Mesh(made.Geometry), Center: made.Center, Error: errorOf(face, u, v, size), Used: surface.Frame, Place: [face, u, v, size, level]}, made.Picture, [face, u, v, size, field.Radius], field.Planet ? nearMaterials(field).Lands : null);
 
 						if (made.Things)
 							things(surface.Nodes[key], made.Things, size);
+
+						if (card)
+							drawPicture(key, [face, u, v, size, picture], made.Sides || null);
 					});
 
 					return;
@@ -12935,11 +13239,104 @@ Elemenx.Component('Scene', {
 
 				surface.Nodes[key] = {Mesh: renderer.Mesh(made.Geometry), Center: made.Center, Error: errorOf(face, u, v, size), Used: surface.Frame, Place: [face, u, v, size, level]};
 
-				if (picture)
-					askPiece(surface, key + ':picture', 'SpherePicture', [face, u, v, size, picture], function (piece) {
-						if (surface.Nodes[key] && piece)
-							pictured(surface.Nodes[key], piece.Picture, [face, u, v, size, field.Radius], field.Planet ? nearMaterials(field).Lands : null);
-					});
+				if (card) drawPicture(key, [face, u, v, size, picture], null);
+				else if (picture) workerPicture(key, [face, u, v, size, picture]);
+			}
+
+			/* The picture of a square of a worker (PatchPicture), for a square the card does not draw. */
+			function workerPicture (key, square) {
+				askPiece(surface, key + ':picture', 'SpherePicture', square, function (piece) {
+					if (surface.Nodes[key] && piece)
+						pictured(surface.Nodes[key], piece.Picture, square.slice(0, 4).concat([field.Radius]), field.Planet ? nearMaterials(field).Lands : null);
+				});
+			}
+
+			/*
+			 * Whether the card draws the pictures of the squares of this planet (ScenePictures, GroundPictures of the scene): once
+			 * its programs are made behind the scene (asked at the first square); till then, and for a planet no shader is made
+			 * of, the workers paint them.
+			 */
+			function cardPictures () {
+				/* Of a body its programs were begun for (WarmPictures: a ship told down to it), its globe too. */
+				if (self.GroundPictures === false || self.GroundPictures === 'false' || !field.Planet || !renderer.GL || !(scene.WarmedPictures && scene.WarmedPictures[surface.ID] === true)) return false;
+
+				return self.$Service('ScenePictures').Ready(renderer, field.Planet);
+			}
+
+			/*
+			 * The picture of a square drawn by the card (a few at a time: each its draws and its read back), what stands on it of
+			 * that picture by a worker after (SphereThings); one the card cannot draw goes to a worker as before.
+			 */
+			function drawPicture (key, square, sides) {
+				var queue = surface.CardQueue = surface.CardQueue || {Waiting: [], Drawing: 0};
+
+				queue.Waiting.push({Key: key, Square: square, Sides: sides});
+
+				(function next () {
+					var one;
+					var now = window.performance.now();
+
+					/*
+					 * One a frame at most (16 ms apart), two at once: the card's work of a picture is short, but a few hundred of a
+					 * globe at once took the frames with them. Regression: all of them at once, the ship's way to the air (which goes
+					 * by its frames) took 85 s, not 20.
+					 */
+					if (queue.Waiting.length && now - (queue.Last || 0) < 16) {
+						if (!queue.Timer)
+							queue.Timer = setTimeout(function () {
+								queue.Timer = null;
+
+								next();
+							}, 16);
+
+						return;
+					}
+
+					while (queue.Drawing < 2 && queue.Waiting.length) {
+						one = queue.Waiting.shift();
+
+						if (!surface.Nodes[one.Key]) continue;
+
+						queue.Drawing++;
+						queue.Last = now;
+
+						draw(one);
+
+						break;
+					}
+
+					if (queue.Waiting.length && !queue.Timer)
+						queue.Timer = setTimeout(function () {
+							queue.Timer = null;
+
+							next();
+						}, 16);
+
+					function draw (job) {
+						self.$Service('ScenePictures').Picture(renderer, field, job.Square, function (error, made) {
+							var node = surface.Nodes[job.Key];
+
+							queue.Drawing--;
+
+							if (!scene.Gone && scene.Surface === surface && node) {
+								if (error || !made) {
+									workerPicture(job.Key, job.Square);
+								}
+								else {
+									pictured(node, made, job.Square.slice(0, 4).concat([field.Radius]), field.Planet ? nearMaterials(field).Lands : null);
+
+									if (standsOn(job.Square[3]))
+										askPiece(surface, job.Key + ':things', 'SphereThings', job.Square.concat([made]), function (piece) {
+											if (surface.Nodes[job.Key] && piece)
+												things(surface.Nodes[job.Key], piece, job.Square[3]);
+										});
+								}
+							}
+
+							next();
+						}, false, job.Sides);
+					}
+				})();
 			}
 
 			/*
@@ -13121,20 +13518,45 @@ Elemenx.Component('Scene', {
 			});
 		}
 
-		/* Squares not drawn for a while are let go. */
+		/*
+		 * Squares not drawn for a while are let go: 90 frames, and past engine.SquaresKept (800) those not drawn this frame,
+		 * the longest unused first. Regression: 240 frames (8 to 12 s at the frames of a descent), 2744 squares of a ground
+		 * kept as a ship hovered over a location, some 350 drawn: 100 MB of the card, three times that of the GPU process.
+		 */
 		function forget (given) {
 			var surface = given || scene.Surface;
+			var keys = Object.keys(surface.Nodes);
+			var idle;
 
-			Object.keys(surface.Nodes).forEach(function (key) {
-				if (surface.Frame - (surface.Nodes[key].Used || 0) > 240) {
-					unpictured(surface.Nodes[key]);
+			function drop (key) {
+				unpictured(surface.Nodes[key]);
 
-					surface.Nodes[key].Mesh.Destroy();
+				surface.Nodes[key].Mesh.Destroy();
 
-					delete surface.Nodes[key];
-				}
+				delete surface.Nodes[key];
+			}
+
+			keys = keys.filter(function (key) {
+				if (surface.Frame - (surface.Nodes[key].Used || 0) <= 90) return true;
+
+				drop(key);
+
+				return false;
 			});
+
+			if (keys.length <= engine.SquaresKept) return;
+
+			idle = keys.filter(function (key) {
+				return (surface.Nodes[key].Used || 0) < surface.Frame;
+			}).sort(function (a, b) {
+				return (surface.Nodes[a].Used || 0) - (surface.Nodes[b].Used || 0);
+			});
+
+			idle.slice(0, keys.length - engine.SquaresKept).forEach(drop);
 		}
+
+		/* How many squares of a ground of a body are kept at most beside those drawn now (forget). */
+		engine.SquaresKept = 800;
 
 		/* The clouds of a body, as low over its ground as they are from space: a layer of kilometres, in the axes of the eye. */
 		function surfaceClouds (surface, object, sun, sunColor) {
@@ -13452,6 +13874,15 @@ Elemenx.Component('Scene', {
 
 			self.RunBehaviours('Step', [elapsed, now]);
 
+			/*
+			 * The time of the game as fast as TimeScale says (a wheel of weapons open slows it), the behaviours above at the
+			 * clock: what they show answers at once.
+			 */
+			if (number(self.TimeScale, 1) !== 1) {
+				spent *= Math.max(0, number(self.TimeScale, 1));
+				elapsed *= Math.max(0, number(self.TimeScale, 1));
+			}
+
 			/* The ships on a way far at once no player drives go on (SceneVehicles). */
 			if (engine.TravelersStep)
 				engine.TravelersStep(elapsed);
@@ -13527,6 +13958,14 @@ Elemenx.Component('Scene', {
 			engine.WeatherStep(spent);
 
 			groundOf();
+
+			globesIdle();
+
+			/*
+			 * A hero under the keys takes the pads from the page (InputDevices.Capture): a stick leaned to walk moves no focus
+			 * and turns no arrows of a control; paused (a menu of the game), they move the page again.
+			 */
+			self.$Service('InputDevices').Capture(self, !!scene.Hero && self.Paused !== true && self.Paused !== 'true' && !scene.Gone);
 
 			engine.RigidStep(elapsed);
 
@@ -15153,6 +15592,9 @@ Elemenx.Component('Scene', {
 	$OnDestroy: function () {
 		document.removeEventListener('pointerlockchange', this.LockChanged);
 
+		/* The pads given back to the page. */
+		this.$Service('InputDevices').Capture(this, false);
+
 		if (this.GesturesStop)
 			this.GesturesStop();
 
@@ -15285,11 +15727,23 @@ Elemenx.Component('Scene', {
 		 * With a hero the first press takes the pointer: the mouse then turns the view by itself, Escape gives it back. Not at a
 		 * console (SceneAboard): its screen is pressed there; nor in a mode of a seat but a turret (SceneTactics).
 		 */
-		if (scene.Hero && !scene.DeskOf && (!scene.Tactic || scene.Tactic === 'turret') && self.Capture !== false && self.Capture !== 'false' && event.button === 0 && !this.Captured() && event.target.requestPointerLock)
-			held = event.target.requestPointerLock();
+		/*
+		 * A browser that refuses to give it (a frame of another page, a pane of an application, its own setting): LockRefused,
+		 * and the left button fires all the same (SceneWeapons). Regression: there the hero never fired.
+		 */
+		if (scene.Hero && !scene.DeskOf && (!scene.Tactic || scene.Tactic === 'turret') && self.Capture !== false && self.Capture !== 'false' && event.button === 0 && !this.Captured() && event.target.requestPointerLock) {
+			try {
+				held = event.target.requestPointerLock();
+			}
+			catch (error) {
+				scene.LockRefused = true;
+			}
+		}
 
 		if (held && held.catch)
-			held.catch(function () {});
+			held.catch(function () {
+				scene.LockRefused = true;
+			});
 
 		pointers[event.pointerId] = point;
 		ids = Object.keys(pointers);

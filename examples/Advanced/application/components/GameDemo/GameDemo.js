@@ -926,6 +926,13 @@ Elemenx.Component('GameDemo', {
 		this.GameArm();
 	},
 
+	/* The wheel of weapons (LB or Q held on foot): what was chosen on it is in hand. */
+	GameWheeled: function (event) {
+		var chosen = event && event.detail || event || {};
+		if (chosen.Value !== undefined)
+			this.GameWeaponChosen(chosen.Value);
+	},
+
 	/*
 	 * The targets of Combat before the walker, toward the evenest ground near where the view looks, the view turned to them;
 	 * again: what broke or fell comes back. Regression: laid up a steep slope, the shots at them went into the ground.

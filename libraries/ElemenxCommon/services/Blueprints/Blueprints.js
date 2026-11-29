@@ -28,7 +28,8 @@
  *   graph (End: the type of block it ends at; Uses: kinds whose blocks stand in it too, as an effect takes the blocks of
  *   a generator; Coded: the key of the input of its End that Code gives as its result (a list of keys: each a link reaches,
  *   by its key), so a graph of it is made code as a generator is; Bake and Unbake: what is made as JSON and back; Text: what is made of a text written by hand); Graphs() lists them. This library has generator (code of numbers that gives
- *   each Result by its Key), flow (events and actions, run by Start) and behaviour (a tree of an agent, run by Agent). The kinds of shaders are of the Service
+ *   each Result by its Key), flow (events and actions, run by Start), behaviour (a tree of an agent, run by Agent) and states (a machine of
+ *   states and the transitions between them, run by Machine). The kinds of shaders are of the Service
  *   BlueprintShaders (ElemenxUI), which defines them, with the GLSL of the blocks, as it is made: pass (a fragment
  *   shader over the whole picture, its Output a vec4), material (a function of GLSL that changes a surface, its
  *   Surface the color, alpha, roughness, metalness, glow and normal) and render (passes of a picture, each a block
@@ -74,7 +75,7 @@
  *   is made once (Hash: what makes it, not where its blocks are). Of a pass {Type, Hash, Fragment, Uniforms
  *   [{Name, Type}], Textures [{Name, Uniform}], Parameters, Values(parameters, extra)}: Values gives the uniforms of
  *   the parameters (by key, else their value) and of extra (Time, Pixel, Textures by name). Of a material the same
- *   with Source (the function blueprintSurface) in place of Fragment. Of a render {Passes, Run(context, parameters)}; of a behaviour {Agent(context)};
+ *   with Source (the function blueprintSurface) in place of Fragment. Of a render {Passes, Run(context, parameters)}; of a behaviour {Agent(context)}; of states {Machine(context)};
  *   of a generator {Run(parameters, inputs)}; of a flow {Start(context)}. Code(graph) makes a generator JavaScript: {Source
  *   (the body of a function of (B, M, N): Blueprints, Math, Noise), Run (the same values as the Run of Compile, with no
  *   walk of its blocks: a ground reads it at every point), Keys}, null when a block of it has no code; a worker makes
@@ -102,14 +103,15 @@
  *   Value needs is made only then), Line, Area, Level, Grid, TunnelWall, PassageWalls, Fall, Nearest, Painted, Strokes, River and Edits (of
  * the Geometry Service: of a line, an area or points given as a list of numbers, floats), Result, Compare, And, Or, Not, Field, Get, Set, Event,
  * Branch, Sequence, For, Delay, Action, Emit, Response (a curve of 0 to 1: linear, power, logistic, step), and of a tree of
- * behaviour Root, Selector, Steps, Parallel, Utility, Condition, Invert, Cooldown, Limit, Loop, Wait, Remember and Task; BlueprintShaders adds UV, Pixel, Position, Normal, Texture, Output,
+ * behaviour Root, Selector, Steps, Parallel, Utility, Condition, Invert, Cooldown, Limit, Loop, Wait, Remember and Task, and of a machine
+ * of states Machine, State, Transition and Any; BlueprintShaders adds UV, Pixel, Position, Normal, Texture, Output,
  * Surface and Present, and the GLSL of the numbers.
  * Errors start with 'Elemenx Blueprints:'. The same functions run in Node: they read no page.
  */
 Elemenx.Service('Blueprints', {
 	$Meta: {
 		Description: 'Graphs of blocks in the JSON of Flowprint, made into code and flows of actions (and into shaders by BlueprintShaders).',
-		Methods: ['Node(type, definition)', 'Nodes(graph)', 'NodeOf(type)', 'Graph(type, definition)', 'Graphs()', 'Create(type, options)', 'Block(type, options)', 'Add(graph, type, options)', 'Link(graph, from, to)', 'Remove(graph, id)', 'Pin(block, key, out)', 'Read(json)', 'Write(graph)', 'Fill(graph, values)', 'Inlined(graph)', 'Check(graph)', 'Order(graph)', 'Compile(graph, options)', 'Code(graph)', 'Source(names)', 'Bake(graph)', 'Start(graph, context)', 'Agent(graph, context)', 'IR(graph, options)', 'Invoke(name, inputs)', 'Hash2(a, b)', 'Chain(seed, index)', 'Draw(seed, index, of)', 'CurveAt(keys, x, smooth, loop)', 'Numeric(graph, values, types, keys)', 'NumericCode(graph, values, types, keys)', 'Wasm(numeric)']
+		Methods: ['Node(type, definition)', 'Nodes(graph)', 'NodeOf(type)', 'Graph(type, definition)', 'Graphs()', 'Create(type, options)', 'Block(type, options)', 'Add(graph, type, options)', 'Link(graph, from, to)', 'Remove(graph, id)', 'Pin(block, key, out)', 'Read(json)', 'Write(graph)', 'Fill(graph, values)', 'Inlined(graph)', 'Check(graph)', 'Order(graph)', 'Compile(graph, options)', 'Code(graph)', 'Source(names)', 'Bake(graph)', 'Start(graph, context)', 'Agent(graph, context)', 'Machine(graph, context)', 'IR(graph, options)', 'Invoke(name, inputs)', 'Hash2(a, b)', 'Chain(seed, index)', 'Draw(seed, index, of)', 'CurveAt(keys, x, smooth, loop)', 'Numeric(graph, values, types, keys)', 'NumericCode(graph, values, types, keys)', 'Wasm(numeric)']
 	},
 
 	Version: 1,
@@ -1883,6 +1885,213 @@ Elemenx.Service('Blueprints', {
 		};
 
 		return agent;
+	},
+
+	/* Blueprints: states */
+
+	/*
+	 * Machine(graph, context): one that is in one state of a states graph at a time and goes from it to another as its
+	 * transitions say. Its Machine block points to the state it begins in; a State block (Name, Task: what the application does
+	 * at each step in it, Enter and Leave: what it does as it comes into it and goes out) has Transitions, each a Transition
+	 * block (When: a test of the blocks of numbers of a generator; Check: before or after the Task of the step, or a name the
+	 * application tests it by; Task: what the application does as it is taken, before the state it goes to is come into; End:
+	 * the step ends there) to the State it goes to; those of an Any block go from every state, before its own. One to the state
+	 * it goes from is taken only with a Task: the task is done, the state stays. Its Step(board, elapsed): the transitions of
+	 * Check before of the state it is in (the first of them that holds, in the order they stand, top first), then the Task of
+	 * the state it is in then (none when that transition has End), then those of Check after; it gives {State (the Name),
+	 * Changed (it went into another this step), From (the Name it left), Status (what the Task gave)}. Check(name, board): the
+	 * transitions of Check name, the first that holds taken; it gives {To (the Name), Task, End} of it, or null. Go(name)
+	 * takes it into a state at once (Enter and Leave too), Set(name) puts it there with none of them (as it was found),
+	 * State() is the Name it is in, Block() the id of its block, Time() the seconds it has been in it. context: Tasks ({Name:
+	 * function (request) of what the application does}; request {Name, State, Value, Memory (of that state, fresh as it
+	 * comes into it), First (the first step in it), Elapsed, Time (in the state), Board, Agent, Machine}), Agent, Parameters,
+	 * Changed (function ({From, To, Board, Agent}) as it goes from a state to another: after Leave, before Enter). Nothing of a
+	 * game: an application gives what its tasks do.
+	 */
+	Machine: function (graph, context) {
+		var made = this.Compile(graph);
+		if (made.Type !== 'states')
+			throw new Error('Elemenx Blueprints: Machine runs a states graph, not a ' + made.Type + ' graph');
+
+		return made.Machine(context);
+	},
+
+	States: function (plan, context, defaults) {
+		var self = this;
+		var given = context || {};
+		var machine = {Context: given};
+		var enabled = function (id) {
+			return plan.Blocks[id] && plan.Blocks[id].enabled !== false;
+		};
+		var start = plan.Order.filter(function (id) {
+			return plan.Blocks[id].type === 'Machine' && enabled(id);
+		})[0];
+		var any = plan.Order.filter(function (id) {
+			return plan.Blocks[id].type === 'Any' && enabled(id);
+		});
+		var current = null;
+		var memory = {};
+		var since = 0;
+		var steps = 0;
+		var board = {};
+		var now = 0;
+
+		/* What follows a block on a port, in the order they stand (top first, then left). */
+		function next (id, port) {
+			return ((plan.Next[id] || {})[port] || []).filter(enabled).sort(function (a, b) {
+				return plan.Blocks[a].y - plan.Blocks[b].y || plan.Blocks[a].x - plan.Blocks[b].x;
+			});
+		}
+
+		function nameOf (id) {
+			return id ? String(self.Properties(plan.Blocks[id]).Name || id) : '';
+		}
+
+		/* What the application does by a name of a task, told of the state; nothing when it has no such task. */
+		function task (name, id, value, first) {
+			var action = name && given.Tasks ? given.Tasks[name] : null;
+			if (typeof action !== 'function') return null;
+
+			return action({Name: name, State: nameOf(id), Value: value, Memory: memory, First: !!first, Elapsed: now, Time: since, Board: board, Agent: given.Agent, Machine: machine});
+		}
+
+		function enter (id, from) {
+			var properties = self.Properties(plan.Blocks[id]);
+
+			if (current)
+				task(String(self.Properties(plan.Blocks[current]).Leave || ''), current, undefined, false);
+
+			current = id;
+			memory = {};
+			since = 0;
+			steps = 0;
+
+			if (typeof given.Changed === 'function')
+				given.Changed({From: nameOf(from), To: nameOf(id), Board: board, Agent: given.Agent});
+
+			task(String(properties.Enter || ''), id, undefined, true);
+		}
+
+		/* The values of the blocks of numbers as the board is now (a run of its own: what a task changed is read anew). */
+		function inputsOf (id) {
+			return self.Gather(plan, id, {Outputs: {}, Parameters: given.Parameters || {}, Inputs: board, Context: given, Memo: true, Graph: {parameters: defaults || plan.Graph.parameters}});
+		}
+
+		/*
+		 * The first transition of a check that holds, from Any and then from the state: its Task done, into the state it points
+		 * to; one to the state it is in only with a Task (done, the state kept). {To, Task, End} of it, or null.
+		 */
+		function cross (check) {
+			var list = any.concat(current ? [current] : []).reduce(function (all, id) {
+				return all.concat(next(id, 'Transitions'));
+			}, []);
+			var i;
+			var to;
+			var properties;
+
+			for (i = 0; i < list.length; i++) {
+				properties = self.Properties(plan.Blocks[list[i]]);
+
+				if (String(properties.Check || 'before') !== check) continue;
+
+				to = next(list[i], 'To')[0];
+
+				if (!to || plan.Blocks[to].type !== 'State' || to === current && !properties.Task) continue;
+
+				if (inputsOf(list[i]).When) {
+					task(String(properties.Task || ''), current, undefined, false);
+
+					if (to !== current)
+						enter(to, current);
+
+					return {To: nameOf(to), Task: String(properties.Task || ''), End: !!properties.End};
+				}
+			}
+
+			return null;
+		}
+
+		machine.Step = function (known, elapsed) {
+			var was = current;
+			var status = null;
+			var properties;
+			var taken;
+
+			board = known || {};
+			now = Math.max(0, Number(elapsed) || 0);
+
+			if (!current && start && next(start, 'Start')[0])
+				enter(next(start, 'Start')[0], null);
+
+			if (!current)
+				return {State: '', Changed: false, From: '', Status: null};
+
+			taken = cross('before');
+
+			if (!(taken && taken.End)) {
+				properties = self.Properties(plan.Blocks[current]);
+				since += now;
+				status = task(String(properties.Task || properties.Name || ''), current, inputsOf(current).Value, steps === 0);
+				steps++;
+
+				cross('after');
+			}
+
+			return {State: nameOf(current), Changed: current !== was, From: current !== was ? nameOf(was) : '', Status: status};
+		};
+
+		machine.Go = function (name, known) {
+			var id = plan.Order.filter(function (one) {
+				return plan.Blocks[one].type === 'State' && enabled(one) && nameOf(one) === name;
+			})[0];
+			if (!id)
+				throw new Error('Elemenx Blueprints: no state ' + name + ' in the graph');
+
+			if (known)
+				board = known;
+
+			if (id !== current)
+				enter(id, current);
+
+			return machine;
+		};
+
+		machine.Check = function (check, known) {
+			board = known || {};
+
+			return cross(String(check));
+		};
+
+		machine.Set = function (name) {
+			var id = plan.Order.filter(function (one) {
+				return plan.Blocks[one].type === 'State' && enabled(one) && nameOf(one) === name;
+			})[0];
+			if (!id)
+				throw new Error('Elemenx Blueprints: no state ' + name + ' in the graph');
+
+			if (id !== current) {
+				current = id;
+				memory = {};
+				since = 0;
+				steps = 0;
+			}
+
+			return machine;
+		};
+
+		machine.State = function () {
+			return nameOf(current);
+		};
+
+		machine.Block = function () {
+			return current;
+		};
+
+		machine.Time = function () {
+			return since;
+		};
+
+		return machine;
 	},
 
 	/* The properties of a block of a spec of noise (NoiseSpec), and the spec of their values. */
@@ -4227,6 +4436,26 @@ Elemenx.Service('Blueprints', {
 		this.Node('Wait', {Graphs: tree, Group: 'behaviour', Comment: 'Running for Seconds, then a success', Flow: {In: ['In']}, Inputs: [{Key: 'Seconds', Type: 'float', Value: 1}, score]});
 		this.Node('Remember', {Graphs: tree, Group: 'behaviour', Comment: 'Writes Value into what the agent knows by Name', Properties: [{Key: 'Name', Type: 'text', Value: ''}], Flow: {In: ['In']}, Inputs: [{Key: 'Value', Type: 'any'}, score]});
 		this.Node('Task', {Graphs: tree, Group: 'behaviour', Comment: 'What the application does by Name', Properties: [{Key: 'Name', Type: 'text', Value: ''}], Flow: {In: ['In']}, Inputs: [{Key: 'Value', Type: 'any'}, score]});
+
+		/* A machine of states (Machine): in one state at a time, going to another by a transition whose test holds. */
+		this.Graph('states', {
+			End: 'Machine',
+			Uses: ['generator'],
+			Compile: function (plan) {
+				return {
+					Machine: function (context) {
+						return self.States(plan, context, this.Parameters);
+					}
+				};
+			}
+		});
+
+		var states = ['states'];
+
+		this.Node('Machine', {Graphs: states, Group: 'states', Comment: 'The state it begins in', Flow: {Out: ['Start']}, Inputs: []});
+		this.Node('State', {Graphs: states, Group: 'states', Comment: 'A state: Task at each step in it, Enter as it comes in, Leave as it goes out', Properties: [{Key: 'Name', Type: 'text', Value: ''}, {Key: 'Task', Type: 'text', Value: ''}, {Key: 'Enter', Type: 'text', Value: ''}, {Key: 'Leave', Type: 'text', Value: ''}], Flow: {In: ['In'], Out: ['Transitions']}, Inputs: [{Key: 'Value', Type: 'any'}]});
+		this.Node('Transition', {Graphs: states, Group: 'states', Comment: 'To the state it points to when When holds (Check: before or after the task of the step, or a name the application tests), doing its Task', Properties: [{Key: 'Check', Type: 'text', Value: 'before'}, {Key: 'Task', Type: 'text', Value: ''}, {Key: 'End', Type: 'bool', Value: false}], Flow: {In: ['In'], Out: ['To']}, Inputs: [{Key: 'When', Type: 'bool', Value: false}]});
+		this.Node('Any', {Graphs: states, Group: 'states', Comment: 'Transitions from every state, before its own', Flow: {Out: ['Transitions']}, Inputs: []});
 
 		/*
 		 * A response of a number of 0 to 1 (what a Score is made of, as in a utility of an agent): Shape linear (Slope X +

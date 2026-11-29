@@ -10,7 +10,9 @@
  *   button on that kind of pad (A, ✕, B...). Axes() is the sticks and the triggers of all pads at once, {LeftX, LeftY,
  *   RightX, RightY, LeftTrigger, RightTrigger} (-1 to 1, up -1, as the Gamepad API has them; a small lean is 0).
  *   The buttons are a, b, x, y, lb, rb, lt, rt, select, start, ls, rs, up, down, left, right, home (the left stick
- *   leans as up, down, left and right too); on a pad without the standard mapping b0, b1... A pad reported twice
+ *   leans as up, down, left and right too); a stick within its dead zone (round, Dead 0.24 of the left one, DeadRight 0.27
+ *   of the right one, as XInput has them; a pad of the page DeadVirtual 0.12 on each axis) is 0, the rest of the way past it 0
+ *   to 1; Leaned(x, y, dead) a lean past a round dead zone; on a pad without the standard mapping b0, b1... A pad reported twice
  *   (XInput and HID, Steam) presses once. Virtual(name, options) makes a pad of the page (a VirtualGamepad on the
  *   screen, the tilt of a phone): Press(button), Release(button), Stick('left' or 'right', x, y), Trigger('left' or
  *   'right', value), Destroy(); it is a pad as any other, Kind virtual; options Navigate (false: the Gamepad Service of
@@ -30,6 +32,8 @@
  *   Axis(negative, positive) is Value(positive) - Value(negative). Context(name) sets the context of the actions (a
  *   game, a car, a menu: a binding of another context does nothing; one without a context always works); Context()
  *   gives it. Actions() lists [{Action, Sources, Context}].
+ * - Capture(owner, on): a game takes the pads (on false gives them back), Captured() whether one holds them: the page is
+ *   not moved by them meanwhile (the Gamepad Service of ElemenxUI); a Scene takes them while it has a hero.
  * - On(name, callback) / Off(callback): connect and disconnect ({Pad}), change ({Kind}: another kind of pad pressed),
  *   button ({Button, Pad, Quiet}: a button of a pad went down; a held direction repeats after Delay, every Repeat ms),
  *   orientation and motion (as Motion() has them).
@@ -38,11 +42,20 @@
 Elemenx.Service('InputDevices', {
 	$Meta: {
 		Description: 'What the player presses, leans and moves: keys, the pointer, touches, gamepads, the motion of the device, and actions bound to them.',
-		Methods: ['Down(code)', 'Keys()', 'Pointer()', 'Moved()', 'Lock(element)', 'Unlock()', 'Touches()', 'Pads()', 'Kind()', 'Label(button, kind)', 'Axes()', 'Virtual(name, options)', 'MotionSupported()', 'RequestMotion(callback)', 'StartMotion()', 'StopMotion()', 'Motion()', 'Tilt()', 'Center()', 'Bind(action, sources, options)', 'Unbind(action, context)', 'Value(name)', 'Held(name)', 'Axis(negative, positive)', 'Context(name)', 'Actions()', 'On(name, callback)', 'Off(callback)']
+		Methods: ['Down(code)', 'Keys()', 'Pointer()', 'Moved()', 'Lock(element)', 'Unlock()', 'Touches()', 'Pads()', 'Kind()', 'Label(button, kind)', 'Axes()', 'Leaned(x, y, dead)', 'Capture(owner, on)', 'Captured()', 'Virtual(name, options)', 'MotionSupported()', 'RequestMotion(callback)', 'StartMotion()', 'StopMotion()', 'Motion()', 'Tilt()', 'Center()', 'Bind(action, sources, options)', 'Unbind(action, context)', 'Value(name)', 'Held(name)', 'Axis(negative, positive)', 'Context(name)', 'Actions()', 'On(name, callback)', 'Off(callback)']
 	},
 
 	Threshold: 0.5,
-	Dead: 0.12,
+
+	/*
+	 * The dead zones of the sticks of a pad of the browser, round (the lean of both of its axes at once), the rest of the way
+	 * past them from 0 to 1: of the left stick Dead, of the right one DeadRight, as XInput has them (7849 and 8689 of 32767).
+	 * A pad of the page (Virtual): a small lean on each axis is none (DeadVirtual), as it was. Regression: 0.12 on each axis, and a stick of an Xbox One pad left at 0.15
+	 * after a lean walked the hero and turned the view by itself.
+	 */
+	Dead: 0.24,
+	DeadRight: 0.27,
+	DeadVirtual: 0.12,
 	Delay: 400,
 	Repeat: 120,
 	Range: 35,
@@ -66,6 +79,7 @@ Elemenx.Service('InputDevices', {
 		this.Repeats = {};
 		this.Known = {};
 		this.Virtuals = {};
+		this.Holders = [];
 		this.Last = '';
 		this.Frame = 0;
 		this.Bound = [];
@@ -317,9 +331,16 @@ Elemenx.Service('InputDevices', {
 
 		this.Read().forEach(function (pad) {
 			var standard = pad.mapping === 'standard';
+			var own = /^Elemenx virtual/.test(String(pad.id || ''));
+			var leans = [0, 2].map(function (at) {
+				var x = Number((pad.axes || [])[at]) || 0;
+				var y = Number((pad.axes || [])[at + 1]) || 0;
+
+				return own ? [Math.abs(x) < self.DeadVirtual ? 0 : x, Math.abs(y) < self.DeadVirtual ? 0 : y] : self.Leaned(x, y, at ? self.DeadRight : self.Dead);
+			});
 
 			names.forEach(function (name, index) {
-				var value = Number((pad.axes || [])[index]) || 0;
+				var value = leans[index >> 1][index & 1];
 				if (Math.abs(value) > Math.abs(axes[name]))
 					axes[name] = value;
 			});
@@ -332,12 +353,22 @@ Elemenx.Service('InputDevices', {
 			self.Track(pad, true);
 		});
 
-		names.forEach(function (name) {
-			if (Math.abs(axes[name]) < self.Dead)
-				axes[name] = 0;
-		});
-
 		return axes;
+	},
+
+	/* A lean of a stick [x, y] past a round dead zone: none within it, the rest of the way from 0 to 1 past it. */
+	Leaned: function (x, y, dead) {
+		var length = Math.sqrt(x * x + y * y);
+		var scale;
+
+		if (!dead)
+			return [x, y];
+
+		if (length <= dead) return [0, 0];
+
+		scale = Math.min(1, (length - dead) / (1 - dead)) / length;
+
+		return [x * scale, y * scale];
 	},
 
 	/* Whether a button is down on any pad now. */
@@ -382,6 +413,30 @@ Elemenx.Service('InputDevices', {
 		delete this.Known[pad.index];
 
 		this.Emit('disconnect', {Pad: entry});
+	},
+
+	/*
+	 * The pads taken by a game (a scene with a hero under them): owner takes them (on true) or gives them back (false);
+	 * Captured() whether any holds them now. The page is not moved by them meanwhile (the Gamepad Service of ElemenxUI):
+	 * a stick leaned to walk does not move the focus nor turn the arrows of a control. Regression: a left stick leaned to
+	 * walk widened the side panel of the demos, its handle in the focus.
+	 */
+	Capture: function (owner, on) {
+		var at = this.Holders.indexOf(owner);
+
+		if (on === false) {
+			if (at !== -1)
+				this.Holders.splice(at, 1);
+		}
+		else if (at === -1) {
+			this.Holders.push(owner);
+		}
+
+		return this;
+	},
+
+	Captured: function () {
+		return this.Holders.length > 0;
 	},
 
 	Pads: function () {

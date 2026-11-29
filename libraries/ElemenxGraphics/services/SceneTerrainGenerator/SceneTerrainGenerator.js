@@ -3333,7 +3333,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 	 */
 	Work: function () {
 		var self = this;
-		var pool = this.$Service('Workers').Pool('SceneTerrainGenerator', {Math: true, Noise: true, Random: true, Pathfinding: true, Blueprints: true, Geometry: true, ScenePlanet: true, SceneTerrainGenerator: true, LayoutBlueprints: true, SceneFlora: true});
+		var pool = this.$Service('Workers').Pool('SceneTerrainGenerator', {Math: true, Noise: true, Random: true, Pathfinding: true, Blueprints: true, Geometry: true, ScenePlanet: true, SceneTerrainGenerator: true, LayoutBlueprints: true, SceneFlora: true}, 2);
 		var run;
 		var share;
 
@@ -4439,12 +4439,13 @@ Elemenx.Service('SceneTerrainGenerator', {
 
 			var picture = args[5] && field.Picture ? field.Picture(args[0], args[1], args[2], args[3], args[5]) : null;
 
-			return {Geometry: typed(made.Geometry), Center: made.Center, Picture: picture, Things: args[6] && field.Planet ? this.$Service('ScenePlanet').PatchThings(field, args[0], args[1], args[2], args[3], args[6], picture) : null};
+			/* What the card needs of the page for the picture it draws (args[7]: its size; ScenePlanet.PatchSides, a margin of 8). */
+			return {Geometry: typed(made.Geometry), Center: made.Center, Picture: picture, Things: args[6] && field.Planet ? this.$Service('ScenePlanet').PatchThings(field, args[0], args[1], args[2], args[3], args[6], picture) : null, Sides: args[7] && field.Planet ? this.$Service('ScenePlanet').PatchSides(field, args[0], args[1], args[2], args[3], args[7], 8) : null};
 		}
 
-		/* What stands on a square of a globe that paints itself (ScenePlanet.PatchThings): its woods and houses, one shape. */
+		/* What stands on a square of a globe that paints itself (ScenePlanet.PatchThings): its woods and houses, one shape; of its picture given (args[5]: drawn by the card). */
 		if (shape === 'SphereThings')
-			return field.Planet ? this.$Service('ScenePlanet').PatchThings(field, args[0], args[1], args[2], args[3], args[4]) : null;
+			return field.Planet ? this.$Service('ScenePlanet').PatchThings(field, args[0], args[1], args[2], args[3], args[4], args[5] || null) : null;
 
 		/*
 		 * The daylight in a box of a ground with a volume (Daylight), args [x, y, z of its first corner, nx, ny, nz, cell]: a

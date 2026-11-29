@@ -21,7 +21,14 @@
  *   damper under the body, so it follows the road and the body rides over it, leaning as it speeds up, brakes and turns. Strokes is how
  *   far each spring has gone from rest, above 0 when the wheel hangs lower than it did.
  * - CarDefaults {Top: 92, Redline: 7500}: what a car has none given of (m/s, revolutions a minute), its gauges read the same.
- * - Gearbox(state, input, settings, gas, braking, speed, elapsed): the gears of a car (Car runs it when it has Gears): Gear, Rpm,
+ * - Car, Boat and Ship each run a graph of physics (Blueprints, the kind physics: a step of a thing, each stage a block of the
+ *   function of this Service of its name, each number of it a property of its block): the one of the library
+ *   (ElemenxCommon/physics/car, boat, ship), or the own one of the thing (settings.PhysicsGraph: a graph or the name of one).
+ *   A car: CarGrip, CarSteer, CarDrive (with the rules of CarGearbox), CarDrag, CarTyres (with the curve of CarTyre), CarMove,
+ *   CarRide (Ride with its numbers); a boat: BoatMotor, BoatRudder, BoatMove, BoatRide; a ship: ShipTurn, ShipThrottle,
+ *   ShipThrust. GraphCode(graph, kind) is the function such a graph is made into (once), run with {Body: {State, Input,
+ *   Settings, Elapsed, Surface | Sea and Bed}}. RideDefaults and GearboxDefaults: the numbers of Ride and Gearbox told none.
+ * - Gearbox(state, input, settings, gas, braking, speed, elapsed, told): the gears of a car (Car runs it when it has Gears; told: its rules, GearboxDefaults): Gear, Rpm,
  *   Shifting, Shifted in the state; returns how much of its power the engine gives now.
  * - Hit(state, normal, depth, at, settings): a car at a wall: normal [x, z] looks out of the wall, depth is how far in it went, at [x, z] is
  *   the corner that met it, from its middle. It comes out, gives up its speed into the wall but for a bounce (Bounce, default 0.25),
@@ -72,13 +79,144 @@
 Elemenx.Service('Physics', {
 	$Meta: {
 		Description: 'How things move, apart from what shows them: steps of one length, springs, a car on its tyres and springs, a ship in space, a boat on the waves, a world of solid bodies with ragdolls and water to float in, cloth and ropes, waves and a fluid of particles.',
-		Methods: ['Steps(clock, elapsed, length, each)', 'Blend(from, to, part)', 'Spring(value, speed, target, stiffness, damping, elapsed)', 'Car(state, input, surface, settings, elapsed)', 'Gearbox(state, input, settings, gas, braking, speed, elapsed)', 'Hit(state, normal, depth, at, settings)', 'Bounce(way, normal, depth, bounce)', 'Ship(state, input, settings, elapsed)', 'Boat(state, input, sea, bed, settings, elapsed)', 'World(settings)', 'Cloth(settings)', 'Rope(settings)', 'Waves(settings)', 'Fluid(settings)']
+		Methods: ['Steps(clock, elapsed, length, each)', 'Blend(from, to, part)', 'Spring(value, speed, target, stiffness, damping, elapsed)', 'Car(state, input, surface, settings, elapsed)', 'Gearbox(state, input, settings, gas, braking, speed, elapsed, told)', 'Hit(state, normal, depth, at, settings)', 'Bounce(way, normal, depth, bounce)', 'GraphCode(graph, kind)', 'Ship(state, input, settings, elapsed)', 'Boat(state, input, sea, bed, settings, elapsed)', 'World(settings)', 'Cloth(settings)', 'Rope(settings)', 'Waves(settings)', 'Fluid(settings)']
 	},
 
 	Gravity: 9.81,
 
 	/* What a car has none given of: its top speed (m/s) and the redline of its engine (revolutions a minute), the gauges read alike. */
 	CarDefaults: {Top: 92, Redline: 7500},
+
+	$Provides: {
+		Blueprints: {Graphs: ['physics'], Nodes: ['Moved', 'CarGrip', 'CarSteer', 'CarDrive', 'CarGearbox', 'CarDrag', 'CarTyre', 'CarTyres', 'CarMove', 'CarRide', 'BoatMotor', 'BoatRudder', 'BoatMove', 'BoatRide', 'ShipTurn', 'ShipThrottle', 'ShipThrust']}
+	},
+
+	$OnCreate: function () {
+		this.Codes = {};
+		this.OwnCodes = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+		this.Blocks();
+	},
+
+	/*
+	 * The code of a graph of physics (Run(parameters, {Body})), made once: an own one (a graph, or the name of one) of a thing,
+	 * else that of the library of its kind (ElemenxCommon/physics/<kind>).
+	 */
+	GraphCode: function (graph, kind) {
+		var self = this;
+		var owned = this.OwnCodes;
+
+		function made (given) {
+			var blueprints = self.$Service('Blueprints');
+			var read = blueprints.Read(typeof given === 'string' && !/^\s*\{/.test(given) ? Elemenx.Resources('Blueprints', given) : typeof given === 'string' ? JSON.parse(given) : given);
+			if (!read || read.type !== 'physics')
+				throw new Error('Elemenx Physics: not a graph of physics ' + (typeof given === 'string' ? given : ''));
+
+			return blueprints.Code(read).Run;
+		}
+
+		if (graph && typeof graph === 'object' && owned) {
+			if (!owned.has(graph))
+				owned.set(graph, made(graph));
+
+			return owned.get(graph);
+		}
+
+		var name = graph || 'ElemenxCommon/physics/' + kind;
+
+		return this.Codes[name] || (this.Codes[name] = made(name));
+	},
+
+	/*
+	 * The kind of graph physics and its blocks: a step of a thing, each stage a block, a call of the function of this Service of
+	 * its name, of its inputs and properties in order ('@name' a property, '@' all of them as one object).
+	 */
+	Blocks: function () {
+		var self = this;
+		var blueprints = this.$Service('Blueprints');
+		var kinds = ['physics'];
+		var body = {Key: 'Body', Type: 'body'};
+
+		function valueOf (key, inputs, properties) {
+			if (key === '@')
+				return properties;
+
+			return key.charAt(0) === '@' ? properties[key.slice(1)] : inputs[key];
+		}
+
+		function node (name, definition, keys, output) {
+			var out = output || 'Body';
+
+			blueprints.Node(name, Object.assign({Graphs: kinds, Group: 'physics', Outputs: [output ? {Key: output, Type: 'any'} : body],
+				Compute: function (inputs, properties) {
+					var made = {};
+
+					made[out] = self[name].apply(self, keys.map(function (key) {
+						return valueOf(key, inputs, properties);
+					}));
+
+					return made;
+				},
+				Code: function (context) {
+					var made = {};
+					var at = 'p' + context.Index;
+
+					/* The Service and the properties of the block as one object taken once, before the function: a step is short. */
+					context.Prelude('var ' + at + ' = B.$Service("Physics"), ' + at + 'k = ' + JSON.stringify(context.Properties) + ';');
+
+					made[out] = at + '.' + name + '(' + keys.map(function (key) {
+						var value = valueOf(key, context.Inputs, context.Properties);
+
+						if (key === '@')
+							return at + 'k';
+
+						return key.charAt(0) === '@' ? JSON.stringify(value === undefined ? null : value) : value || 'undefined';
+					}).join(', ') + ')';
+
+					return made;
+				}
+			}, definition));
+		}
+
+		function numbers (list) {
+			return list.map(function (pair) {
+				return {Key: pair[0], Type: Array.isArray(pair[1]) ? 'any' : 'number', Value: pair[1]};
+			});
+		}
+
+		blueprints.Graph('physics', {
+			End: 'Moved',
+			Uses: ['generator'],
+			Coded: 'Moved',
+			Compile: function (plan) {
+				return {
+					Moved: function (parameters, inputs) {
+						return blueprints.Code(plan.Graph).Run(parameters, inputs).Moved;
+					}
+				};
+			}
+		});
+
+		blueprints.Node('Moved', {Graphs: kinds, Group: 'output', Comment: 'What the graph gives: the thing moved a step', Inputs: [body], Outputs: []});
+
+		node('CarGrip', {Comment: 'The grip the ground gives, the speed it has', Properties: numbers([['Grip', 1.15], ['Downforce', 0], ['Bite', 1]]), Inputs: [body]}, ['Body', '@Grip', '@Downforce', '@Bite']);
+		node('CarSteer', {Comment: 'The wheels come round', Properties: numbers([['Answer', 9], ['Ease', 0.8], ['Back', 2]]), Inputs: [body]}, ['Body', '@Answer', '@Ease', '@Back']);
+		node('CarGearbox', {Comment: 'The rules of the gearbox: when it changes up and down, how the revolutions follow', Properties: numbers([['Idle', 900], ['ShiftTime', 0.22], ['Up', 0.93], ['Down', 0.42], ['Still', 0.5], ['Free', 6], ['Held', 20], ['Changed', 8], ['Labour', 0.6], ['Best', 0.8], ['Least', 0.35]]), Inputs: []}, ['@'], 'Gearbox');
+		node('CarDrive', {Comment: 'What the engine and the brakes ask of the tyres', Properties: numbers([['Mass', 1500], ['Power', 520000], ['Brake', 11], ['Least', 6], ['Moving', 0.5], ['Reverse', 0.3], ['Back', 14], ['Hand', 0.6]]), Inputs: [body, {Key: 'Gearbox', Type: 'any'}]}, ['Body', 'Gearbox', '@Mass', '@Power', '@Brake', '@Least', '@Moving', '@Reverse', '@Back', '@Hand']);
+		node('CarDrag', {Comment: 'What takes the speed back: the air, rolling, the ground', Properties: numbers([['Rolling', 0.012], ['Coast', 1.5], ['Ground', 0.5]]), Inputs: [body]}, ['Body', '@Rolling', '@Coast', '@Ground']);
+		node('CarTyre', {Comment: 'The curve of a tyre: sin(Shape atan(Stiffness slip))', Properties: numbers([['Shape', 1.6], ['Stiffness', 1.4]]), Inputs: []}, ['@Shape', '@Stiffness'], 'Tyre');
+		node('CarTyres', {Comment: 'How it turns: the driver, the tyres, the assist, a drift', Properties: numbers([['Base', 2.7], ['Lock', 0.55], ['Keep', 51], ['Agility', 1], ['Assist', 0.6], ['Slowest', 2], ['Peak', 0.14], ['Rear', 1.1], ['Slide', 0.45], ['Walk', 4], ['Rise', 6], ['Held', 0.95], ['Inertia', 0.85], ['Drift', 0.12], ['Aside', 10], ['Spin', 1.6], ['SpinLeast', 0.4], ['Angle', 0.7], ['Calm', 14], ['Settle', 10]]), Inputs: [body, {Key: 'Tyre', Type: 'any'}]}, ['Body', 'Tyre', '@Base', '@Lock', '@Keep', '@Agility', '@Assist', '@Slowest', '@Peak', '@Rear', '@Slide', '@Walk', '@Rise', '@Held', '@Inertia', '@Drift', '@Aside', '@Spin', '@SpinLeast', '@Angle', '@Calm', '@Settle']);
+		node('CarMove', {Comment: 'It goes, scrubbed sideways, its wheels turning', Properties: numbers([['Scrub', 0.5], ['Wheel', 0.34]]), Inputs: [body]}, ['Body', '@Scrub', '@Wheel']);
+		node('CarRide', {Comment: 'The body on its four springs, the wheels under it', Properties: numbers([['Mass', 1500], ['Base', 2.7], ['Width', 1.6], ['Ride', 1], ['Travel', 0.1], ['Balance', 0.42], ['Stiffness', 36000], ['Damping', 0.42], ['Unsprung', 42], ['Bump', 7], ['Pitch', 1.05], ['Roll', 1.15], ['AntiRoll', 150000], ['Settle', 1.4], ['Rise', 1.2], ['Low', 1.5]]), Inputs: [body]}, ['Body', '@']);
+
+		node('BoatMotor', {Comment: 'The motor pushes it, the water holds it back', Properties: numbers([['Power', 6], ['Top', 16], ['Astern', 0.6], ['Stop', 0.8], ['Still', 0.2], ['Linear', 0.15], ['Back', 0.35]]), Inputs: [body]}, ['Body', '@Power', '@Top', '@Astern', '@Stop', '@Still', '@Linear', '@Back']);
+		node('BoatRudder', {Comment: 'The rudder turns it as far as water goes past it', Properties: numbers([['Turn', 0.9], ['Flow', 4], ['Answer', 3], ['Throw', 0.25], ['Hold', 2.5]]), Inputs: [body]}, ['Body', '@Turn', '@Flow', '@Answer', '@Throw', '@Hold']);
+		node('BoatMove', {Comment: 'It goes, and runs aground where the bed comes up', Properties: numbers([['Length', 4.5], ['Draft', 0.35], ['Shallow', 0.6], ['Back', 0.15]]), Inputs: [body]}, ['Body', '@Length', '@Draft', '@Shallow', '@Back']);
+		node('BoatRide', {Comment: 'It rides on the waves at its four ends, its bow up as it goes fast', Properties: numbers([['Width', 1.8], ['Ends', 0.8], ['Lift', 0.12], ['Plane', 0.09], ['Trim', 0.6], ['Lean', 0.12], ['Heave', [30, 7]], ['Pitch', [26, 6]], ['Roll', [26, 5]]]), Inputs: [body]}, ['Body', '@Width', '@Ends', '@Lift', '@Plane', '@Trim', '@Lean', '@Heave', '@Pitch', '@Roll']);
+		node('ShipTurn', {Comment: 'A ship turns as it is asked', Properties: numbers([['Turn', 1.1], ['Roll', 1.7], ['Answer', 3.5]]), Inputs: [body]}, ['Body', '@Turn', '@Roll', '@Answer']);
+		node('ShipThrottle', {Comment: 'Its throttle goes as it is asked', Properties: numbers([['Rate', 0.7], ['Back', 0.25], ['Rest', 3], ['Idle', 0.01]]), Inputs: [body]}, ['Body', '@Rate', '@Back', '@Rest', '@Idle']);
+		node('ShipThrust', {Comment: 'Its way goes after what the throttle asks', Properties: numbers([['Top', 1], ['Boost', 2.4], ['Lift', 0.3], ['Assist', 1.6], ['Still', 0.002]]), Inputs: [body]}, ['Body', '@Top', '@Boost', '@Lift', '@Assist', '@Still']);
+	},
 
 	Steps: function (clock, elapsed, length, each) {
 		var count = 0;
@@ -121,25 +259,29 @@ Elemenx.Service('Physics', {
 	/*
 	 * The body on its four springs, the wheels under it. What presses on a body is the weight it rests on each wheel, what its spring
 	 * has gone from rest and how fast; a wheel has its own weight, is pushed down by the same force and is stopped by the road.
+	 * Its numbers (told) are those of the block CarRide of the graph of a car: RideDefaults when none are told.
 	 */
-	Ride: function (state, surface, settings, ahead, pressed, sideways, elapsed) {
+	RideDefaults: {Mass: 1500, Base: 2.7, Width: 1.6, Ride: 1, Travel: 0.1, Balance: 0.42, Stiffness: 36000, Damping: 0.42, Unsprung: 42, Bump: 7, Pitch: 1.05, Roll: 1.15, AntiRoll: 150000, Settle: 1.4, Rise: 1.2, Low: 1.5},
+
+	Ride: function (state, surface, settings, ahead, pressed, sideways, elapsed, told) {
 		var number = this.Number;
 		var gravity = this.Gravity;
-		var mass = number(settings.Mass, 1500);
-		var base = number(settings.Base, 2.7) / 2;
-		var wide = number(settings.Width, 1.6) / 2;
-		var ride = number(settings.Ride, 1);
-		var travel = number(settings.Travel, 0.1);
-		var high = number(settings.Balance, 0.42);
-		var stiff = 36000 / ride;
-		var damp = 2 * 0.42 * Math.sqrt(stiff * mass / 4);
+		var p = told || this.RideDefaults;
+		var mass = number(settings.Mass, p.Mass);
+		var base = number(settings.Base, p.Base) / 2;
+		var wide = number(settings.Width, p.Width) / 2;
+		var ride = number(settings.Ride, p.Ride);
+		var travel = number(settings.Travel, p.Travel);
+		var high = number(settings.Balance, p.Balance);
+		var stiff = p.Stiffness / ride;
+		var damp = 2 * p.Damping * Math.sqrt(stiff * mass / 4);
 		var carried = mass * gravity / 4;
-		var unsprung = 42;
+		var unsprung = p.Unsprung;
 		var corners = [[base, wide], [base, -wide], [-base, wide], [-base, -wide]];
-		var inertia = {Pitch: mass * base * base * 1.05, Roll: mass * wide * wide * 1.15};
+		var inertia = {Pitch: mass * base * base * p.Pitch, Roll: mass * wide * wide * p.Roll};
 		var push = {Y: 0, Pitch: mass * pressed * high, Roll: mass * sideways * high};
 		var touching = 0;
-		var bars = number(settings.AntiRoll, 150000);
+		var bars = number(settings.AntiRoll, p.AntiRoll);
 
 		function under (forward, aside) {
 			return surface(state.X + ahead[0] * forward + ahead[1] * aside, state.Z + ahead[1] * forward - ahead[0] * aside).Height;
@@ -165,7 +307,7 @@ Elemenx.Service('Physics', {
 
 			/* At the end of its way a spring meets rubber. */
 			if (stroke < -travel)
-				force += stiff * 7 * (-travel - stroke);
+				force += stiff * p.Bump * (-travel - stroke);
 
 			force = Math.max(0, force);
 
@@ -184,7 +326,7 @@ Elemenx.Service('Physics', {
 
 			/* A wheel does not go into the road: it rises as the road does. */
 			if (wheel.Y <= ground) {
-				wheel.Speed = Math.min(1.2, Math.max(0, ground - wheel.Ground) / elapsed);
+				wheel.Speed = Math.min(p.Rise, Math.max(0, ground - wheel.Ground) / elapsed);
 				wheel.Y = ground;
 
 				touching++;
@@ -196,14 +338,14 @@ Elemenx.Service('Physics', {
 
 		state.Rise += (push.Y / mass - gravity) * elapsed;
 		state.PitchSpeed += push.Pitch / inertia.Pitch * elapsed;
-		state.RollSpeed += (push.Roll - bars * state.Roll - 1.4 * Math.sqrt(bars * inertia.Roll) * state.RollSpeed) / inertia.Roll * elapsed;
+		state.RollSpeed += (push.Roll - bars * state.Roll - p.Settle * Math.sqrt(bars * inertia.Roll) * state.RollSpeed) / inertia.Roll * elapsed;
 		state.Y += state.Rise * elapsed;
 		state.Pitch += state.PitchSpeed * elapsed;
 		state.Roll += state.RollSpeed * elapsed;
 		state.Touching = touching;
 
 		/* Nothing goes as far as to put the body through the wheels. */
-		var lowest = (state.Wheels[0].Y + state.Wheels[1].Y + state.Wheels[2].Y + state.Wheels[3].Y) / 4 - travel * 1.5;
+		var lowest = (state.Wheels[0].Y + state.Wheels[1].Y + state.Wheels[2].Y + state.Wheels[3].Y) / 4 - travel * p.Low;
 
 		if (state.Y < lowest) {
 			state.Y = lowest;
@@ -211,126 +353,230 @@ Elemenx.Service('Physics', {
 		}
 	},
 
+	/*
+	 * A step of a car: its graph of physics (ElemenxCommon/physics/car, or its own: settings.PhysicsGraph, a graph or the name
+	 * of one) run on it, each stage a block (CarGrip, CarSteer, CarDrive with CarGearbox, CarDrag, CarTyres with CarTyre,
+	 * CarMove, CarRide), each number of it a property of its block.
+	 */
 	Car: function (state, input, surface, settings, elapsed) {
-		var number = this.Number;
-		var mass = number(settings.Mass, 1500);
-		var power = number(settings.Power, 520000);
-		var top = number(settings.Top, this.CarDefaults.Top);
-		var brake = number(settings.Brake, 11);
-		var base = number(settings.Base, 2.7);
-		var lock = number(settings.Lock, 0.55);
-		var answer = number(settings.Answer, 9);
-		var keep = number(settings.Keep, 51);
-		var ground = surface(state.X, state.Z);
-		var touching = state.Touching === undefined ? 4 : state.Touching;
-		var speed = state.Forward;
-		var size = Math.abs(speed);
-		var pressedDown = 1 + number(settings.Downforce, 0) * Math.pow(size / top, 2);
-		var grip = number(settings.Grip, 1.15) * pressedDown * ground.Grip * this.Gravity * (touching / 4);
-		var pull = 0;
-		var bite = number(settings.Bite, 1);
-		var ahead;
+		this.GraphCode(settings.PhysicsGraph, 'car')(null, {Body: {State: state, Input: input, Surface: surface, Settings: settings, Elapsed: elapsed}});
 
-		var asked = input.Steer || 0;
+		return state;
+	},
+
+	/* What the ground under it gives: its grip (with the air pressing it down, on the wheels that touch), the speed it has. */
+	CarGrip: function (body, grip, downforce, bite) {
+		var number = this.Number;
+		var state = body.State;
+		var settings = body.Settings;
+		var top = body.Top = number(settings.Top, this.CarDefaults.Top);
+		var ground = body.Ground = body.Surface(state.X, state.Z);
+		var touching = body.Touching = state.Touching === undefined ? 4 : state.Touching;
+		var size;
+		var pressedDown;
+
+		body.Speed = state.Forward;
+		size = body.Size = Math.abs(body.Speed);
+		pressedDown = 1 + number(settings.Downforce, downforce) * Math.pow(size / top, 2);
+		body.Grip = number(settings.Grip, grip) * pressedDown * ground.Grip * this.Gravity * (touching / 4);
+		body.Bite = number(settings.Bite, bite);
+		body.Pull = 0;
+
+		return body;
+	},
+
+	/* The wheels come round slowly, and turn less the faster it goes (Build), or as fast as it answers (Answer, Ease); back twice as fast. */
+	CarSteer: function (body, answer, ease, back) {
+		var state = body.State;
+		var settings = body.Settings;
+		var asked = body.Input.Steer || 0;
 		var build = settings.Build;
 
-		/* The wheels come round slowly, and turn less the faster it goes. */
+		body.Answer = this.Number(settings.Answer, answer);
+
 		if (build) {
-			var move = elapsed / Math.max(0.01, build[0] + (build[1] - build[0]) * Math.min(1, size / top)) * (asked * state.Steer > 0 ? 1 : 2);
+			var move = body.Elapsed / Math.max(0.01, build[0] + (build[1] - build[0]) * Math.min(1, body.Size / body.Top)) * (asked * state.Steer > 0 ? 1 : back);
 
 			state.Steer += Math.max(-move, Math.min(move, asked - state.Steer));
 		}
 		else {
-			state.Steer += (asked - state.Steer) * Math.min(1, elapsed * answer * 0.8);
+			state.Steer += (asked - state.Steer) * Math.min(1, body.Elapsed * body.Answer * ease);
 		}
 
-		/* Gas and Brake true are full; a number (0 to 1) is a pedal pressed so far, as a trigger of a pad. */
-		var gas = typeof input.Gas === 'number' ? Math.max(0, Math.min(1, input.Gas)) : input.Gas ? 1 : 0;
+		return body;
+	},
+
+	/*
+	 * What the engine and the brakes ask of the tyres: the power at the speed (no slower than Least for it), as far as they hold;
+	 * the brakes going on (faster than Moving), back with Reverse of the power (no faster than Back), the hand brake (Hand of it),
+	 * a stop. Gas and Brake true are full; a number (0 to 1) is a pedal pressed so far, as a trigger of a pad. With a gearbox
+	 * (Gears) the engine gives what its revolutions give (the rules of gearbox, of CarGearbox).
+	 */
+	CarDrive: function (body, gearbox, mass, power, brake, least, moving, reverse, back, hand) {
+		var number = this.Number;
+		var state = body.State;
+		var input = body.Input;
+		var settings = body.Settings;
+		var speed = body.Speed;
+		var size = body.Size;
+		var grip = body.Grip;
+		var pull = 0;
+		var engine;
+
+		mass = body.Mass = number(settings.Mass, mass);
+		power = body.Power = number(settings.Power, power);
+		brake = number(settings.Brake, brake);
+
+		var gas = body.Gas = typeof input.Gas === 'number' ? Math.max(0, Math.min(1, input.Gas)) : input.Gas ? 1 : 0;
 		var braking = typeof input.Brake === 'number' ? Math.max(0, Math.min(1, input.Brake)) : input.Brake ? 1 : 0;
 
 		/* With a gearbox the engine gives what its revolutions give, nothing while it changes gear, and no more past the red line. */
-		var engine = settings.Gears ? this.Gearbox(state, input, settings, gas, braking, speed, elapsed) : 1;
+		engine = settings.Gears ? this.Gearbox(state, input, settings, gas, braking, speed, body.Elapsed, gearbox) : 1;
 
 		if (gas)
-			pull = Math.min(power * engine / Math.max(size, 6) / mass, grip) * gas;
+			pull = Math.min(power * engine / Math.max(size, least) / mass, grip) * gas;
 
 		if (braking) {
-			if (speed > 0.5) pull = -Math.min(brake, grip * bite) * braking;
-			else pull = -Math.min(power * 0.3 * engine / Math.max(size, 6) / mass, grip) * (speed < -14 ? 0 : 1) * braking;
+			if (speed > moving) pull = -Math.min(brake, grip * body.Bite) * braking;
+			else pull = -Math.min(power * reverse * engine / Math.max(size, least) / mass, grip) * (speed < -back ? 0 : 1) * braking;
 		}
 
 		if (input.Hand)
-			pull = -Math.sign(speed) * Math.min(brake * 0.6, grip * 0.6, size / elapsed);
+			pull = -Math.sign(speed) * Math.min(brake * hand, grip * hand, size / body.Elapsed);
 
 		if (input.Stop)
-			pull = -Math.sign(speed) * Math.min(brake, grip * bite, size / elapsed);
+			pull = -Math.sign(speed) * Math.min(brake, grip * body.Bite, size / body.Elapsed);
 
-		var air = power / mass / (top * top * top) * speed * size;
-		var resist = (0.012 * this.Gravity + (input.Gas ? 0 : number(settings.Coast, 1.5)) + ground.Drag * size * 0.5) * Math.sign(speed);
-		var slowed = (air + resist) * elapsed;
+		body.Pull = pull;
 
-		speed += pull * elapsed;
-		speed = Math.abs(slowed) > Math.abs(speed) ? 0 : speed - slowed;
+		return body;
+	},
 
-		var angle = state.Steer * lock / (1 + size * size / (keep * keep));
-		var agility = number(settings.Agility, 1);
-		var assist = Math.max(0, Math.min(1, number(settings.Assist, 0.6)));
+	/* What takes the speed back: the air (none left at Top on full power), rolling (Rolling of its weight), Coast off the gas, the ground (Ground of its drag). */
+	CarDrag: function (body, rolling, coast, ground) {
+		var speed = body.Speed;
+		var size = body.Size;
+		var air = body.Power / body.Mass / (body.Top * body.Top * body.Top) * speed * size;
+		var resist = (rolling * this.Gravity + (body.Input.Gas ? 0 : this.Number(body.Settings.Coast, coast)) + body.Ground.Drag * size * ground) * Math.sign(speed);
+		var slowed = (air + resist) * body.Elapsed;
+
+		speed += body.Pull * body.Elapsed;
+		body.Speed = Math.abs(slowed) > Math.abs(speed) ? 0 : speed - slowed;
+
+		return body;
+	},
+
+	/* The curve of a tyre: what it gives at a slip, Peak being 1 (sin(Shape atan(Stiffness slip))): it grows, tops about there, and falls a little past it. */
+	CarTyre: function (shape, stiffness) {
+		return {Shape: shape, Stiffness: stiffness};
+	},
+
+	/*
+	 * How it turns: what the driver asks (the lock, less the faster it goes: Keep), what the tyres give (front and rear, of the
+	 * curve, at the slips there; slower than Walk nothing slips, by Rise of speed the tyres have it all), as far as Assist takes
+	 * the driver's part (Drift of it in a drift), never spinning faster than the tyres could throw it (Spin, SpinLeast), a drift
+	 * coming back from its widest (Angle; Calm, Settle).
+	 */
+	CarTyres: function (body, tyre, base, lock, keep, agility, assist, slowest, peak, rear, slide, walk, rise, held, inertia, drift, aside, spinBy, spinLeast, angle, calm, settle) {
+		var number = this.Number;
+		var state = body.State;
+		var input = body.Input;
+		var settings = body.Settings;
+		var speed = body.Speed;
+		var size = body.Size;
+		var grip = body.Grip;
+		var elapsed = body.Elapsed;
+		var shape = tyre ? tyre.Shape : 1.6;
+		var stiffness = tyre ? tyre.Stiffness : 1.4;
+
+		base = number(settings.Base, base);
+		lock = number(settings.Lock, lock);
+		keep = number(settings.Keep, keep);
+
+		var turned = state.Steer * lock / (1 + size * size / (keep * keep));
+
+		agility = number(settings.Agility, agility);
+		assist = Math.max(0, Math.min(1, number(settings.Assist, assist)));
+
 		var drifting = !!(input.Drift || input.Hand);
-		var most = grip * agility / Math.max(size, 2);
-		var wanted = Math.max(-most, Math.min(most, speed * Math.tan(angle) / base));
+		var most = grip * agility / Math.max(size, slowest);
+		var wanted = Math.max(-most, Math.min(most, speed * Math.tan(turned) / base));
 
 		/* A table says how fast it turns outright, on what grip the ground has; a car at a walk still turns no tighter than its wheels. */
 		if (settings.Turn)
-			wanted = Math.sign(speed) * state.Steer * Math.min(this.Table(settings.Turn, size) * Math.PI / 180 * ground.Grip * touching / 4, size * Math.tan(lock) / base);
+			wanted = Math.sign(speed) * state.Steer * Math.min(this.Table(settings.Turn, size) * Math.PI / 180 * body.Ground.Grip * body.Touching / 4, size * Math.tan(lock) / base);
 
 		var half = base / 2;
-		var peak = number(settings.Peak, 0.14);
-		var rear = grip * number(settings.Rear, 1.1) * (drifting ? number(settings.Slide, 0.45) : 1);
+
+		peak = number(settings.Peak, peak);
+		rear = grip * number(settings.Rear, rear) * (drifting ? number(settings.Slide, slide) : 1);
+
 		var along = Math.max(size, 1);
 
+		function curve (slip) {
+			return Math.sin(shape * Math.atan(stiffness * slip));
+		}
+
 		/* Below a walk nothing slips: the car goes where its wheels point. Above it the tyres take over. */
-		var rolling = Math.max(0, Math.min(1, (speed - 4) / 6));
-		var held = Math.min(0.95, Math.abs(pull) / Math.max(rear, 0.1));
-		var front = this.Tyre((angle - Math.atan2(state.Aside + half * state.Rate, along)) / peak) * grip / 2 * Math.cos(angle);
-		var back = this.Tyre(-Math.atan2(state.Aside - half * state.Rate, along) / peak) * rear / 2 * Math.sqrt(1 - held * held);
+		var rolling = Math.max(0, Math.min(1, (speed - walk) / rise));
+		var holding = Math.min(held, Math.abs(body.Pull) / Math.max(rear, 0.1));
+		var front = curve((turned - Math.atan2(state.Aside + half * state.Rate, along)) / peak) * grip / 2 * Math.cos(turned);
+		var back = curve(-Math.atan2(state.Aside - half * state.Rate, along) / peak) * rear / 2 * Math.sqrt(1 - holding * holding);
 
 		state.Aside += (front + back - speed * state.Rate) * elapsed * rolling;
-		state.Rate += (front - back) * half / (half * half * 0.85 / agility) * elapsed * rolling * (settings.Turn && !drifting ? 1 - assist : 1);
+		state.Rate += (front - back) * half / (half * half * inertia / agility) * elapsed * rolling * (settings.Turn && !drifting ? 1 - assist : 1);
 
 		/* What is asked of the driver is taken off by as much as Assist says; a drift is left to the hands. */
-		var helped = (1 - rolling) + rolling * assist * (drifting ? 0.12 : 1);
+		var helped = (1 - rolling) + rolling * assist * (drifting ? drift : 1);
 
-		state.Rate += (wanted - state.Rate) * Math.min(1, elapsed * answer * helped);
-		state.Aside -= state.Aside * Math.min(1, elapsed * 10 * helped);
+		state.Rate += (wanted - state.Rate) * Math.min(1, elapsed * body.Answer * helped);
+		state.Aside -= state.Aside * Math.min(1, elapsed * aside * helped);
 
 		/* However it goes, a car does not spin faster than its tyres could throw it round, and a drift comes back from its widest. */
-		var spin = most * 1.6 + 0.4;
-		var past = Math.max(0, Math.abs(Math.atan2(state.Aside, along)) - number(settings.Angle, 0.7));
+		var spin = most * spinBy + spinLeast;
+		var past = Math.max(0, Math.abs(Math.atan2(state.Aside, along)) - number(settings.Angle, angle));
 
 		state.Rate = Math.max(-spin, Math.min(spin, state.Rate));
 
 		if (past > 0) {
-			state.Rate *= 1 - Math.min(1, elapsed * past * 14);
-			state.Aside *= 1 - Math.min(1, elapsed * past * 10);
+			state.Rate *= 1 - Math.min(1, elapsed * past * calm);
+			state.Aside *= 1 - Math.min(1, elapsed * past * settle);
 		}
 
 		state.Heading += state.Rate * elapsed;
 		state.Slip = Math.atan2(state.Aside, along);
 
-		/* Sideways the tyres scrub it down. */
-		speed *= 1 - Math.min(0.5, Math.abs(state.Aside) / along) * elapsed;
+		return body;
+	},
 
-		ahead = [Math.sin(state.Heading), Math.cos(state.Heading)];
+	/* It goes: sideways the tyres scrub it down (Scrub at most of it a second), its wheels (Wheel, their radius) turn. */
+	CarMove: function (body, scrub, wheel) {
+		var state = body.State;
+		var elapsed = body.Elapsed;
+		var speed = body.Speed;
+		var along = Math.max(body.Size, 1);
+		var ahead;
+
+		speed *= 1 - Math.min(scrub, Math.abs(state.Aside) / along) * elapsed;
+
+		ahead = body.Ahead = [Math.sin(state.Heading), Math.cos(state.Heading)];
 
 		state.X += (ahead[0] * speed + ahead[1] * state.Aside) * elapsed;
 		state.Z += (ahead[1] * speed - ahead[0] * state.Aside) * elapsed;
 		state.Forward = speed;
-		state.Spin = (state.Spin + speed * elapsed / 0.34) % (Math.PI * 2);
+		state.Spin = (state.Spin + speed * elapsed / wheel) % (Math.PI * 2);
+		body.Speed = speed;
 
-		/* What leans it is what the tyres can give, however sharply it turns. */
-		this.Ride(state, surface, settings, ahead, pull, Math.max(-grip, Math.min(grip, speed * state.Rate)), elapsed);
+		return body;
+	},
 
-		return state;
+	/* What leans it is what the tyres can give, however sharply it turns: the body on its springs (Ride, of the numbers of the block). */
+	CarRide: function (body, told) {
+		var grip = body.Grip;
+
+		this.Ride(body.State, body.Surface, body.Settings, body.Ahead, body.Pull, Math.max(-grip, Math.min(grip, body.Speed * body.State.Rate)), body.Elapsed, told);
+
+		return body;
 	},
 
 	/*
@@ -339,15 +585,24 @@ Elemenx.Service('Physics', {
 	 * ShiftDown of the input, once a press; down past 1 is neutral, then reverse); ShiftTime (seconds without drive, 0.22), Redline and
 	 * Idle (revolutions a minute). Keeps Gear (-1 reverse, 0 neutral, 1 and on), Rpm, Shifting (the seconds of a change left) and
 	 * Shifted (1 up, -1 down, while it changes) in the state, and gives how much of its power the engine gives now, 0 to 1.
+	 * Its rules (told) are those of the block CarGearbox of the graph of a car: GearboxDefaults when none are told.
 	 */
-	Gearbox: function (state, input, settings, gas, braking, speed, elapsed) {
+	GearboxDefaults: {Idle: 900, ShiftTime: 0.22, Up: 0.93, Down: 0.42, Still: 0.5, Free: 6, Held: 20, Changed: 8, Labour: 0.6, Best: 0.8, Least: 0.35},
+
+	/* The rules of a gearbox as a block gives them (CarGearbox): its properties. */
+	CarGearbox: function (told) {
+		return told;
+	},
+
+	Gearbox: function (state, input, settings, gas, braking, speed, elapsed, told) {
 		var number = this.Number;
+		var p = told || this.GearboxDefaults;
 		var gears = settings.Gears;
 		var count = gears.length;
 		var top = number(settings.Top, this.CarDefaults.Top);
 		var redline = number(settings.Redline, this.CarDefaults.Redline);
-		var idle = number(settings.Idle, 900);
-		var time = number(settings.ShiftTime, 0.22);
+		var idle = number(settings.Idle, p.Idle);
+		var time = number(settings.ShiftTime, p.ShiftTime);
 		var manual = settings.Shift === 'manual';
 		var size = Math.abs(speed);
 		var before;
@@ -378,17 +633,17 @@ Elemenx.Service('Physics', {
 			if (input.ShiftDown)
 				change(Math.max(-1, state.Gear - 1));
 		}
-		else if (state.Shifting <= 0 && gas && state.Gear <= 0 && speed > -0.5) {
+		else if (state.Shifting <= 0 && gas && state.Gear <= 0 && speed > -p.Still) {
 			change(1);
 		}
-		else if (state.Shifting <= 0 && braking && !gas && speed < 0.5 && state.Gear >= 0) {
+		else if (state.Shifting <= 0 && braking && !gas && speed < p.Still && state.Gear >= 0) {
 			change(-1);
 		}
 		else if (state.Shifting <= 0 && state.Gear > 0) {
 			reach = size / (top * gears[state.Gear - 1]);
 
-			if (reach > 0.93 && state.Gear < count) change(state.Gear + 1);
-			else if (reach < 0.42 && state.Gear > 1) change(state.Gear - 1);
+			if (reach > p.Up && state.Gear < count) change(state.Gear + 1);
+			else if (reach < p.Down && state.Gear > 1) change(state.Gear - 1);
 		}
 
 		state.Shifting = Math.max(0, state.Shifting - elapsed);
@@ -398,19 +653,19 @@ Elemenx.Service('Physics', {
 
 		/* The revolutions follow the wheels in gear; in neutral the gas alone raises them. */
 		if (state.Gear === 0) {
-			state.Rpm += (idle + (redline - idle) * gas - state.Rpm) * Math.min(1, elapsed * 6);
+			state.Rpm += (idle + (redline - idle) * gas - state.Rpm) * Math.min(1, elapsed * p.Free);
 
 			return 0;
 		}
 
 		reach = size / (top * gears[Math.max(0, state.Gear - 1)]);
-		turning = Math.max(idle, idle * 0.6 + redline * reach);
-		state.Rpm += (turning - state.Rpm) * Math.min(1, elapsed * (before === state.Gear ? 20 : 8));
+		turning = Math.max(idle, idle * p.Labour + redline * reach);
+		state.Rpm += (turning - state.Rpm) * Math.min(1, elapsed * (before === state.Gear ? p.Held : p.Changed));
 
 		if (state.Shifting > 0 || reach >= 1) return 0;
 
-		/* Most at four fifths of the red line, less below and above it. */
-		return Math.max(0.35, 1 - Math.pow((state.Rpm / redline - 0.8) / 0.8, 2));
+		/* Most at four fifths of the red line (Best), less below and above it, never under Least. */
+		return Math.max(p.Least, 1 - Math.pow((state.Rpm / redline - p.Best) / p.Best, 2));
 	},
 
 	/* What a table of [at, value] gives between its rows, and its ends beyond them. */
@@ -468,75 +723,121 @@ Elemenx.Service('Physics', {
 	 * into a turn; where the bed comes up under its bow (its stern, going back) it runs aground and stops.
 	 */
 	Boat: function (state, input, sea, bed, settings, elapsed) {
+		this.GraphCode(settings.PhysicsGraph, 'boat')(null, {Body: {State: state, Input: input, Sea: sea, Bed: bed, Settings: settings, Elapsed: elapsed}});
+
+		return state;
+	},
+
+	/*
+	 * The motor of a boat pushes it (Power, m/s²; astern Astern of it), the water holds it back: what grows with the square of the
+	 * speed (Top where the motor gives no more) and Linear more; no faster astern than Back of Top. Stop brakes it (Stop of the
+	 * power) down to Still, then holds it.
+	 */
+	BoatMotor: function (body, power, top, astern, stop, still, linear, back) {
 		var number = this.Number;
-		var power = number(settings.Power, 6);
-		var top = Math.max(1, number(settings.Top, 16));
-		var turn = number(settings.Turn, 0.9);
-		var half = number(settings.Length, 4.5) / 2;
-		var side = number(settings.Width, 1.8) / 2;
-		var draft = number(settings.Draft, 0.35);
+		var state = body.State;
+		var input = body.Input;
+		var elapsed = body.Elapsed;
 		var gas = Math.max(0, Math.min(1, Number(input.Gas) || 0));
 		var brake = Math.max(0, Math.min(1, Number(input.Brake) || 0));
-		var steer = Math.max(-1, Math.min(1, Number(input.Steer) || 0));
-		var ahead = [Math.sin(state.Heading), Math.cos(state.Heading)];
-		var last = {X: state.X, Z: state.Z};
-		var push = gas * power - brake * power * 0.6;
-		var flow;
-		var ends;
-		var level;
-		var pitch;
-		var roll;
-		var moved;
+		var push;
+
+		power = number(body.Settings.Power, power);
+		top = body.Top = Math.max(1, number(body.Settings.Top, top));
+		push = gas * power - brake * power * astern;
 
 		if (input.Stop)
-			push = Math.abs(state.Forward) > 0.2 ? -Math.sign(state.Forward) * power * 0.8 : -state.Forward / Math.max(elapsed, 1e-3);
+			push = Math.abs(state.Forward) > still ? -Math.sign(state.Forward) * power * stop : -state.Forward / Math.max(elapsed, 1e-3);
 
-		/* The water: what grows with the square of the speed (Top where the motor gives no more), and a little more. */
-		state.Forward += (push - Math.max(0, power - 0.15 * top) / (top * top) * state.Forward * Math.abs(state.Forward) - 0.15 * state.Forward) * elapsed;
-		state.Forward = Math.max(-top * 0.35, state.Forward);
+		state.Forward += (push - Math.max(0, power - linear * top) / (top * top) * state.Forward * Math.abs(state.Forward) - linear * state.Forward) * elapsed;
+		state.Forward = Math.max(-top * back, state.Forward);
 
-		/* The rudder turns it as far as water goes past it; going back, the other way. */
-		flow = Math.min(1, Math.abs(state.Forward) / 4);
-		state.Rate += (steer * turn * flow * (state.Forward >= 0 ? 1 : -1) - state.Rate) * Math.min(1, elapsed * 3);
+		return body;
+	},
+
+	/* The rudder turns it (Turn, radians a second) as far as water goes past it (all of it from Flow m/s), going back the other way, coming round by Answer; the turn throws it out (Throw), the water holds it (Hold). */
+	BoatRudder: function (body, turn, flow, answer, thrown, hold) {
+		var state = body.State;
+		var elapsed = body.Elapsed;
+		var steer = Math.max(-1, Math.min(1, Number(body.Input.Steer) || 0));
+		var past;
+
+		turn = body.Turn = this.Number(body.Settings.Turn, turn);
+		past = Math.min(1, Math.abs(state.Forward) / flow);
+
+		state.Rate += (steer * turn * past * (state.Forward >= 0 ? 1 : -1) - state.Rate) * Math.min(1, elapsed * answer);
 		state.Heading += state.Rate * elapsed;
 
 		/* Thrown out of a turn, held by the water. */
-		state.Aside = (state.Aside - state.Rate * state.Forward * 0.25 * elapsed) * Math.exp(-elapsed * 2.5);
+		state.Aside = (state.Aside - state.Rate * state.Forward * thrown * elapsed) * Math.exp(-elapsed * hold);
 
-		ahead = [Math.sin(state.Heading), Math.cos(state.Heading)];
+		return body;
+	},
+
+	/* It goes; aground when the bed under its bow (its stern, going back) is nearer than Shallow of its Draft: back where it was, Back of its speed thrown back. */
+	BoatMove: function (body, length, draft, shallow, back) {
+		var number = this.Number;
+		var state = body.State;
+		var elapsed = body.Elapsed;
+		var bed = body.Bed;
+		var last = {X: state.X, Z: state.Z};
+		var half = body.Half = number(body.Settings.Length, length) / 2;
+		var ahead = body.Ahead = [Math.sin(state.Heading), Math.cos(state.Heading)];
+
+		draft = body.Draft = number(body.Settings.Draft, draft);
+
 		state.X += (ahead[0] * state.Forward + ahead[1] * state.Aside) * elapsed;
 		state.Z += (ahead[1] * state.Forward - ahead[0] * state.Aside) * elapsed;
 
-		/* Aground: the bed under its bow going on, under its stern going back, nearer than it lies deep. */
-		state.Aground = state.Forward >= 0 ? bed(state.X + ahead[0] * half, state.Z + ahead[1] * half) > -draft * 0.6 : bed(state.X - ahead[0] * half, state.Z - ahead[1] * half) > -draft * 0.6;
+		state.Aground = state.Forward >= 0 ? bed(state.X + ahead[0] * half, state.Z + ahead[1] * half) > -draft * shallow : bed(state.X - ahead[0] * half, state.Z - ahead[1] * half) > -draft * shallow;
 
 		if (state.Aground) {
 			state.X = last.X;
 			state.Z = last.Z;
-			state.Forward *= -0.15;
+			state.Forward *= -back;
 			state.Aside = 0;
 		}
+
+		return body;
+	},
+
+	/*
+	 * It rides on the waves at its four ends (Ends of its half length ahead and behind, its sides), as on springs damped by the
+	 * water (Heave, Pitch and Roll: [stiffness, damping]), higher by Lift at Top, its bow up (Plane, radians) as it goes fast
+	 * (all of it from Trim of Top), leaning into a turn (Lean).
+	 */
+	BoatRide: function (body, width, ends, lift, plane, trim, lean, heave, pitch, roll) {
+		var number = this.Number;
+		var state = body.State;
+		var settings = body.Settings;
+		var elapsed = body.Elapsed;
+		var sea = body.Sea;
+		var ahead = body.Ahead;
+		var half = body.Half;
+		var top = body.Top;
+		var side = number(settings.Width, width) / 2;
+		var moved;
 
 		function water (forward, aside) {
 			return sea(state.X + ahead[0] * forward + ahead[1] * aside, state.Z + ahead[1] * forward - ahead[0] * aside).Height;
 		}
 
-		ends = [water(half * 0.8, 0), water(-half * 0.8, 0), water(0, side), water(0, -side)];
-		level = (ends[0] + ends[1] + ends[2] + ends[3]) / 4 - draft + Math.min(1, Math.abs(state.Forward) / top) * 0.12;
-		pitch = Math.atan2(ends[0] - ends[1], half * 1.6) + number(settings.Plane, 0.09) * Math.min(1, Math.max(0, state.Forward) / (top * 0.6));
-		roll = Math.atan2(ends[2] - ends[3], side * 2) - state.Rate * Math.min(1, Math.abs(state.Forward) / top) * number(settings.Lean, 0.12) / Math.max(0.1, turn);
+		var at = [water(half * ends, 0), water(-half * ends, 0), water(0, side), water(0, -side)];
+		var level = (at[0] + at[1] + at[2] + at[3]) / 4 - body.Draft + Math.min(1, Math.abs(state.Forward) / top) * lift;
+		var nose = Math.atan2(at[0] - at[1], half * (ends * 2)) + number(settings.Plane, plane) * Math.min(1, Math.max(0, state.Forward) / (top * trim));
+		var tilt = Math.atan2(at[2] - at[3], side * 2) - state.Rate * Math.min(1, Math.abs(state.Forward) / top) * number(settings.Lean, lean) / Math.max(0.1, body.Turn);
 
-		moved = this.Spring(state.Y, state.Rise, level, 30, 7, elapsed);
+		moved = this.Spring(state.Y, state.Rise, level, heave[0], heave[1], elapsed);
 		state.Y = moved[0];
 		state.Rise = moved[1];
-		moved = this.Spring(state.Pitch, state.PitchSpeed, pitch, 26, 6, elapsed);
+		moved = this.Spring(state.Pitch, state.PitchSpeed, nose, pitch[0], pitch[1], elapsed);
 		state.Pitch = moved[0];
 		state.PitchSpeed = moved[1];
-		moved = this.Spring(state.Roll, state.RollSpeed, roll, 26, 5, elapsed);
+		moved = this.Spring(state.Roll, state.RollSpeed, tilt, roll[0], roll[1], elapsed);
 		state.Roll = moved[0];
 		state.RollSpeed = moved[1];
 
-		return state;
+		return body;
 	},
 
 	Bounce: function (way, normal, depth, bounce) {
@@ -547,41 +848,77 @@ Elemenx.Service('Physics', {
 	},
 
 	Ship: function (state, input, settings, elapsed) {
+		this.GraphCode(settings.PhysicsGraph, 'ship')(null, {Body: {State: state, Input: input, Settings: settings, Elapsed: elapsed}});
+
+		return state;
+	},
+
+	/* A ship turns as it is asked (Turn, Roll: radians a second), coming round by Answer; its axes kept square. */
+	ShipTurn: function (body, turn, roll, answer) {
 		var vectors = this.$Service('Math').Vectors;
 		var math = this.$Service('Math');
 		var number = this.Number;
-		var top = number(settings.Top, 1);
-		var turn = number(settings.Turn, 1.1);
-		var roll = number(settings.Roll, 1.7);
-		var assist = number(settings.Assist, 1.6);
-		var boost = input.Boost ? number(settings.Boost, 2.4) : 1;
-		var answer = Math.min(1, elapsed * 3.5);
-		var rest = Math.min(1, elapsed * 3);
+		var state = body.State;
+		var input = body.Input;
+		var elapsed = body.Elapsed;
+		var moved;
+
+		turn = number(body.Settings.Turn, turn);
+		roll = number(body.Settings.Roll, roll);
+		answer = Math.min(1, elapsed * answer);
 
 		state.Spin = [state.Spin[0] + ((input.Pitch || 0) * turn - state.Spin[0]) * answer, state.Spin[1] + ((input.Yaw || 0) * turn - state.Spin[1]) * answer, state.Spin[2] + ((input.Roll || 0) * roll - state.Spin[2]) * answer];
 
-		var moved = math.Multiply(math.Rotation(state.Up, state.Spin[1] * elapsed), math.Multiply(math.Rotation(state.Right, -state.Spin[0] * elapsed), math.Rotation(state.Ahead, state.Spin[2] * elapsed)));
+		moved = math.Multiply(math.Rotation(state.Up, state.Spin[1] * elapsed), math.Multiply(math.Rotation(state.Right, -state.Spin[0] * elapsed), math.Rotation(state.Ahead, state.Spin[2] * elapsed)));
 
 		state.Ahead = vectors.Normalize(math.Apply(moved, state.Ahead));
 		state.Up = vectors.Normalize(math.Apply(moved, state.Up));
 		state.Right = vectors.Normalize(vectors.Cross(state.Up, state.Ahead));
 		state.Up = vectors.Cross(state.Ahead, state.Right);
-		state.Throttle = Math.max(-0.25, Math.min(1, state.Throttle + (input.Throttle || 0) * elapsed * 0.7));
+
+		return body;
+	},
+
+	/* Its throttle goes as it is asked (Rate a second), from Back astern to full; Stop takes it down (Rest a second) to none below Idle. */
+	ShipThrottle: function (body, rate, back, rest, idle) {
+		var state = body.State;
+		var input = body.Input;
+
+		body.Rest = Math.min(1, body.Elapsed * rest);
+		state.Throttle = Math.max(-back, Math.min(1, state.Throttle + (input.Throttle || 0) * body.Elapsed * rate));
 
 		if (input.Stop)
-			state.Throttle = Math.abs(state.Throttle) < 0.01 ? 0 : state.Throttle * (1 - rest);
+			state.Throttle = Math.abs(state.Throttle) < idle ? 0 : state.Throttle * (1 - body.Rest);
 
-		var wanted = input.Stop ? [0, 0, 0] : vectors.Add(vectors.Scale(state.Ahead, state.Throttle * top * boost), vectors.Scale(state.Up, (input.Lift || 0) * top * 0.3));
+		return body;
+	},
 
-		state.Way = vectors.Lerp(state.Way, wanted, input.Stop ? rest : Math.min(1, elapsed * assist));
+	/*
+	 * Its way goes after what the throttle asks (Top, times Boost while boosted; Lift of Top up or down), by Assist (how soon it
+	 * gives up a way it no longer points); asked for nothing it comes to rest, and not only near it (Still of Top).
+	 */
+	ShipThrust: function (body, top, boost, lift, assist, still) {
+		var vectors = this.$Service('Math').Vectors;
+		var number = this.Number;
+		var state = body.State;
+		var input = body.Input;
+		var settings = body.Settings;
+		var elapsed = body.Elapsed;
+		var wanted;
 
-		/* Asked for nothing, it comes to rest and not only near it. */
-		if (vectors.Length(wanted) === 0 && vectors.Length(state.Way) < top * 0.002)
+		top = number(settings.Top, top);
+		assist = number(settings.Assist, assist);
+		boost = input.Boost ? number(settings.Boost, boost) : 1;
+		wanted = input.Stop ? [0, 0, 0] : vectors.Add(vectors.Scale(state.Ahead, state.Throttle * top * boost), vectors.Scale(state.Up, (input.Lift || 0) * top * lift));
+
+		state.Way = vectors.Lerp(state.Way, wanted, input.Stop ? body.Rest : Math.min(1, elapsed * assist));
+
+		if (vectors.Length(wanted) === 0 && vectors.Length(state.Way) < top * still)
 			state.Way = [0, 0, 0];
 
 		state.At = vectors.Add(state.At, vectors.Scale(state.Way, elapsed));
 
-		return state;
+		return body;
 	},
 
 	/*

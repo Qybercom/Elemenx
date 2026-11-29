@@ -7,6 +7,7 @@ glTF 2.0, the models other programs make (Blender and the rest export it; FBX an
 - Load(url, callback): fetches a .glb or a .gltf with the files it names, and its pictures where there is a page.
 - Write(asset, options): an asset as a .glb (an ArrayBuffer), or the JSON of a .gltf with its buffer inside ({Text: true}): nodes, meshes, materials with their pictures, skins, clips, lamps (KHR_lights_punctual), light over 1 (KHR_materials_emissive_strength), moved pictures (KHR_texture_transform), unlit.
 - The asset: {Nodes: [{Name, Parent, Children, Translation, Rotation, Scale, Mesh, Skin}], Meshes: [[{Geometry, Material}]], Lights: [{Name, Type, Color, Intensity, Range, Outer}] (a node with one has its Light), Materials: [{Name, BaseColor, Metallic, Roughness, Emissive, ColorMap, NormalMap, MetalMap, OcclusionMap, EmissiveMap, Alpha, Cutoff, DoubleSided, Unlit}], Images: [{Data, Type, URI, Picture}], Skins: [{Joints, Inverse}], Animations: [{Name, Length, Channels: [{Node, Path, Times, Values, Step}]}], Scene (the indices of its roots)}. A Geometry has Positions, Normals, UVs, Indices, and Joints and Weights when it is skinned.
+- Unpack(image, callback, size) the picture of an image of an asset unpacked of its bytes (an ImageBitmap; callback(error, picture)), its longer side at most size when told (a scene asks the size it is seen at); Let(image) lets go of it once it is on the card, to unpack again when another needs it (Load lets go of each once read); Tiny(picture) it in 32 x 32 bytes ({Size, Data}), as each image of Load keeps it (Tiny, with its Mean color and its Width and Height).
 - The extensions read: KHR_mesh_quantization, KHR_texture_transform, KHR_materials_unlit, KHR_materials_specular, KHR_materials_clearcoat, KHR_materials_emissive_strength, EXT_meshopt_compression (Meshopt(mode, source, count, stride, filter) decodes one buffer); a file that requires another is refused: 'Elemenx Gltf: extension <name> is not supported'.
 - A file of another is read with care: an accessor that reads past its buffer view, an index past the vertices, a node that is a child twice or of itself (a cycle), a meshopt stream of a wrong stride, are errors ('Elemenx Gltf: ...'); an accessor with no buffer view holds MaxValues numbers at most (16 777 216; options MaxValues of Parse), a meshopt buffer MaxBytes (1 GB; options MaxBytes).
 
@@ -16,6 +17,9 @@ The same functions run in Node: they read no page, but for the pictures of Load.
 
 - `Parse(data, callback, options)`
 - `Load(url, callback)`
+- `Unpack(image, callback, size)`
+- `Let(image)`
+- `Tiny(picture)`
 - `Write(asset, options)`
 - `Meshopt(mode, source, count, stride, filter)`
 
@@ -65,4 +69,4 @@ The same functions run in Node: they read no page, but for the pictures of Load.
 - [bakes a long clip in steps, and joins the pieces of a location by material](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14004) — `tests/regression/library-scene.test.js`
 - [reads the clip of an FBX as text and lays it on another skeleton, by what its bones are](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14030) — `tests/regression/library-scene.test.js`
 
-+13 more in the same files
++16 more in the same files

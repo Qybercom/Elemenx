@@ -5,6 +5,7 @@
  * after each action, select {Block, Link} (their ids, or null), problems what Check finds (each block it names is marked
  * wrong, with its message as its title). Errors are the ones its owner found as it used the graph ([{Block, Line,
  * Message}]: the errors of a shader made of it, as a Scene tells them in its event shader): marked wrong the same way.
+ * Active is what its owner runs of it now (ids of blocks: the state a machine of states is in), marked as running.
  * A drag of the head of a block moves it; a drag from a pin to another draws a link (an input takes one link of values,
  * an output of flow goes one way: a new link takes the place of the old one); a drag from an input with a link, let go
  * on no pin, takes the link away. A press on a link selects it; Delete removes the block or the link selected. The
@@ -53,6 +54,7 @@ Elemenx.Component('Blueprint', {
 			ReadOnly: 'Shows the graph alone: blocks still move, nothing else changes.',
 			EditCheck: 'A function (action, target): false refuses what the reader would do (add, remove, link, unlink, edit, move, group, ungroup, rename, comment, paste, parameter).',
 			Errors: 'What its owner found wrong as it used the graph: [{Block, Line, Message}] (a Scene tells them in its event shader), marked on the blocks.',
+			Active: 'What its owner runs of the graph now: ids of blocks (the state of a machine of states, the tasks of a tree of behaviour running), marked as running.',
 			Comments: {Options: ['caption', 'icon', 'hidden'], Description: 'How the comments of blocks, links and groups show: a muted line under them, a mark, or not at all.'},
 			Label: 'What it shows, for screen readers.'
 		},
@@ -66,6 +68,7 @@ Elemenx.Component('Blueprint', {
 	ReadOnly: false,
 	EditCheck: null,
 	Errors: null,
+	Active: null,
 	Comments: 'caption',
 	Label: '',
 
@@ -191,7 +194,7 @@ Elemenx.Component('Blueprint', {
 				this.Arrange();
 		}
 
-		if ('Errors' in changed)
+		if ('Errors' in changed || 'Active' in changed)
 			this.Marks();
 
 		if ('Comments' in changed)
@@ -1281,10 +1284,11 @@ Elemenx.Component('Blueprint', {
 		}
 	},
 
-	/* The selection, the blocks switched off and the ones with problems. */
+	/* The selection, the blocks switched off, the ones with problems and the ones running now (Active). */
 	Marks: function () {
 		var own = this.Own();
 		var wrong = {};
+		var active = [].concat(this.Active || []);
 
 		if (!own.Canvas) return;
 
@@ -1303,6 +1307,7 @@ Elemenx.Component('Blueprint', {
 			element.classList.toggle('selected', own.Selected === block.id || own.Chosen.indexOf(block.id) !== -1);
 			element.classList.toggle('off', block.enabled === false);
 			element.classList.toggle('wrong', !!wrong[block.id]);
+			element.classList.toggle('active', active.indexOf(block.id) !== -1);
 
 			if (wrong[block.id]) element.setAttribute('title', wrong[block.id]);
 			else element.removeAttribute('title');
