@@ -1620,6 +1620,33 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		}, 30000);
 	}, 60000);
 
+	/*
+	 * Regression: every square in the workers was counted as waited for, the far ones too, so the veil over a ship come down
+	 * to a location of Orbit stayed for minutes, till the whole ground was sown, what grows round the eye long there.
+	 */
+	it('waits for what grows round the eye alone, not for the far squares still sown in the workers', async function () {
+		var mounted = await mount('<Scene Quality="low" (ready)="Ready">' +
+			'<SceneObject ID="land" Kind="ground" Size="1600" Height="2" Water="0" Seed="test" />' +
+			'<SceneObject ID="sun" Kind="sun" />' +
+			'<SceneObject ID="woods" Kind="forest" Shapes="boulder" Density="1" Seed="a" Cover="1" />' +
+		'</Scene>');
+		var scene = mounted.Space;
+		var engine = scene.Engine();
+		var far = -1;
+
+		await waitFor(function () {
+			engine.Frame(performance.now() + 100);
+
+			if (scene.Sown().Squares > 0 && engine.ScatterPending(240) === 0)
+				far = scene.Sown().Waiting;
+
+			return far >= 0 || scene.Sown().Squares > 0 && scene.Sown().Waiting === 0;
+		}, 60000);
+
+		/* Near done while far squares still wait or are in the workers: the veil goes, the rest is sown behind the game. */
+		expect(far).toBeGreaterThan(0);
+	}, 90000);
+
 	it('plays the clips of a model: walking on a way by itself, a clip that ends going back, a kind for each model', async function () {
 		var ended = [];
 		var mounted = await mount('<Scene (ready)="Ready">' +
@@ -2111,11 +2138,15 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		expect(inner.Distance).toBeCloseTo(inner.Wanted, 3);
 	});
 
+	/*
+	 * Of a model of no Detail: a heavy one (a tree of SceneFlora, the oak now) puts each copy in its own levels
+	 * (appendNear), not all of its square.
+	 */
 	it('puts what a square holds in every level one of its things can be seen at', async function () {
 		var mounted = await mount('<Scene Quality="medium" (ready)="Ready">' +
 			'<SceneObject ID="land" Kind="ground" Size="192" Height="2" Water="0" Seed="test" />' +
 			'<SceneObject ID="sun" Kind="sun" />' +
-			'<SceneObject ID="woods" Kind="forest" Shapes="oak" Density="1" Seed="a" Cover="1" />' +
+			'<SceneObject ID="woods" Kind="forest" Shapes="boulder" Density="1" Seed="a" Cover="1" />' +
 		'</Scene>');
 		var scene = mounted.Space;
 		var inner = scene.Scene();
@@ -3746,6 +3777,16 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		inner.Loop.Stop();
 
 		frames(3);
+
+		/*
+		 * The programs made first: a land the card has not made yet is not drawn, in the view nor in a mirror. Regression: four
+		 * frames, made behind the page since Ready never waits, saw no ground in the mirror.
+		 */
+		expect(await waitFor(function () {
+			frames(1);
+
+			return renderer.Progress().Needed === 0;
+		}, 60000)).toBe(true);
 
 		/* A mirror ahead of the eye, turned to it; glass beside it that reflects nothing. */
 		var x = inner.Target[0];
@@ -12496,7 +12537,10 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 			return uniforms.uWet !== undefined && uniforms.uLightPositions !== undefined;
 		});
 
-		expect(mirror.length).toBe(1);
+		/* Its reflections, then the depth and kind of each point, a pass each (one color out: SceneLighting Mirror). */
+		expect(mirror.map(function (uniforms) {
+			return uniforms.uOut;
+		})).toEqual([0, 1]);
 		expect(picture[0].uMirrorOn).toBe(1);
 		expect(wet.length).toBeGreaterThan(0);
 		expect(wet[0].uWet).toBeGreaterThan(0);
@@ -12668,11 +12712,15 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		inner.Wanted = 60;
 		inner.Distance = 60;
 
+		/*
+		 * As long as its workers take, half a minute at most: a run of the tests of one worker for all its pools (ELEMENX_POOL)
+		 * sows after the trees of the page and the squares of its ground. Regression: 8 s ended first.
+		 */
 		await waitFor(function () {
 			engine.Frame(performance.now() + 100);
 
 			return scene.Sown().Squares > 0 && scene.Sown().Waiting === 0;
-		}, 8000);
+		}, 30000);
 
 		first = scene.Sown();
 		field = inner.Ground.Field;

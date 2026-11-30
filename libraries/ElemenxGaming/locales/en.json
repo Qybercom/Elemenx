@@ -165,6 +165,9 @@
 		"targets": {
 			"label": "Targets"
 		},
+		"wheel": {
+			"label": "Wheel"
+		},
 		"vitals": {
 			"health": "Health"
 		}

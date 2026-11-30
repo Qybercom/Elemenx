@@ -59,14 +59,19 @@ Elemenx.Trait('SceneProbes', {
 				/* The slabs along y, x and z, as they are drawn; the joined voxels, and lit. */
 				Slabs: [renderer.Target(512, 256), renderer.Target(512, 256), renderer.Target(512, 256)],
 				Grid: renderer.Target(512, 256),
-				Lit: [renderer.Target(512, 256, {Float: true, Colors: 3}), renderer.Target(512, 256, {Float: true, Colors: 3})],
+				/* The voxels lit, a face each (+x, -x, +y, -y, +z, -z). */
+				Lit: [0, 1, 2, 3, 4, 5].map(function () {
+					return renderer.Target(512, 256, {Float: true});
+				}),
 				Rays: renderer.Target(512, 256, {Float: true}),
 				/* What is round the eye, an octahedral map, for what mirrors (Mirror of SceneLighting). */
 				Around: renderer.Target(128, 128, {Float: true, Mipmaps: true}),
 				/* What each voxel gets round it, of the probes that see it: what the surfaces read (four blocks: red, green, blue, free). */
 				Volume: renderer.Target(512, 1024, {Float: true}),
-				/* The probes, twice: read the last, write the next; and what each was (in a wall, its age). */
-				Probes: [renderer.Target(count[0] * count[1], count[2] * 3, {Float: true, Colors: 2}), renderer.Target(count[0] * count[1], count[2] * 3, {Float: true, Colors: 2})],
+				/* The probes, twice: read the last, write the next; each [the probes, what each was (in a wall, its age)]. */
+				Probes: [0, 1].map(function () {
+					return [renderer.Target(count[0] * count[1], count[2] * 3, {Float: true}), renderer.Target(count[0] * count[1], count[2] * 3, {Float: true})];
+				}),
 				Read: 0,
 				Laying: null,
 				Laid: null,
@@ -77,7 +82,7 @@ Elemenx.Trait('SceneProbes', {
 				Fresh: true
 			};
 
-			[state.Probes[0], state.Probes[1]].forEach(function (target) {
+			state.Probes[0].concat(state.Probes[1]).forEach(function (target) {
 				target.Begin();
 
 				renderer.Clear([0, 0, 0, 0]);
@@ -319,11 +324,11 @@ Elemenx.Trait('SceneProbes', {
 			});
 
 			/* The voxels lit: the sun through them, the lamps, what the probes gather (once they have some). */
-			[0, 1].forEach(function (faces) {
-				pass(state.Lit[faces], state.Programs.Lit, Object.assign({}, shade, common, {uFaces: faces, uGrid: state.Grid.Textures[0], uCorner: vectors.Subtract(state.Laid.Corner, scene.Eye), uSun: ground.Sun, uSunColor: ground.SunColor, uSunUp: ground.Sun[1] > 0 ? 1 : 0, uProbeOn: state.Fresh ? 0 : 1}));
+			state.Lit.forEach(function (target, face) {
+				pass(target, state.Programs.Lit, Object.assign({}, shade, common, {uFace: face, uGrid: state.Grid.Textures[0], uCorner: vectors.Subtract(state.Laid.Corner, scene.Eye), uSun: ground.Sun, uSunColor: ground.SunColor, uSunUp: ground.Sun[1] > 0 ? 1 : 0, uProbeOn: state.Fresh ? 0 : 1}));
 			});
 
-			lit = {uLit: state.Lit[0].Textures[0], uLit1: state.Lit[0].Textures[1], uLit2: state.Lit[0].Textures[2], uLit3: state.Lit[1].Textures[0], uLit4: state.Lit[1].Textures[1], uLit5: state.Lit[1].Textures[2]};
+			lit = {uLit: state.Lit[0].Textures[0], uLit1: state.Lit[1].Textures[0], uLit2: state.Lit[2].Textures[0], uLit3: state.Lit[3].Textures[0], uLit4: state.Lit[4].Textures[0], uLit5: state.Lit[5].Textures[0]};
 
 			cave = engine.CaveDaylight ? engine.CaveDaylight(state.Laid.Corner) : null;
 
@@ -335,10 +340,12 @@ Elemenx.Trait('SceneProbes', {
 
 			state.AroundOn = true;
 
-			pass(write, state.Programs.Reduce, {uRays: state.Rays.Textures[0], uOld: read.Textures[0], uOldInfo: read.Textures[1], uTurn: spin, uPhase: state.Phase, uSubset: subset, uRayCount: rays, uShift: state.Shift, uFresh: state.Fresh ? 1 : 0});
+			write.forEach(function (target, out) {
+				pass(target, state.Programs.Reduce, {uOut: out, uRays: state.Rays.Textures[0], uOld: read[0].Textures[0], uOldInfo: read[1].Textures[0], uTurn: spin, uPhase: state.Phase, uSubset: subset, uRayCount: rays, uShift: state.Shift, uFresh: state.Fresh ? 1 : 0});
+			});
 
 			/* What each voxel gets of the probes: a row of its layers a frame, all of them when the grid is new or moved. */
-			pass(state.Volume, state.Programs.Volume, {uGrid: state.Grid.Textures[0], uProbes: write.Textures[0], uRow: full ? -1 : state.Frame % 4});
+			pass(state.Volume, state.Programs.Volume, {uGrid: state.Grid.Textures[0], uProbes: write[0].Textures[0], uRow: full ? -1 : state.Frame % 4});
 
 			state.Shift = [0, 0, 0];
 			state.Fresh = false;
@@ -362,19 +369,21 @@ Elemenx.Trait('SceneProbes', {
 
 			if (!state || !state.Laid) return null;
 
-			target = state.Probes[state.Read];
+			target = state.Probes[state.Read][0];
 			data = new Float32Array(target.Width * target.Height * 4);
 			info = new Float32Array(target.Width * target.Height * 4);
 
 			target.Begin();
 
-			gl.readBuffer(gl.COLOR_ATTACHMENT0);
 			gl.readPixels(0, 0, target.Width, target.Height, gl.RGBA, gl.FLOAT, data);
-			gl.readBuffer(gl.COLOR_ATTACHMENT1);
-			gl.readPixels(0, 0, target.Width, target.Height, gl.RGBA, gl.FLOAT, info);
-			gl.readBuffer(gl.COLOR_ATTACHMENT0);
 
 			target.End();
+
+			state.Probes[state.Read][1].Begin();
+
+			gl.readPixels(0, 0, target.Width, target.Height, gl.RGBA, gl.FLOAT, info);
+
+			state.Probes[state.Read][1].End();
 
 			around = new Float32Array(128 * 128 * 4);
 
@@ -501,10 +510,11 @@ Elemenx.Trait('SceneProbes', {
 			].join('\n'),
 
 			/*
-			 * The faces of a voxel lit, three a pass (uFaces 0: +x, -x, +y; 1: -y, +z, -z), each by itself: none where the voxel
-			 * beside covers it, the sun if nothing of the grid stands between it and the face, the lamps, and what the probes
-			 * gather on that side; its color times all that, and what it gives of itself (it glows). A thin wall is lit outside and
-			 * dark inside. Alpha: the voxel is solid.
+			 * A face of a voxel lit, a pass each (uFace 0 to 5: +x, -x, +y, -y, +z, -z): none where the voxel beside covers it,
+			 * the sun if nothing of the grid stands between it and the face, the lamps, and what the probes gather on that side;
+			 * its color times all that, and what it gives of itself (it glows). A thin wall is lit outside and dark inside.
+			 * Alpha: the voxel is solid. Regression: three faces a pass, three colors out; ANGLE on D3D11 made its shader again at
+			 * its first draw, in the thread of the card that draws all (1.3 s with no frame). One color out.
 			 */
 			Lit: head + [
 				'uniform sampler2D uGrid;',
@@ -512,10 +522,8 @@ Elemenx.Trait('SceneProbes', {
 				'uniform vec3 uSun;',
 				'uniform vec3 uSunColor;',
 				'uniform float uSunUp;',
-				'uniform float uFaces;',
-				'layout(location = 0) out vec4 outFirst;',
-				'layout(location = 1) out vec4 outSecond;',
-				'layout(location = 2) out vec4 outThird;',
+				'uniform float uFace;',
+				'layout(location = 0) out vec4 outColor;',
 				graphics.Chunks.Shadow,
 				grid,
 				/*
@@ -559,16 +567,11 @@ Elemenx.Trait('SceneProbes', {
 				/* What it gives of itself (a flame, a lamp, a sign of neon, lava): its hue as bright as alpha under 1 tells. */
 				'	vec3 glow = c.rgb * clamp((1.0 - c.a) / 0.45, 0.0, 1.0) * 4.0;',
 				'	if (c.a < 0.5) {',
-				'		outFirst = vec4(0.0);',
-				'		outSecond = vec4(0.0);',
-				'		outThird = vec4(0.0);',
+				'		outColor = vec4(0.0);',
 				'		return;',
 				'	}',
 				'	vec3 place = uCorner + vec3(v) + 0.5;',
-				'	int first = int(uFaces) * 3;',
-				'	outFirst = vec4(faceLight(v, c.rgb, glow, first, place), 1.0);',
-				'	outSecond = vec4(faceLight(v, c.rgb, glow, first + 1, place), 1.0);',
-				'	outThird = vec4(faceLight(v, c.rgb, glow, first + 2, place), 1.0);',
+				'	outColor = vec4(faceLight(v, c.rgb, glow, int(uFace), place), 1.0);',
 				'}'
 			].join('\n'),
 
@@ -715,7 +718,8 @@ Elemenx.Trait('SceneProbes', {
 			 * The probes again: those of this phase from their rays (spherical harmonics of the first band, one of red, green and
 			 * blue in each third of the texture), mixed with what they had, faster while they are young; a probe in a wall takes
 			 * the mean of its neighbours that are not. The rest as they were, moved with the grid (uShift: probes). Info: [the
-			 * part of its rays that started in a wall, its age, the mean way to what its rays met].
+			 * part of its rays that started in a wall, its age, the mean way to what its rays met]. One color out, a pass each
+			 * (uOut 0: the probes, 1: their info), as Lit.
 			 */
 			Reduce: head + [
 				'uniform sampler2D uRays;',
@@ -727,8 +731,8 @@ Elemenx.Trait('SceneProbes', {
 				'uniform float uRayCount;',
 				'uniform vec3 uShift;',
 				'uniform float uFresh;',
-				'layout(location = 0) out vec4 outColor;',
-				'layout(location = 1) out vec4 outInfo;',
+				'uniform float uOut;',
+				'layout(location = 0) out vec4 outValue;',
 				grid,
 				'ivec2 probeTexel(ivec3 p, int channel) {',
 				'	return ivec2(p.x + p.y * 32, p.z + channel * 32);',
@@ -736,7 +740,7 @@ Elemenx.Trait('SceneProbes', {
 				'bool inside(ivec3 p) {',
 				'	return all(greaterThanEqual(p, ivec3(0))) && all(lessThan(p, ivec3(32, 16, 32)));',
 				'}',
-				'void main() {',
+				'void reduce(out vec4 outColor, out vec4 outInfo) {',
 				'	ivec2 f = ivec2(gl_FragCoord.xy);',
 				'	int channel = f.y / 32;',
 				'	ivec3 p = ivec3(f.x % 32, f.x / 32, f.y % 32);',
@@ -791,6 +795,12 @@ Elemenx.Trait('SceneProbes', {
 				'	float age = min(oldInfo.y + 1.0, 60.0);',
 				'	outColor = kept ? mix(old, made, max(1.0 / age, 0.12)) : made;',
 				'	outInfo = vec4(part, age, met > 0.0 ? far / met : 64.0, 1.0);',
+				'}',
+				'void main() {',
+				'	vec4 color;',
+				'	vec4 info;',
+				'	reduce(color, info);',
+				'	outValue = uOut < 0.5 ? color : info;',
 				'}'
 			].join('\n')
 		};

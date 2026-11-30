@@ -698,4 +698,54 @@ describe('Contract: the light that bounces, of probes round the eye, on high and
 			scene.Quality = 'ultra';
 		}
 	}, 120000);
+
+	/*
+	 * Regression: the faces of the voxels lit three a pass (three colors out), the probes with their info (two), the reflections
+	 * with the depth and kind of each point (two); ANGLE on D3D11 made each shader again at its first draw, in the thread of
+	 * the card that draws all: 1.3 s with no frame as a ship came down in Orbit. One color out each, a pass a color.
+	 */
+	it('lights the voxels, gathers the probes and draws the reflections by programs of one color out each', async function () {
+		var scene = await mount();
+		var engine = scene.Engine();
+		var draw = engine.Renderer.Draw;
+		var faces = [];
+		var reduced = [];
+		var mirrored = [];
+
+		await settled(scene);
+
+		engine.Renderer.Draw = function (mesh, program, uniforms) {
+			if (uniforms && uniforms.uFace !== undefined)
+				faces.push({Face: uniforms.uFace, Outputs: program.Outputs});
+
+			if (uniforms && uniforms.uRayCount !== undefined)
+				reduced.push({Out: uniforms.uOut, Outputs: program.Outputs});
+
+			if (uniforms && uniforms.uMask !== undefined && uniforms.uAround !== undefined)
+				mirrored.push({Out: uniforms.uOut, Outputs: program.Outputs});
+
+			return draw.apply(this, arguments);
+		};
+
+		try {
+			frames(scene, 2);
+		}
+		finally {
+			engine.Renderer.Draw = draw;
+		}
+
+		/* The six faces a frame, the probes and their info, the reflections and the kinds of their points. */
+		expect(faces.slice(0, 6).map(function (one) {
+			return one.Face;
+		})).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(reduced.slice(0, 2).map(function (one) {
+			return one.Out;
+		})).toEqual([0, 1]);
+		expect(mirrored.slice(0, 2).map(function (one) {
+			return one.Out;
+		})).toEqual([0, 1]);
+		expect(faces.concat(reduced, mirrored).every(function (one) {
+			return one.Outputs === 1;
+		})).toBe(true);
+	}, 120000);
 });

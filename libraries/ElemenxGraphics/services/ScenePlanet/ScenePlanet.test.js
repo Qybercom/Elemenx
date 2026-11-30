@@ -1375,8 +1375,8 @@ describe('Contract: ScenePlanet, a planet as one continuous function of a direct
 		/* Where each point is on its square (12 a point: then where a point of its edge goes beside coarser squares), and a skirt under each edge point, lower. */
 		expect(patch.Geometry.Positions.length / 3).toBe(side * side + 4 * 8);
 		expect(patch.Geometry.Materials.length).toBe(patch.Geometry.Positions.length / 3 * 12);
-		expect(patch.Geometry.Materials.slice(0, 2)).toEqual([0, 0]);
-		expect(patch.Geometry.Materials.slice((side * side - 1) * 12, (side * side - 1) * 12 + 2)).toEqual([1, 1]);
+		expect(Array.from(patch.Geometry.Materials.slice(0, 2))).toEqual([0, 0]);
+		expect(Array.from(patch.Geometry.Materials.slice((side * side - 1) * 12, (side * side - 1) * 12 + 2))).toEqual([1, 1]);
 
 		[0, 4, 8].forEach(function (column) {
 			var top = [patch.Geometry.Positions[column * 3] + patch.Center[0], patch.Geometry.Positions[column * 3 + 1] + patch.Center[1], patch.Geometry.Positions[column * 3 + 2] + patch.Center[2]];

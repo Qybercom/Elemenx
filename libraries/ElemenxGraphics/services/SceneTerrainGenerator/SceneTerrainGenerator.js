@@ -4693,64 +4693,116 @@ Elemenx.Service('SceneTerrainGenerator', {
 	 */
 	SpherePatch: function (field, face, cu, cv, extent, resolution) {
 		var math = this.$Service('Math');
-		var geometry = {Positions: [], Normals: [], UVs: [], Colors: [], Materials: [], Indices: []};
 		var side = resolution + 1;
 		var step = extent / resolution;
 		var center = field.Point(this.Face(face, cu, cv));
-		var points = [];
+		/* Its points, then a skirt of each point of its edges. */
+		var total = side * side + resolution * 4;
+		/*
+		 * Each a list of its size, filled in place. Regression: lists that grew a number at a time, and a list of each point
+		 * kept to the end, were old to a worker's heap by then, some 0.2 GB of them a landing in Orbit.
+		 */
+		var geometry = {Positions: new Float64Array(total * 3), Normals: new Float64Array(total * 3), UVs: new Float64Array(total * 2), Colors: new Float64Array(field.Color ? total * 3 : 0), Materials: new Float64Array(total * 12), Indices: new Uint32Array(resolution * resolution * 6 + resolution * 4 * 12)};
+		/* Its points of the body (km), by threes. */
+		var points = new Float64Array(side * side * 3);
+		var positions = geometry.Positions;
+		var normals = geometry.Normals;
+		var materials = geometry.Materials;
+		var indices = geometry.Indices;
+		var filled = 0;
 		var row;
 		var column;
 		var direction;
 		var value;
-		var point;
+		var lift;
+		var color;
+		var at;
 		var a;
 		var b;
 		var c;
-		var normal;
+		var d;
+		var x;
+		var y;
+		var z;
+		var length;
 
 		for (row = 0; row <= resolution; row++) {
 			for (column = 0; column <= resolution; column++) {
+				at = row * side + column;
 				direction = math.Vectors.Normalize(this.Face(face, cu - extent / 2 + column * step, cv - extent / 2 + row * step));
 				value = field.Land(direction);
-				point = math.Vectors.Scale(direction, field.Radius + field.Raise(direction, value));
-
-				points.push(point);
-				geometry.Positions.push(point[0] - center[0], point[1] - center[1], point[2] - center[2]);
-				geometry.UVs.push(value, field.Ocean > 0 && value < 0 ? 1 : 0);
-				geometry.Materials.push(column / resolution, row / resolution, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+				lift = field.Radius + field.Raise(direction, value);
+				points[at * 3] = direction[0] * lift;
+				points[at * 3 + 1] = direction[1] * lift;
+				points[at * 3 + 2] = direction[2] * lift;
+				positions[at * 3] = points[at * 3] - center[0];
+				positions[at * 3 + 1] = points[at * 3 + 1] - center[1];
+				positions[at * 3 + 2] = points[at * 3 + 2] - center[2];
+				geometry.UVs[at * 2] = value;
+				geometry.UVs[at * 2 + 1] = field.Ocean > 0 && value < 0 ? 1 : 0;
+				materials[at * 12] = column / resolution;
+				materials[at * 12 + 1] = row / resolution;
 
 				/* A ground that tells its colors (ScenePlanet) has them on each point. */
-				if (field.Color)
-					geometry.Colors.push.apply(geometry.Colors, field.Color(direction, step * Math.PI / 4 * field.Radius));
+				if (field.Color) {
+					color = field.Color(direction, step * Math.PI / 4 * field.Radius);
+					geometry.Colors[at * 3] = color[0];
+					geometry.Colors[at * 3 + 1] = color[1];
+					geometry.Colors[at * 3 + 2] = color[2];
+				}
 			}
 		}
 
 		/* The normals of the ground: of the neighbours in the patch (its edges of their nearest ones). */
 		for (row = 0; row <= resolution; row++) {
 			for (column = 0; column <= resolution; column++) {
-				a = points[row * side + Math.max(0, column - 1)];
-				b = points[row * side + Math.min(resolution, column + 1)];
-				c = points[Math.max(0, row - 1) * side + column];
-				point = points[Math.min(resolution, row + 1) * side + column];
-				normal = math.Vectors.Normalize(math.Vectors.Cross(math.Vectors.Subtract(point, c), math.Vectors.Subtract(b, a)));
+				at = row * side + column;
+				a = (row * side + Math.max(0, column - 1)) * 3;
+				b = (row * side + Math.min(resolution, column + 1)) * 3;
+				c = (Math.max(0, row - 1) * side + column) * 3;
+				d = (Math.min(resolution, row + 1) * side + column) * 3;
+				/* (d - c) x (b - a). */
+				x = (points[d + 1] - points[c + 1]) * (points[b + 2] - points[a + 2]) - (points[d + 2] - points[c + 2]) * (points[b + 1] - points[a + 1]);
+				y = (points[d + 2] - points[c + 2]) * (points[b] - points[a]) - (points[d] - points[c]) * (points[b + 2] - points[a + 2]);
+				z = (points[d] - points[c]) * (points[b + 1] - points[a + 1]) - (points[d + 1] - points[c + 1]) * (points[b] - points[a]);
+				length = Math.sqrt(x * x + y * y + z * z);
 
-				if (math.Vectors.Dot(normal, points[row * side + column]) < 0)
-					normal = math.Vectors.Scale(normal, -1);
+				if (length) {
+					x = x / length;
+					y = y / length;
+					z = z / length;
+				}
+				else {
+					x = 0;
+					y = 0;
+					z = 0;
+				}
 
-				geometry.Normals.push(normal[0], normal[1], normal[2]);
+				if (x * points[at * 3] + y * points[at * 3 + 1] + z * points[at * 3 + 2] < 0) {
+					x = x * -1;
+					y = y * -1;
+					z = z * -1;
+				}
+
+				normals[at * 3] = x;
+				normals[at * 3 + 1] = y;
+				normals[at * 3 + 2] = z;
 			}
 		}
 
 		/* The faces of the cube are mirrored one to another: the triangles turned outwards on each, by the first one. */
-		normal = math.Vectors.Cross(math.Vectors.Subtract(points[1], points[0]), math.Vectors.Subtract(points[side], points[0]));
-		b = math.Vectors.Dot(normal, points[0]) > 0;
+		a = [points[3] - points[0], points[4] - points[1], points[5] - points[2]];
+		c = [points[side * 3] - points[0], points[side * 3 + 1] - points[1], points[side * 3 + 2] - points[2]];
+		b = math.Vectors.Dot(math.Vectors.Cross(a, c), [points[0], points[1], points[2]]) > 0;
 
 		for (row = 0; row < resolution; row++) {
 			for (column = 0; column < resolution; column++) {
 				a = row * side + column;
 
-				if (b) geometry.Indices.push(a, a + 1, a + side, a + 1, a + side + 1, a + side);
-				else geometry.Indices.push(a, a + side, a + 1, a + 1, a + side, a + side + 1);
+				if (b) indices.set([a, a + 1, a + side, a + 1, a + side + 1, a + side], filled);
+				else indices.set([a, a + side, a + 1, a + 1, a + side, a + side + 1], filled);
+
+				filled += 6;
 			}
 		}
 
@@ -4767,19 +4819,25 @@ Elemenx.Service('SceneTerrainGenerator', {
 			var stride = edge[1];
 			var t;
 
+			var level;
+			var apart;
+			var off;
+			var from;
+			var to;
+			var k;
+
 			for (t = 1; t < resolution; t++) {
 				var at = start + t * stride;
-				var p = points[at];
 
-				[2, 4, 8].forEach(function (apart, level) {
-					var off = t % apart;
-					var a = points[start + (t - off) * stride];
-					var b = points[start + Math.min(resolution, t - off + apart) * stride];
-					var k;
+				for (level = 0; level < 3; level++) {
+					apart = 2 << level;
+					off = t % apart;
+					from = (start + (t - off) * stride) * 3;
+					to = (start + Math.min(resolution, t - off + apart) * stride) * 3;
 
 					for (k = 0; k < 3; k++)
-						geometry.Materials[at * 12 + 2 + level * 3 + k] = off ? a[k] + (b[k] - a[k]) * off / apart - p[k] : 0;
-				});
+						materials[at * 12 + 2 + level * 3 + k] = off ? points[from + k] + (points[to + k] - points[from + k]) * off / apart - points[at * 3 + k] : 0;
+				}
 			}
 		});
 
@@ -4789,7 +4847,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 		 */
 		var edges = [];
 		var drop = Math.max(0.05, step * Math.PI / 4 * field.Radius * 0.1 + field.Height * 0.02);
-		var base = points.length;
+		var base = side * side;
 
 		for (column = 0; column <= resolution; column++)
 			edges.push(column);
@@ -4803,17 +4861,22 @@ Elemenx.Service('SceneTerrainGenerator', {
 		for (row = resolution - 1; row >= 1; row--)
 			edges.push(row * side);
 
-		edges.forEach(function (index) {
-			var length = Math.sqrt(points[index][0] * points[index][0] + points[index][1] * points[index][1] + points[index][2] * points[index][2]) || 1;
+		edges.forEach(function (index, at) {
+			var p = index * 3;
+			var length = Math.sqrt(points[p] * points[p] + points[p + 1] * points[p + 1] + points[p + 2] * points[p + 2]) || 1;
 			var lower = (length - drop) / length;
+			var to = base + at;
 
-			geometry.Positions.push(points[index][0] * lower - center[0], points[index][1] * lower - center[1], points[index][2] * lower - center[2]);
-			geometry.Normals.push(geometry.Normals[index * 3], geometry.Normals[index * 3 + 1], geometry.Normals[index * 3 + 2]);
-			geometry.UVs.push(geometry.UVs[index * 2], geometry.UVs[index * 2 + 1]);
-			geometry.Materials.push.apply(geometry.Materials, geometry.Materials.slice(index * 12, index * 12 + 12));
+			positions[to * 3] = points[p] * lower - center[0];
+			positions[to * 3 + 1] = points[p + 1] * lower - center[1];
+			positions[to * 3 + 2] = points[p + 2] * lower - center[2];
+
+			normals.copyWithin(to * 3, p, p + 3);
+			geometry.UVs.copyWithin(to * 2, index * 2, index * 2 + 2);
+			materials.copyWithin(to * 12, index * 12, index * 12 + 12);
 
 			if (field.Color)
-				geometry.Colors.push(geometry.Colors[index * 3], geometry.Colors[index * 3 + 1], geometry.Colors[index * 3 + 2]);
+				geometry.Colors.copyWithin(to * 3, p, p + 3);
 		});
 
 		edges.forEach(function (index, at) {
@@ -4821,7 +4884,9 @@ Elemenx.Service('SceneTerrainGenerator', {
 			var low = base + at;
 			var lowNext = base + (at + 1) % edges.length;
 
-			geometry.Indices.push(index, next, low, next, lowNext, low, index, low, next, next, low, lowNext);
+			indices.set([index, next, low, next, lowNext, low, index, low, next, next, low, lowNext], filled);
+
+			filled += 12;
 		});
 
 		return {Geometry: geometry, Center: center};

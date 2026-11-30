@@ -151,12 +151,13 @@ describe('Contract: Workers, the work of the Services off the main thread', func
 
 			/*
 			 * Contract: Share lets a pool have so many times Most, never more than its size: its first jobs go to as many as
-			 * without it (their first job is the dear one), the rest join while all of those have two waiting.
+			 * without it (their first job is the dear one), the rest join while more wait in the page than it has workers.
 			 */
 			var shared = workers.Pool(unique('Shared'), {[name]: ['Who']}, 3, {Share: 2});
-			var first = await Promise.all([0, 1, 2, 3, 4, 5].map(function () {
-				return run(shared, name, 'Who', []);
-			}));
+			var first = [await run(shared, name, 'Who', []), await run(shared, name, 'Who', [])];
+
+			expect(shared.Workers()).toBe(1);
+
 			var all = first.concat(await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(function () {
 				return run(shared, name, 'Who', []);
 			})));
@@ -238,6 +239,143 @@ describe('Contract: Workers, the work of the Services off the main thread', func
 			made.forEach(function (pool) {
 				pool.Destroy();
 			});
+		}
+	});
+
+	/*
+	 * Regression: a pool whose source a worker could not load (a member of no source: a function of the browser) failed the
+	 * worker, and every pool that worker was shared by ran in the page from then on (the ground of the scenes of the tests
+	 * after it). That pool alone runs in the page; the others of the worker go on in it.
+	 */
+	it('runs in the page only the pool whose source a worker cannot load, the others of its workers going on', async function () {
+		var name = service();
+		var broken = unique('Broken');
+		var was = workers.Most;
+		var wasTotal = workers.Total;
+		var good = null;
+		var bad = null;
+
+		Elemenx.Service(broken, {
+			Bound: Math.max,
+			Plain: function (a) {
+				return a + 1;
+			},
+			Source: function (names) {
+				return this.$Service('Workers').Source(this, names);
+			}
+		});
+
+		try {
+			workers.Most = 2;
+			workers.Total = 2;
+
+			good = workers.Pool(unique('Good'), {[name]: ['Plus', 'Twice', 'Read']}, 2);
+
+			expect(await run(good, name, 'Twice', [3])).toBe(6);
+
+			/* Of the same workers: its source fails in them, its run comes from the page all the same. */
+			bad = workers.Pool(unique('Bad'), {[broken]: ['Bound', 'Plain']}, 2);
+
+			expect(await run(bad, broken, 'Plain', [1])).toBe(2);
+			expect(bad.Inline()).toBe(true);
+
+			expect(await run(good, name, 'Twice', [4])).toBe(8);
+			expect(good.Inline()).toBe(false);
+			expect(good.Workers()).toBe(2);
+		}
+		finally {
+			workers.Most = was;
+			workers.Total = wasTotal;
+
+			if (bad)
+				bad.Destroy();
+
+			if (good)
+				good.Destroy();
+		}
+	});
+
+	/*
+	 * Contract: the Queue. A worker is given Ahead jobs at most, the others wait in the page: an Urgent one first, then those
+	 * of the pool served the longest ago, of a pool the lowest Order; a Stale one is let go unsent, its callback never called.
+	 * Regression: each job sent to a worker at once, the squares of the ground under a ship landing waited behind some 230
+	 * of the globe asked high in the flight, most of them no longer wanted.
+	 */
+	it('gives a worker two jobs at most, the others waiting in the page: urgent, by turns of the pools, by Order; stale ones dropped', async function () {
+		var name = unique('Queued');
+		var was = workers.Most;
+		var done = [];
+		var first = null;
+		var second = null;
+		var stale = false;
+
+		Elemenx.Service(name, {
+			Hold: function (ms, tag) {
+				var end = Date.now() + ms;
+				var turns = 0;
+
+				while (Date.now() < end)
+					turns++;
+
+				return turns >= 0 ? tag : null;
+			},
+			Source: function (names) {
+				return this.$Service('Workers').Source(this, names);
+			}
+		});
+
+		function hold (pool, ms, tag, options) {
+			return new Promise(function (resolve) {
+				pool.Run(name, 'Hold', [ms, tag], function (error, value) {
+					done.push(error ? error.message : value);
+
+					resolve();
+				}, options);
+			});
+		}
+
+		expect(source).toMatch(/\n\tAhead: 2,\n/);
+
+		try {
+			workers.Most = 1;
+
+			var names = [unique('First'), unique('Second')];
+
+			first = workers.Pool(names[0], {[name]: ['Hold']}, 1);
+			second = workers.Pool(names[1], {[name]: ['Hold']}, 1);
+
+			/* Of one worker, both. */
+			expect(workers.Threads().List.filter(function (thread) {
+				return thread.Pools[names[0]] && thread.Pools[names[1]];
+			}).length).toBe(1);
+
+			var all = [hold(first, 400, 'a'), hold(first, 0, 'b'), hold(first, 0, 'far', {Order: 5}), hold(first, 0, 'near', {Order: 1}), hold(first, 0, 'gone', {Stale: function () {
+				return stale;
+			}}), hold(second, 0, 'other'), hold(first, 0, 'urgent', {Urgent: true})];
+
+			/* Two sent, five waiting in the page. */
+			expect(first.Waiting()).toBe(6);
+			expect(workers.Threads().Queue.length).toBe(5);
+
+			stale = true;
+
+			await Promise.all(all.filter(function (one, index) {
+				return index !== 4;
+			}));
+
+			expect(done).toEqual(['a', 'b', 'urgent', 'other', 'near', 'far']);
+			expect(first.Waiting()).toBe(0);
+			expect(second.Waiting()).toBe(0);
+			expect(workers.Threads().Queue.length).toBe(0);
+		}
+		finally {
+			workers.Most = was;
+
+			if (first)
+				first.Destroy();
+
+			if (second)
+				second.Destroy();
 		}
 	});
 

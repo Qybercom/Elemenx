@@ -56,17 +56,17 @@ The same functions run in Node: they read no page, but for the pictures of Load.
 
 ## Tests
 
-- [reads a GLB: its nodes, meshes, materials, skins, animations and pictures](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13435) — `tests/regression/library-scene.test.js`
-- [refuses what it cannot read, and says why](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13466) — `tests/regression/library-scene.test.js`
-- [decodes meshopt: the example of the specification, each mode and each filter](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13482) — `tests/regression/library-scene.test.js`
-- [refuses a glTF that reads past its buffers, is too large, indexes past its vertices or has nodes in a cycle](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13560) — `tests/regression/library-scene.test.js`
-- [makes a model of a file: 1 tall on the ground, its clips found by their names, its skeleton in frames of a texture](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13623) — `tests/regression/library-scene.test.js`
-- [finds the legs of a skeleton by the names of its thighs, a Biped too, and keeps them out of its upper body](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13696) — `tests/regression/library-scene.test.js`
-- [makes the frames of the clips of standing and going first, then the one played, and lets each be seen before the rest](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13733) — `tests/regression/library-scene.test.js`
-- [measures a skinned model by where its skeleton holds it, not by the numbers of its vertices](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13805) — `tests/regression/library-scene.test.js`
-- [plays the only clip of a file by itself, and bakes one animation once](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13845) — `tests/regression/library-scene.test.js`
-- [makes clips from a skeleton by the names of its bones: the walk of the graphs, legs in turn, arms let down](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13882) — `tests/regression/library-scene.test.js`
-- [bakes a long clip in steps, and joins the pieces of a location by material](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14004) — `tests/regression/library-scene.test.js`
-- [reads the clip of an FBX as text and lays it on another skeleton, by what its bones are](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14030) — `tests/regression/library-scene.test.js`
+- [reads a GLB: its nodes, meshes, materials, skins, animations and pictures](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13483) — `tests/regression/library-scene.test.js`
+- [refuses what it cannot read, and says why](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13514) — `tests/regression/library-scene.test.js`
+- [decodes meshopt: the example of the specification, each mode and each filter](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13530) — `tests/regression/library-scene.test.js`
+- [refuses a glTF that reads past its buffers, is too large, indexes past its vertices or has nodes in a cycle](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13608) — `tests/regression/library-scene.test.js`
+- [makes a model of a file: 1 tall on the ground, its clips found by their names, its skeleton in frames of a texture](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13671) — `tests/regression/library-scene.test.js`
+- [finds the legs of a skeleton by the names of its thighs, a Biped too, and keeps them out of its upper body](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13744) — `tests/regression/library-scene.test.js`
+- [makes the frames of the clips of standing and going first, then the one played, and lets each be seen before the rest](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13781) — `tests/regression/library-scene.test.js`
+- [measures a skinned model by where its skeleton holds it, not by the numbers of its vertices](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13853) — `tests/regression/library-scene.test.js`
+- [plays the only clip of a file by itself, and bakes one animation once](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13893) — `tests/regression/library-scene.test.js`
+- [makes clips from a skeleton by the names of its bones: the walk of the graphs, legs in turn, arms let down](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L13930) — `tests/regression/library-scene.test.js`
+- [bakes a long clip in steps, and joins the pieces of a location by material](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14052) — `tests/regression/library-scene.test.js`
+- [reads the clip of an FBX as text and lays it on another skeleton, by what its bones are](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14078) — `tests/regression/library-scene.test.js`
 
 +16 more in the same files

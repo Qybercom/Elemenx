@@ -55,7 +55,7 @@ Elemenx.Trait('SceneScatter', {
 		var shaders = this.Grassed(this.Winded(this.ScatterShaders(graphics)));
 		var size = 48;
 		var steps = [[62, 74], [140, 165], [270, 310]];
-		var state = {Sown: Math.random().toString(36).slice(2, 8), Generation: 0, Running: 0, Flying: 0, Kept: {}, Houses: [], Settled: '', Surfaces: {}, Facades: {}, Buildings: {}, Key: '', Squares: [], Waiting: [], Streams: {}, Meshes: {}, Baked: {}, Blocked: {}, Things: 0, Moved: true, Eye: null, Look: null, Grass: null, Field: null, Programs: null, Edits: {}, Places: {}, Tiles: {}, Chosen: [], Shapes: {}, Geometries: {}, Making: 0, Heights: {}, Sizes: {}, Simpler: {}};
+		var state = {Sown: Math.random().toString(36).slice(2, 8), Generation: 0, Running: 0, Flying: 0, Aloft: [], Kept: {}, Houses: [], Settled: '', Surfaces: {}, Facades: {}, Buildings: {}, Key: '', Squares: [], Waiting: [], Streams: {}, Meshes: {}, Baked: {}, Blocked: {}, Things: 0, Moved: true, Eye: null, Look: null, Grass: null, Field: null, Programs: null, Edits: {}, Places: {}, Tiles: {}, Chosen: [], Shapes: {}, Geometries: {}, Making: 0, Heights: {}, Sizes: {}, Simpler: {}};
 
 		/*
 		 * The proxies of tiles (SceneProxies), as Voxy draws a far land: a tile is a square of 48 m times 2, 4, 8... of the
@@ -743,6 +743,7 @@ Elemenx.Trait('SceneScatter', {
 			state.Generation = (state.Generation || 0) + 1;
 			state.Running = 0;
 			state.Flying = 0;
+			state.Aloft = [];
 			state.Squares = [];
 			state.Places = {};
 			state.Heights = {};
@@ -845,9 +846,16 @@ Elemenx.Trait('SceneScatter', {
 		 */
 		function send (pool, sower, batch) {
 			var generation = state.Generation;
+			var eye = scene.Eye || [0, 0, 0];
+			/* How far its nearest square is: within what the veil of the scene waits for (ScatterPending), it goes before the rest. */
+			var near = Math.min.apply(Math, batch.map(function (square) {
+				return Math.hypot(square.X + size / 2 - eye[0], square.Z + size / 2 - eye[2]);
+			}));
 
 			state.Running++;
 			state.Flying += batch.length;
+
+			state.Aloft.push(batch);
 
 			pool.Run('SceneSower', 'Sow', [{Context: 'sow:' + state.Sown, Squares: placed(batch)}], function (error, result) {
 				/* A job of another generation: what counts the jobs of this one started again. */
@@ -856,8 +864,12 @@ Elemenx.Trait('SceneScatter', {
 				state.Running--;
 				state.Flying -= batch.length;
 
+				state.Aloft.splice(state.Aloft.indexOf(batch), 1);
+
 				sown(error ? sower.Sow({Context: context(scene.Ground, true), Squares: placed(batch)}) : result);
-			});
+			}, {Urgent: near < 240 + size, Order: near, Stale: function () {
+				return generation !== state.Generation;
+			}});
 		}
 
 		/*
@@ -1994,12 +2006,18 @@ Elemenx.Trait('SceneScatter', {
 
 		/* Before anything is drawn of a frame: what came, and the streams when the view moved. */
 		/* How many squares within reach (metres) of the eye are still to be sown, those sown now among them (Preparing of the scene). */
+		/*
+		 * Regression: all the squares in the workers were counted, the far ones too: the whole ground (thousands of squares) was
+		 * sown before the veil over a ship come down to a location went, minutes after what grows round it was there.
+		 */
 		engine.ScatterPending = function (reach) {
 			var eye = scene.Eye || [0, 0, 0];
 
-			return state.Flying + state.Waiting.filter(function (square) {
+			function near (square) {
 				return Math.hypot(square.X + size / 2 - eye[0], square.Z + size / 2 - eye[2]) < reach + size;
-			}).length;
+			}
+
+			return [].concat.apply([], state.Aloft).filter(near).length + state.Waiting.filter(near).length;
 		};
 
 		/* How much of what grows within reach (metres) of the eye is sown: {Done, Total} squares (the loading of the scene). */

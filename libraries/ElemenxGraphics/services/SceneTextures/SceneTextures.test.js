@@ -96,6 +96,40 @@ describe('Contract: SceneTextures, textures of materials baked once into tiles w
 	}, 60000);
 
 	/*
+	 * Regression: a recipe was baked by one pass of two colors out (its color, its height); ANGLE on D3D11 made its shader
+	 * again at its first draw, in the thread of the card that draws all: 0.25 to 0.5 s with no frame a recipe, some 1.7 s
+	 * as a ship came down in Orbit. One color out, a pass each; its normals of its height as before.
+	 */
+	it('bakes a recipe by a program of one color out, its normals of its height', function () {
+		var renderer = Elemenx.Service('Renderer').Create(document.createElement('canvas'), {Antialias: false});
+		var gl = renderer.GL;
+		var made = textures.Bake(renderer, 'cliff', {Size: 64});
+		var data = new Uint8Array(64 * 64 * 4);
+		var flat = 0;
+		var i;
+
+		expect(renderer.Program(Elemenx.Service('Renderer').Shaders.Quad, textures.Source('cliff')).Outputs).toBe(1);
+		expect(made.Targets.length).toBe(2);
+
+		made.Targets[1].Begin();
+
+		gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, data);
+
+		made.Targets[1].End();
+
+		/* A cliff is not flat: its normals lean (red and green off the middle), of its height. */
+		for (i = 0; i < data.length; i += 4) {
+			if (Math.abs(data[i] - 128) < 3 && Math.abs(data[i + 1] - 128) < 3)
+				flat++;
+		}
+
+		expect(gl.getError()).toBe(gl.NO_ERROR);
+		expect(flat / (64 * 64)).toBeLessThan(0.5);
+
+		renderer.Destroy();
+	}, 60000);
+
+	/*
 	 * Regression: only the last array of tiles was kept and the one before was dropped with its textures still on the card;
 	 * two grounds asking in turn (a planet near and a location under a hovering ship) made two arrays a frame, till the
 	 * card ran out of memory and lost the context.
@@ -134,7 +168,8 @@ describe('Contract: SceneTextures, textures of materials baked once into tiles w
 			}, 10000);
 
 			expect(tile && tile.Color).toBeTruthy();
-			expect(targets).toBe(2);
+			/* Its color, its height (let go once its normals are made) and its normals. */
+			expect(targets).toBe(3);
 		}
 		finally {
 			renderer.Destroy();

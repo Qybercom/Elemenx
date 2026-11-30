@@ -152,4 +152,40 @@ describe('Contract: a star cluster in a Scene: its stars round its middle, the s
 
 		expect(second).toBeLessThan(first * 0.2);
 	}, 60000);
+
+	/*
+	 * Regression: every body baked its two cubes at the finest (512 a face over 3000 km), a point of a pixel too: the forty
+	 * systems of the cluster held some 440 MB of the card, and its tests passed the memory of a tab. As fine as the body is
+	 * on the screen, finer as the eye comes to it.
+	 */
+	it('bakes a body as fine as it is on the screen, finer as the eye comes to it', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var planet = scene.Objects().filter(function (object) {
+			return object.Kind === 'planet';
+		})[0];
+		var bytes = 0;
+		var far;
+
+		frames(scene, 30);
+
+		Object.keys(inner.Baked).forEach(function (id) {
+			bytes += inner.Baked[id].Size * inner.Baked[id].Size * 4 * 6 * 2;
+		});
+
+		expect(Object.keys(inner.Baked).length).toBeGreaterThan(10);
+		expect(bytes).toBeLessThan(40 * 1048576);
+
+		far = inner.Baked[planet.ID] ? inner.Baked[planet.ID].Size : 0;
+
+		scene.FocusOn(planet.ID);
+
+		await waitFor(function () {
+			frames(scene, 5);
+
+			return inner.Baked[planet.ID] && inner.Baked[planet.ID].Size > Math.max(16, far);
+		}, 30000);
+
+		expect(inner.Baked[planet.ID].Size).toBeGreaterThan(Math.max(16, far));
+	}, 60000);
 });

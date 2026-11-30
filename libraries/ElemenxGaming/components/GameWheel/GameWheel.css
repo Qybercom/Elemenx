@@ -7,7 +7,7 @@
 	align-items: center;
 	justify-content: center;
 	pointer-events: none;
-	background: radial-gradient(circle at center, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.55));
+	background: var(--elemenx-backdrop);
 }
 
 .elemenx-game-wheel[hidden] {
@@ -30,18 +30,18 @@
 }
 
 .elemenx-game-wheel-back {
-	fill: rgb(0 0 0 / 0.35);
+	fill: var(--elemenx-overlay-soft);
 }
 
 .elemenx-game-wheel-sector {
 	fill: var(--elemenx-game-cell);
-	stroke: rgb(255 255 255 / 0.18);
+	stroke: var(--elemenx-border);
 	stroke-width: 1.5;
 	transition: fill 0.08s;
 }
 
 .elemenx-game-wheel-sector.outer {
-	fill: color-mix(in srgb, var(--elemenx-game-cell) 80%, #6a4bd8);
+	fill: var(--elemenx-surface);
 }
 
 .elemenx-game-wheel-sector.chosen {
@@ -65,7 +65,7 @@
 }
 
 .elemenx-game-wheel-item.active {
-	color: #111111;
+	color: var(--elemenx-accent-text);
 }
 
 .elemenx-game-wheel-middle {

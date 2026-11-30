@@ -174,7 +174,11 @@ Elemenx.Service('SceneTextures', {
 		'}'
 	].join('\n'),
 
-	/* The fragment shader that bakes a recipe: its color and roughness, its normal, height and light reached, in two outputs. */
+	/*
+	 * The fragment shader that bakes a recipe: its color and roughness (uOut 0), or its height and light reached (uOut 1), a
+	 * pass each. Regression: both of one pass, two colors out; ANGLE on D3D11 made its shader again at its first draw, in the
+	 * thread of the card that draws all (0.25 to 0.5 s with no frame a recipe). One color out.
+	 */
 	Source: function (name) {
 		var recipe = this.Get(name);
 		var params;
@@ -192,8 +196,8 @@ Elemenx.Service('SceneTextures', {
 			'in vec2 vQuad;',
 			'uniform float uSeed;',
 			'uniform float uPixel;',
-			'layout(location = 0) out vec4 outColor;',
-			'layout(location = 1) out vec4 outSurface;'
+			'uniform float uOut;',
+			'layout(location = 0) out vec4 outColor;'
 		].concat(params, [
 			this.$Service('Noise').GLSLChunk(['f_n_fat', 'f_n_fvalue2']),
 			this.Helpers,
@@ -207,8 +211,7 @@ Elemenx.Service('SceneTextures', {
 			'	float h = 0.0;',
 			'	float ao = 1.0;',
 			'	tex_recipe(uv, uPixel, uSeed, c, r, h, ao);',
-			'	outColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), clamp(r, 0.0, 1.0));',
-			'	outSurface = vec4(0.5, 0.5, clamp(h, 0.0, 1.0), clamp(ao, 0.0, 1.0));',
+			'	outColor = uOut < 0.5 ? vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), clamp(r, 0.0, 1.0)) : vec4(0.5, 0.5, clamp(h, 0.0, 1.0), clamp(ao, 0.0, 1.0));',
 			'}'
 		]).join('\n');
 	},
@@ -327,7 +330,10 @@ Elemenx.Service('SceneTextures', {
 		if (renderer.Ready && (!renderer.Ready(colors) || !renderer.Ready(normals))) return null;
 
 		gl = renderer.GL;
-		target = renderer.Target(size, size, {Colors: 2});
+		target = renderer.Target(size, size, {});
+
+		/* Its height and light reached, for its normals: let go once they are made. */
+		var height = renderer.Target(size, size, {});
 
 		var uniforms = {uSeed: params && params.Seed !== undefined ? Number(params.Seed) || 0 : 1, uPixel: 1 / size};
 
@@ -339,18 +345,26 @@ Elemenx.Service('SceneTextures', {
 
 		kept.Quad = kept.Quad || renderer.Mesh({Positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], Indices: [0, 1, 2, 0, 2, 3]});
 
-		renderer.Draw(kept.Quad, colors, uniforms, {Depth: false, DepthWrite: false, Cull: 'none'});
+		renderer.Draw(kept.Quad, colors, Object.assign({uOut: 0}, uniforms), {Depth: false, DepthWrite: false, Cull: 'none'});
 
 		target.End();
+
+		height.Begin();
+
+		renderer.Draw(kept.Quad, colors, Object.assign({uOut: 1}, uniforms), {Depth: false, DepthWrite: false, Cull: 'none'});
+
+		height.End();
 
 		/* The normals of its height, in a target of their own. */
 		var surface = renderer.Target(size, size, {});
 
 		surface.Begin();
 
-		renderer.Draw(kept.Quad, normals, {uHeight: target.Textures[1], uSize: size}, {Depth: false, DepthWrite: false, Cull: 'none'});
+		renderer.Draw(kept.Quad, normals, {uHeight: height.Textures[0], uSize: size}, {Depth: false, DepthWrite: false, Cull: 'none'});
 
 		surface.End();
+
+		height.Destroy();
 
 		/* Tiles that repeat, with their mipmaps, sharp at a slant. */
 		slant = gl.getExtension('EXT_texture_filter_anisotropic');

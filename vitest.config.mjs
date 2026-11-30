@@ -22,13 +22,16 @@ export default defineConfig({
 	test: {
 		/* 4 files at a time, as the end-to-end tests (ELEMENX_WORKERS sets it): all of the processors froze the machine. */
 		maxWorkers: Number(process.env.ELEMENX_WORKERS) || 4,
+		/* After each file its scenes destroyed, its contexts of WebGL given back at once, the heap swept (tests/gpu-release.js). */
+		setupFiles: ['tests/gpu-release.js'],
 		browser: {
 			enabled: true,
 			provider: playwright({
+				persistentContext: process.env.ELEMENX_PROFILE || false,
 				/* Sound plays without a gesture of the user: the contracts of the Audio Service hear an oscillator. ELEMENX_SOFTWARE draws by the processor, as a runner of CI with no graphics card does. */
 				launchOptions: {
 					channel: 'chrome',
-					args: ['--autoplay-policy=no-user-gesture-required'].concat(process.env.ELEMENX_SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])
+					args: ['--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc'].concat(process.env.ELEMENX_SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])
 				}
 			}),
 			instances: [

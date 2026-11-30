@@ -1229,6 +1229,31 @@ describe('Regression: the numbers of a flat map told once', function () {
 		/* Its points inside move nowhere. */
 		expect(Array.from(fine.Geometry.Materials.slice((5 * side + 5) * 12 + 2, (5 * side + 5) * 12 + 11))).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	});
+
+	/*
+	 * Regression: the lists of a square of a globe grew a number at a time, a list of each of its points kept to its end:
+	 * old to a worker's heap by then, some 0.2 GB a landing in Orbit. Lists of their size, filled in place, all of them.
+	 */
+	it('makes a square of a globe in lists of their size, each filled', function () {
+		var terrain = Elemenx.Service('SceneTerrainGenerator');
+		var field = terrain.Sphere({Planet: {Seed: 'stitch', Ocean: 0.2}});
+		var cells = 8;
+		var count = (cells + 1) * (cells + 1) + cells * 4;
+		var made = terrain.SpherePatch(field, 1, 0.2, -0.1, 0.1, cells).Geometry;
+		var last = Math.max.apply(null, Array.from(made.Indices));
+
+		expect(made.Positions instanceof Float64Array).toBe(true);
+		expect(made.Indices instanceof Uint32Array).toBe(true);
+		expect(made.Positions.length).toBe(count * 3);
+		expect(made.Normals.length).toBe(count * 3);
+		expect(made.UVs.length).toBe(count * 2);
+		expect(made.Colors.length).toBe(count * 3);
+		expect(made.Materials.length).toBe(count * 12);
+		expect(made.Indices.length).toBe(cells * cells * 6 + cells * 4 * 12);
+		/* Its skirt the last of its points, each of its normals of a length 1. */
+		expect(last).toBe(count - 1);
+		expect(Math.hypot(made.Normals[(count - 1) * 3], made.Normals[(count - 1) * 3 + 1], made.Normals[(count - 1) * 3 + 2])).toBeCloseTo(1, 6);
+	});
 });
 
 describe('Regression: a way over a river, on its bridge', function () {

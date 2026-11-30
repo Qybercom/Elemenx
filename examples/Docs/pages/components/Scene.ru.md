@@ -238,4 +238,4 @@ TimeScale (1) — как быстро идёт время игры: 1 — как
 - [counts down, counts the laps of each racer through its checkpoints, their times and best, finishes and ends](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-game-race.test.js#L100) — `tests/regression/library-game-race.test.js`
 - [counts no lap of a racer that goes back over the line, and tells the wrong way and the right way again](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-game-race.test.js#L160) — `tests/regression/library-game-race.test.js`
 
-+405 ещё в тех же файлах
++407 ещё в тех же файлах

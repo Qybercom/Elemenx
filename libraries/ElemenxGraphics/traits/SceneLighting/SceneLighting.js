@@ -188,7 +188,7 @@ Elemenx.Trait('SceneLighting', {
 
 		/* Regression: those of the air, of the rays and of the sun seen (Aired, ShaftPast, ShaftNext, Sunlit, SunlitNext) were never let go: five more at each size of the view. */
 		function destroy () {
-			[state.Scene, state.Aired, state.Dark, state.Soft, state.Touch, state.Now, state.Before, state.Shaft, state.ShaftSoft, state.ShaftPast, state.ShaftNext, state.Sunlit, state.SunlitNext, state.Cloud, state.CloudPast, state.CloudNext, state.Mirror, state.Normals, state.Circle, state.Disc, state.Focused].concat(state.Bloom).forEach(function (target) {
+			[state.Scene, state.Aired, state.Dark, state.Soft, state.Touch, state.Now, state.Before, state.Shaft, state.ShaftSoft, state.ShaftPast, state.ShaftNext, state.Sunlit, state.SunlitNext, state.Cloud, state.CloudPast, state.CloudNext, state.Mirror, state.MirrorKinds, state.Normals, state.Circle, state.Disc, state.Focused].concat(state.Bloom).forEach(function (target) {
 				if (target)
 					target.Destroy();
 			});
@@ -210,6 +210,7 @@ Elemenx.Trait('SceneLighting', {
 			state.CloudPast = null;
 			state.CloudNext = null;
 			state.Mirror = null;
+			state.MirrorKinds = null;
 			state.Normals = null;
 			state.Past = null;
 			state.Bloom = [];
@@ -246,10 +247,11 @@ Elemenx.Trait('SceneLighting', {
 
 			/*
 			 * The reflections, as large as the view (at half the size the reflection on a curved body broke into patches; whole it
-			 * costs a tenth of a millisecond more), and of each point its depth and kind.
+			 * costs a tenth of a millisecond more), and of each point its depth and kind (MirrorKinds, a pass of its own: see Mirror).
 			 */
 			if (set.Mirror) {
-				state.Mirror = renderer.Target(width, height, {Float: true, Colors: 2});
+				state.Mirror = renderer.Target(width, height, {Float: true});
+				state.MirrorKinds = renderer.Target(width, height, {Float: true});
 
 				/* The normals of the models of files, over the depth of the scene (scene.Normals). */
 				state.Normals = renderer.Target(width, height, {Float: true, DepthFrom: state.Scene});
@@ -1218,6 +1220,7 @@ Elemenx.Trait('SceneLighting', {
 				/* What is round the eye (SceneProbes), for what is not on the screen. */
 				var around = engine.ProbeAround ? engine.ProbeAround() : {On: false};
 				var normals = !!(state.Normals && scene.Normals);
+				var mirrored;
 
 				/* The normals the models of files are drawn by, where they are seen. */
 				if (normals) {
@@ -1230,9 +1233,12 @@ Elemenx.Trait('SceneLighting', {
 					state.Normals.End();
 				}
 
-				pass(state.Mirror, frame.Run.Mirror, {uColor: inputs.Color, uDepth: inputs.Depth, uMask: state.Scene.Textures[0], uInverse: math.Invert(frame.Plain), uMatrix: frame.Plain, uAir: view.Air || [0, 0, 0, 0], uAirLight: frame.AirLight, uAirGlow: view.AirGlow || [0, 0, 0], uDark: frame.Touched ? state.Touch.Textures[0] : scene.White || inputs.Color, uDarkOn: frame.Touched ? 1 : 0, uAround: around.Texture || scene.White || inputs.Color, uAroundOn: around.On ? 1 : 0, uSeed: state.Step || 0, uNormals: normals ? state.Normals.Textures[0] : scene.White || inputs.Color, uNormalsOn: normals ? 1 : 0, uScale: state.Scene.Width / state.Mirror.Width});
+				mirrored = {uColor: inputs.Color, uDepth: inputs.Depth, uMask: state.Scene.Textures[0], uInverse: math.Invert(frame.Plain), uMatrix: frame.Plain, uAir: view.Air || [0, 0, 0, 0], uAirLight: frame.AirLight, uAirGlow: view.AirGlow || [0, 0, 0], uDark: frame.Touched ? state.Touch.Textures[0] : scene.White || inputs.Color, uDarkOn: frame.Touched ? 1 : 0, uAround: around.Texture || scene.White || inputs.Color, uAroundOn: around.On ? 1 : 0, uSeed: state.Step || 0, uNormals: normals ? state.Normals.Textures[0] : scene.White || inputs.Color, uNormalsOn: normals ? 1 : 0, uScale: state.Scene.Width / state.Mirror.Width};
 
-				state.MirrorInfo = state.Mirror.Textures[1];
+				pass(state.Mirror, frame.Run.Mirror, Object.assign({uOut: 0}, mirrored));
+				pass(state.MirrorKinds, frame.Run.Mirror, Object.assign({uOut: 1}, mirrored));
+
+				state.MirrorInfo = state.MirrorKinds.Textures[0];
 
 				return {Mirror: state.Mirror.Textures[0]};
 			},
@@ -2493,7 +2499,10 @@ Elemenx.Trait('SceneLighting', {
 
 			/*
 			 * What a glossy surface mirrors: from a point along its reflection, in strides that grow, until the ray goes behind
-			 * what is on the screen; past the screen, the sky. How glossy a point is comes in the alpha of the scene.
+			 * what is on the screen; past the screen, the sky. How glossy a point is comes in the alpha of the scene. uOut 1: of the
+			 * point alone its depth and its kind (0 a dielectric, 1 a metal, 2 a strength told), for the picture to put it back, a
+			 * pass of its own. Regression: both colors out of one pass; ANGLE on D3D11 made its shader again at its first draw, in
+			 * the thread of the card that draws all. One color out.
 			 */
 			Mirror: head + [
 				'in vec2 vQuad;',
@@ -2514,9 +2523,8 @@ Elemenx.Trait('SceneLighting', {
 				'uniform sampler2D uNormals;',
 				'uniform float uNormalsOn;',
 				'uniform float uScale;',
+				'uniform float uOut;',
 				'layout(location = 0) out vec4 outColor;',
-				/* Of the point it mirrors for: its depth and its kind (0 a dielectric, 1 a metal, 2 a strength told), for the picture to put it back. */
-				'layout(location = 1) out vec4 outInfo;',
 				'vec3 place(vec2 uv) {',
 				'	vec4 p = uInverse * vec4(uv * 2.0 - 1.0, texture(uDepth, uv).r * 2.0 - 1.0, 1.0);',
 				'	return p.xyz / p.w;',
@@ -2554,8 +2562,11 @@ Elemenx.Trait('SceneLighting', {
 				'	float kind = code < 0.33 ? 0.0 : code < 0.665 ? 1.0 : 2.0;',
 				'	float sleek = clamp(kind == 0.0 ? min(edged, code) / 0.3 : kind == 1.0 ? (min(edged, code) - 0.36) / 0.27 : 1.0, 0.0, 1.0);',
 				'	float depth = texelFetch(uDepth, clamp(texel, ivec2(0), top), 0).r;',
+				'	if (uOut > 0.5) {',
+				'		outColor = vec4(depth, kind, 0.0, 0.0);',
+				'		return;',
+				'	}',
 				'	outColor = vec4(0.0);',
-				'	outInfo = vec4(depth, kind, 0.0, 0.0);',
 				'	if (depth >= 1.0 || code < 0.004 || near < 0.5) return;',
 				'	vec3 p = place(uv);',
 				/* The smooth normal the surface was drawn by: of the slopes of the depth (flat over each triangle, in steps of two pixels) only where none was written. */
@@ -2623,7 +2634,6 @@ Elemenx.Trait('SceneLighting', {
 				'		found *= mix(vec3(1.0), clamp(own * 2.0, 0.0, 1.0), 0.85);',
 				'	}',
 				'	outColor = vec4(found, gloss);',
-				'	outInfo = vec4(depth, kind, 0.0, 1.0);',
 				'}'
 			].join('\n'),
 

@@ -2868,10 +2868,10 @@ Elemenx.Component('Scene', {
 
 			var key = JSON.stringify([object.Look, object.Seed, planet]);
 			var made = scene.Baked[object.ID];
-			var size = object.Radius > 3000 ? 512 : object.Radius > 500 ? 256 : 128;
+			var size = bakeSize(object, !!planet);
 			var uniforms;
 
-			if (made && made.Key === key) return made;
+			if (made && made.Key === key && made.Size >= size) return made;
 
 			/* Its program not made by the card yet: baked a frame after it is (a bake waits for it: the page would stand). */
 			if (scene.BakedThisFrame >= 2 || scene.Looping && !programReady(gpu.Bake)) return made || null;
@@ -2887,7 +2887,7 @@ Elemenx.Component('Scene', {
 			}
 
 			uniforms = Object.assign(self.BakeValues() || {}, {uKind: object.Look.Kind, uColors: [].concat(object.Look.Colors[0], object.Look.Colors[1], object.Look.Colors[2], object.Look.Colors[3]), uWater: object.Look.Water, uOcean: object.Look.Ocean, uIce: object.Look.Ice, uClouds: object.Look.Clouds, uSeed: object.Seed});
-			made = {Key: key, Ground: renderer.Cube(size), Sky: renderer.Cube(size), Planet: !!planet};
+			made = {Key: key, Size: size, Ground: renderer.Cube(size), Sky: renderer.Cube(size), Planet: !!planet};
 
 			renderer.Bake(made.Ground, gpu.Bake, Object.assign({uLayer: 0}, uniforms));
 			renderer.Bake(made.Sky, gpu.Bake, Object.assign({uLayer: 1}, uniforms));
@@ -2901,7 +2901,40 @@ Elemenx.Component('Scene', {
 			return made;
 		}
 
+		/*
+		 * How fine the cubes of a body are baked, a face: as many texels as it has pixels across on the screen (16 at least, a
+		 * power of two), up to what its radius asks (512 over 3000 km, 256 over 500, else 128); baked again finer as it comes
+		 * nearer, never coarser. A planet of ScenePlanet (its lands painted by the workers) and a view of no perspective at
+		 * the finest. Regression: every body at the finest, a point of a pixel too: the forty systems of a star cluster held
+		 * some 440 MB of the card, its tests passed the memory of a tab.
+		 */
+		function bakeSize (object, painted) {
+			var most = object.Radius > 3000 ? 512 : object.Radius > 500 ? 256 : 128;
+			var across;
+			var size = 16;
+
+			if (painted || scene.Camera.Ortho || !object.World || !object.Size) return most;
+
+			across = 2 * object.Size / pixels(object.World, 1);
+
+			while (size < most && size < across)
+				size *= 2;
+
+			return size;
+		}
+
 		var planets = self.$Service('ScenePlanet');
+
+		/*
+		 * A method of ScenePlanet in its workers for this scene, let go unsent once the scene is gone. Regression: the strips of
+		 * the globes of scenes gone (their lands, lights, climate) were all made all the same, half a minute of the workers; a
+		 * scene that came after them waited for its ground behind them.
+		 */
+		function planetRun (method, args, done) {
+			planets.Work().Run('ScenePlanet', method, args, done, {Stale: function () {
+				return !!scene.Gone;
+			}});
+		}
 
 		/*
 		 * The options of the planet of a body (Surface: Planet, ScenePlanet) at its radius, its rivers, then its settlements,
@@ -3000,7 +3033,7 @@ Elemenx.Component('Scene', {
 				}
 
 				if (kind === 'Settlements') {
-					planets.Work().Run('ScenePlanet', kind, [base, 20000], made);
+					planetRun(kind, [base, 20000], made);
 
 					return;
 				}
@@ -3015,7 +3048,7 @@ Elemenx.Component('Scene', {
 
 				/* Eight parts: the ways are not as long, two parts a worker even them out. */
 				[0, 1, 2, 3, 4, 5, 6, 7].forEach(function (part) {
-					planets.Work().Run('ScenePlanet', kind, [base, 20, part, 8], function (failed, piece) {
+					planetRun(kind, [base, 20, part, 8], function (failed, piece) {
 						parts[part] = piece;
 						wrong = wrong || failed;
 
@@ -3238,7 +3271,7 @@ Elemenx.Component('Scene', {
 
 						if (--left) return;
 
-						planets.Work().Run('ScenePlanet', 'Drainage', [heights, size, undefined, planets.RiversSourceOf(base)], function (wrong, made) {
+						planetRun('Drainage', [heights, size, undefined, planets.RiversSourceOf(base)], function (wrong, made) {
 							var rivers = wrong || !made ? [] : made.Rivers;
 
 							if (scene.Gone) return;
@@ -3255,7 +3288,7 @@ Elemenx.Component('Scene', {
 
 				for (face = 0; face < 6; face++) {
 					for (row = 0; row < size; row += size / 4)
-						planets.Work().Run('ScenePlanet', 'Heights', [base, face, size, row, size / 4], came(face, row));
+						planetRun('Heights', [base, face, size, row, size / 4], came(face, row));
 				}
 			});
 		}
@@ -3371,7 +3404,7 @@ Elemenx.Component('Scene', {
 
 			for (face = 0; face < 6; face++) {
 				for (row = 0; row < size; row += strip)
-					planets.Work().Run('ScenePlanet', 'Lights', [planet, face, size, row, strip], done(face, row));
+					planetRun('Lights', [planet, face, size, row, strip], done(face, row));
 			}
 		}
 
@@ -3421,7 +3454,7 @@ Elemenx.Component('Scene', {
 
 			for (face = 0; face < 6; face++) {
 				for (row = 0; row < size; row += strip)
-					planets.Work().Run('ScenePlanet', 'ClimateFace', [planet, face, size, row, strip], done(face, row));
+					planetRun('ClimateFace', [planet, face, size, row, strip], done(face, row));
 			}
 		}
 
@@ -3768,7 +3801,7 @@ Elemenx.Component('Scene', {
 
 			for (face = 0; face < 6; face++) {
 				for (row = 0; row < size; row += strip)
-					planets.Work().Run('ScenePlanet', 'Face', [planet, face, size, row, strip], done(face, row));
+					planetRun('Face', [planet, face, size, row, strip], done(face, row));
 			}
 		}
 
@@ -3910,7 +3943,7 @@ Elemenx.Component('Scene', {
 
 				for (face = 0; face < 6; face++) {
 					for (row = 0; row < size; row += size / 4)
-						planets.Work().Run('ScenePlanet', 'Face', [planet, face, size, row, size / 4], done(face, row));
+						planetRun('Face', [planet, face, size, row, size / 4], done(face, row));
 				}
 			});
 		}
@@ -6155,7 +6188,7 @@ Elemenx.Component('Scene', {
 			gpu.Radii = gpu.Radii || new WeakMap();
 
 			if (!gpu.Radii.has(geometry))
-				gpu.Radii.set(geometry, radiusOf(geometry.Positions));
+				gpu.Radii.set(geometry, boxRadius(geometry.Positions));
 
 			radius = gpu.Radii.get(geometry);
 
@@ -6169,8 +6202,11 @@ Elemenx.Component('Scene', {
 			return most;
 		}
 
-		/* Half the diagonal of the box of positions. */
-		function radiusOf (positions) {
+		/*
+		 * Half the diagonal of the box of positions. Regression: named radiusOf, it took the place of the radius of a body (one
+		 * scope): the radius of a planet was infinite, the influences on its weather nowhere, its globe and its squares none.
+		 */
+		function boxRadius (positions) {
 			var low = [Infinity, Infinity, Infinity];
 			var high = [-Infinity, -Infinity, -Infinity];
 			var i;
@@ -9610,9 +9646,13 @@ Elemenx.Component('Scene', {
 		/*
 		 * A square of a ground of noise asked of a worker (args of SceneTerrainGenerator.Piece): until it comes it is missing, as one not
 		 * made yet. What came for a ground gone, or before its roads or its field (a sketch) changed, is let go; a worker that failed leaves it to
-		 * the page.
+		 * the page. near: how far it is from the eye, its turn among those waiting for the workers (Workers, Queue); the ground
+		 * of a location before all (the eye stands on it; Regression: its squares waited behind some 230 of the globe asked high
+		 * in the flight, the ship hovered under the veil for a minute and a half), and one let go unsent once what it was asked
+		 * for is gone. The squares of a globe go as they were asked, not by near (Regression: the nearest first, those whose
+		 * pictures the card draws came one after another, and the page stood 26 s in a bufferData of the next one).
 		 */
-		function askPiece (owner, key, shape, args, made) {
+		function askPiece (owner, key, shape, args, made, near) {
 			var field = owner.Field;
 			var roads = field.Roads;
 			var asked = owner.Asked = owner.Asked || {};
@@ -9624,14 +9664,30 @@ Elemenx.Component('Scene', {
 
 			asked[key] = token;
 
+			/* Of a ground gone, or of one whose roads or field changed. */
+			function gone () {
+				return field.Roads !== roads || owner.Field !== field || owner !== scene.Ground && owner !== scene.Surface && owner !== scene.Horizon && !(owner.Globe && scene.Globes[owner.ID] === owner);
+			}
+
 			function given (piece) {
 				if (scene.Gone || asked[key] !== token) return false;
 
 				delete asked[key];
 
-				if (field.Roads !== roads || owner.Field !== field || owner !== scene.Ground && owner !== scene.Surface && owner !== scene.Horizon && !(owner.Globe && scene.Globes[owner.ID] === owner)) return false;
+				if (gone())
+					return false;
 
 				made(piece);
+
+				return true;
+			}
+
+			/* Let go before a worker makes it: what it would make is let go when it comes (given); asked again if wanted. */
+			function stale () {
+				if (!scene.Gone && asked[key] === token && !gone()) return false;
+
+				if (asked[key] === token)
+					delete asked[key];
 
 				return true;
 			}
@@ -9642,7 +9698,7 @@ Elemenx.Component('Scene', {
 				pool.Run('SceneTerrainGenerator', 'Piece', [shape, shared(pool, field.Options), roads ? shared(pool, roads) : null, args], function (error, piece) {
 					if (given(error ? null : piece) && piece && kept)
 						cache.Put('ground', kept, piece);
-				});
+				}, {Urgent: owner === scene.Ground, Order: isFinite(near) ? near : 0, Stale: stale});
 			}
 
 			var hot = kept ? cache.Peek('ground', kept) : undefined;
@@ -9797,7 +9853,7 @@ Elemenx.Component('Scene', {
 			}
 
 			/* The first square at once, the others of noise by a worker; each knows the height of its middle. */
-			function build (x, z, size, level) {
+			function build (x, z, size, level, near) {
 				var key = keyOf(x, z, level);
 				var ready = ground.Prefetched && !field.Roads ? ground.Prefetched[key] : null;
 
@@ -9828,7 +9884,7 @@ Elemenx.Component('Scene', {
 						var made = piece || field.Chunk(x, z, size, 32);
 
 						ground.Nodes[key] = {Mesh: renderer.Mesh(made), Wire: wired() ? renderer.Mesh({Positions: linesOf(made, false), Indices: []}, 'lines') : null, Center: [x, 0, z], Size: size, Top: Math.max(0, field.Height(x, z)), Span: spanOf(made), Error: errorOf(x, z, size), Used: ground.Frame};
-					});
+					}, near);
 
 					return;
 				}
@@ -9940,7 +9996,7 @@ Elemenx.Component('Scene', {
 			var building = window.performance.now();
 
 			missing.some(function (one) {
-				build(one.X, one.Z, one.Size, one.Level);
+				build(one.X, one.Z, one.Size, one.Level, one.Near);
 
 				return window.performance.now() - building > 4 || field.Options && terrain.Work().Waiting() > 8;
 			});
@@ -9998,7 +10054,9 @@ Elemenx.Component('Scene', {
 						terrain.Work().Run('SceneTerrainGenerator', 'Piece', ['Flat', shared(terrain.Work(), options), null, [part[0], part[1], half, 32]], function (error, piece) {
 							if (!error && piece)
 								ahead.Pieces[key] = piece;
-						});
+						}, {Stale: function () {
+							return !!scene.Gone || scene.Prefetch !== ahead;
+						}});
 					}
 
 					visit(part[0], part[1], half, level + 1);
@@ -10105,7 +10163,9 @@ Elemenx.Component('Scene', {
 				if (error || scene.Ground !== ground || ground.FloorKey !== ground.Key) return;
 
 				ground.Floor = renderer.Texture({Width: 256, Height: 256, Data: data}, {Float: true, Nearest: true});
-			});
+			}, {Stale: function () {
+				return !!scene.Gone || scene.Ground !== ground;
+			}});
 
 			return null;
 		}
@@ -11970,7 +12030,7 @@ Elemenx.Component('Scene', {
 
 			closeHorizon();
 
-			if (keep) scene.Horizon = {ID: surface.ID, Field: surface.Field, Nodes: surface.Nodes, Frame: surface.Frame, Altitude: surface.Altitude, Eye: surface.Eye, Finest: 1.5};
+			if (keep) scene.Horizon = {ID: surface.ID, Field: surface.Field, Nodes: surface.Nodes, Frame: surface.Frame, Altitude: surface.Altitude, Eye: surface.Eye, Finest: 1.5, Pixels: engine.HorizonPixels, Eager: engine.HorizonEager};
 			else destroyNodes(surface.Nodes);
 
 			scene.Surface = null;
@@ -13202,7 +13262,7 @@ Elemenx.Component('Scene', {
 			 * The faces at once, their parts by a worker; a ground that paints itself (ScenePlanet) gives each its picture, PICTURE
 			 * texels a side, its colors and its relief finer than its points (a face made at once gets it after, by a worker).
 			 */
-			function build (face, u, v, size, level) {
+			function build (face, u, v, size, level, near) {
 				var key = keyOf(face, u, v, level);
 				/*
 				 * Its picture 64 texels a side near the eye, 32 farther than three of its sides (toward the horizon, its texels as
@@ -13417,8 +13477,13 @@ Elemenx.Component('Scene', {
 
 				node.Used = surface.Frame;
 
-				/* By its distance; and finer still where its grid would show on the screen (more than 1.5 pixels from the ground). */
-				if (level < 17 && (near < field.Radius * size * 0.75 * 2.2 * (surface.Eager || 1) || near < field.Radius * size * 10 && (node.Error || 0) / Math.max(near, 1e-6) * focal > 1.5) && size * Math.PI / 4 * field.Radius > (surface.Finest || 0)) {
+				/*
+				 * By its distance; and finer still where its grid would show on the screen (more than 1.5 pixels from the ground; Pixels
+				 * of a surface: the horizon of a location, behind it and its haze, 4). Regression: as a ship hovered over a location
+				 * its horizon grew finer for minutes (180 squares, 660 and on), each some 100 KB of the card and five times that of
+				 * the GPU process: the tab past 3 GB.
+				 */
+				if (level < 17 && (near < field.Radius * size * 0.75 * 2.2 * (surface.Eager || 1) || near < field.Radius * size * 10 && (node.Error || 0) / Math.max(near, 1e-6) * focal > (surface.Pixels || 1.5)) && size * Math.PI / 4 * field.Radius > (surface.Finest || 0)) {
 					parts = [[u - half / 2, v - half / 2], [u + half / 2, v - half / 2], [u - half / 2, v + half / 2], [u + half / 2, v + half / 2]].filter(function (part) {
 						return !hidden(vectors.Normalize(terrain.Face(face, part[0], part[1])), half);
 					});
@@ -13557,6 +13622,16 @@ Elemenx.Component('Scene', {
 
 		/* How many squares of a ground of a body are kept at most beside those drawn now (forget). */
 		engine.SquaresKept = 800;
+
+		/* How many pixels the grid of a square of the horizon of a location may be off its ground before it is made finer. */
+		engine.HorizonPixels = 4;
+
+		/*
+		 * How near the eye a square of the horizon of a location is made finer, against a surface (1): half as near. Regression:
+		 * with the eye on the ground every level of fourteen was made finer as far round it as over a surface; as a ship hovered
+		 * the tree grew for minutes to some 800 squares, the tab past 3 GB.
+		 */
+		engine.HorizonEager = 0.5;
 
 		/* The clouds of a body, as low over its ground as they are from space: a layer of kilometres, in the axes of the eye. */
 		function surfaceClouds (surface, object, sun, sunColor) {

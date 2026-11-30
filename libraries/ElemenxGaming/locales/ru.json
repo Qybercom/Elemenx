@@ -165,6 +165,9 @@
 		"targets": {
 			"label": "Цели"
 		},
+		"wheel": {
+			"label": "Колесо выбора"
+		},
 		"vitals": {
 			"health": "Прочность"
 		}

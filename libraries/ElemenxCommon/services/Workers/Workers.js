@@ -4,9 +4,9 @@
  * - Pool(name, services, size) returns the workers of a name, made once: services {Service: [members] or true} names
  *   what of each Service they carry, true for all of it (Members); a Service gives the source of its members by its
  *   method Source(names); size how many
- *   (by the cores of the device, 1 to Most). Its methods: Run(service, method, args, callback(error, result)) (the
+ *   (by the cores of the device, 1 to Most). Its methods: Run(service, method, args, callback(error, result), options) (the
  *   method of the Service in a worker, on the data of args; the lists of numbers of the result come back as they
- *   are, Float32Array or Uint32Array, moved, not copied), Share(key, data) (data each worker keeps under a key, sent to
+ *   are, Float32Array or Uint32Array, moved, not copied; options of the Queue: Urgent, Order, Stale), Share(key, data) (data each worker keeps under a key, sent to
  *   each once: a method in a worker reads it by this.$Shared(key); the runs that follow see it), Waiting() (how many runs
  *   are not done), Kept() (how many of what it shares it keeps for a worker of Share made later; none once all are made), Inline() (true with no worker: the runs go at once in the page, as in Node; Share keeps nothing) and
  *   Destroy().
@@ -23,6 +23,13 @@
  *   there are first, a worker more only when it has all of them. In a worker a Service of a name is one for all the pools
  *   it carries (what one makes, a planet, is kept for the others). Regression: each pool of its own workers, a page of a
  *   planet had 16, each with a planet of its own, and its tab took 3 GB.
+ * - Queue: the jobs of all the pools wait in the page, a worker given Ahead of them at most (2: one at work, one next).
+ *   The next to go: an Urgent one (Run options), then one of the pool served the longest ago (by turns: a pool of many
+ *   jobs holds no other up), of it the lowest Order (how far what it makes is), the oldest of those. One whose Stale()
+ *   is true by then is let go unsent, its callback never called. A job sees what is shared when it goes, not when it
+ *   was asked. Regression: each job sent to a worker at once, the squares of the ground under a ship landing waited
+ *   behind some 230 squares of the globe of the flight before it, asked when the ship was high, most of them no longer
+ *   wanted.
  * In a worker, this.$Service(name) of a member is what the worker carries of that Service.
  */
 Elemenx.Service('Workers', {
@@ -36,6 +43,9 @@ Elemenx.Service('Workers', {
 
 	/* The most workers of all the pools of a page (see the header). */
 	Total: 4,
+
+	/* The most jobs a worker is given at once, the others waiting in the page (see the header). */
+	Ahead: 2,
 
 	Source: function (owner, names) {
 		function text (value) {
@@ -98,20 +108,33 @@ Elemenx.Service('Workers', {
 			+ 'onmessage = function (event) {\n'
 			+ '	var job = event.data;\n'
 			+ '	var result;\n'
-			+ '	if (job.Load !== undefined) { importScripts(job.Load); return; }\n'
+			+ '	if (job.Load !== undefined) { try { importScripts(job.Load); } catch (error) { postMessage({Failed: job.Pool, Error: String(error && error.message || error)}); } return; }\n'
 			+ '	if (job.Share !== undefined) { shared[job.Share] = job.Data; return; }\n'
 			+ '	try { result = services[job.Service][job.Method].apply(services[job.Service], job.Args); }\n'
 			+ '	catch (error) { postMessage({ID: job.ID, Error: String(error && error.message || error)}); return; }\n'
 			+ '	postMessage({ID: job.ID, Result: result}, moved(result, []));\n'
 			+ '};\n';
 
-		threads = this.ThreadsMade = {List: [], Jobs: {}, Next: 0, Url: null};
+		threads = this.ThreadsMade = {List: [], Jobs: {}, Queue: [], Next: 0, Turn: 0, Url: null};
 		threads.Url = URL.createObjectURL(new Blob([boot], {type: 'application/javascript'}));
 
 		/* A job done: told to whoever asked, the pool of it maybe given a worker more. */
 		threads.Answer = function (event) {
 			var data = event.data;
 			var job = threads.Jobs[data.ID];
+			var failed = data.Failed !== undefined ? (self.Pools || {})[data.Failed] : null;
+
+			/*
+			 * The source of a pool that a worker could not load: that pool runs in the page, the others of the worker go on.
+			 * Regression: the worker failed, and every pool it was shared by with it (the ground of a scene by a pool of broken
+			 * source) ran in the page from then on.
+			 */
+			if (failed) {
+				failed.Fail();
+
+				return;
+			}
+
 			if (!job) return;
 
 			delete threads.Jobs[data.ID];
@@ -120,8 +143,80 @@ Elemenx.Service('Workers', {
 
 			job.Pool.Done(job);
 
+			threads.Pump();
+
 			if (data.Error !== undefined) job.Callback(new Error(data.Error));
 			else job.Callback(null, data.Result);
+		};
+
+		/*
+		 * The jobs waiting in the page given to the workers free of them, Ahead to each at most (see the header): the urgent
+		 * first, then those of the pool served the longest ago, the lowest Order of it, the oldest of those. One no longer
+		 * wanted (Stale) is let go unsent.
+		 */
+		threads.Pump = function () {
+			var most = Math.max(1, Number(self.Ahead) || 2);
+
+			threads.List.forEach(function (thread) {
+				var job;
+
+				while (thread.Waiting < most) {
+					job = threads.Pick(thread);
+
+					if (!job) return;
+
+					threads.Send(thread, job);
+				}
+			});
+		};
+
+		/* Whether a job goes to a worker before another (Pick). */
+		function before (one, other) {
+			if (one.Urgent !== other.Urgent) return one.Urgent;
+
+			if (one.Pool !== other.Pool)
+				return one.Pool.Served() < other.Pool.Served();
+
+			if (one.Order !== other.Order)
+				return one.Order < other.Order;
+
+			return one.ID < other.ID;
+		}
+
+		threads.Pick = function (thread) {
+			var queue = threads.Queue;
+			var best = null;
+			var i;
+
+			for (i = 0; i < queue.length; i++) {
+				var job = queue[i];
+
+				if (job.Stale && job.Stale()) {
+					queue.splice(i--, 1);
+
+					job.Pool.Dropped(job);
+
+					continue;
+				}
+
+				if (job.Serves(thread) && (!best || before(job, best)))
+					best = job;
+			}
+
+			if (best)
+				queue.splice(queue.indexOf(best), 1);
+
+			return best;
+		};
+
+		threads.Send = function (thread, job) {
+			job.Thread = thread;
+			threads.Jobs[job.ID] = job;
+			thread.Waiting++;
+
+			job.Pool.Sent(job);
+
+			thread.Worker.postMessage({ID: job.ID, Service: job.Service, Method: job.Method, Args: job.Args});
 		};
 
 		/* A worker that cannot run (a page that forbids them): the pools of it run in the page from then on. */
@@ -178,6 +273,9 @@ Elemenx.Service('Workers', {
 		/* The workers of the page it has, the first ones its runs go to. */
 		var mine = [];
 		var waiting = 0;
+		/* Its jobs waiting in the page (the Queue of the workers), and when it was last given one to a worker (Pick). */
+		var queued = 0;
+		var served = 0;
 		/* What it shares (Share), sent again to a worker it is given later; the source of what it carries. */
 		var kept = {};
 		var url = null;
@@ -234,7 +332,7 @@ Elemenx.Service('Workers', {
 
 			thread.Pools[name] = true;
 
-			thread.Worker.postMessage({Load: url});
+			thread.Worker.postMessage({Load: url, Pool: name});
 
 			Object.keys(kept).forEach(function (key) {
 				thread.Worker.postMessage({Share: key, Data: kept[key]});
@@ -264,10 +362,36 @@ Elemenx.Service('Workers', {
 			}
 		}
 
+		/* Whether a worker is one it gives work to (Pick). */
+		function serves (thread) {
+			var index = mine.indexOf(thread);
+
+			return index >= 0 && index < active;
+		}
+
+		/* Its jobs waiting in the page, taken out of the Queue of the workers. */
+		function unqueue () {
+			var left = threads.Queue.filter(function (job) {
+				return job.Pool === pool;
+			});
+
+			threads.Queue = threads.Queue.filter(function (job) {
+				return job.Pool !== pool;
+			});
+
+			queued = 0;
+
+			return left;
+		}
+
 		pool = {
-			Run: function (service, method, args, callback) {
-				var job = {ID: 0, Service: service, Method: method, Args: args || [], Callback: callback || function () {}, Pool: pool};
-				var thread;
+			/*
+			 * options: Urgent (before the jobs of every pool not urgent), Order (a number: the lower of its jobs go first, as
+			 * how far what it makes is), Stale() (true once it is no longer wanted: let go before it is sent, its callback never
+			 * called).
+			 */
+			Run: function (service, method, args, callback, options) {
+				var job = {ID: 0, Service: service, Method: method, Args: args || [], Callback: callback || function () {}, Pool: pool, Serves: serves};
 
 				if (inline) {
 					here(job);
@@ -275,17 +399,16 @@ Elemenx.Service('Workers', {
 					return;
 				}
 
-				thread = mine.slice(0, active).reduce(function (best, each) {
-					return each.Waiting < best.Waiting ? each : best;
-				});
-
 				job.ID = ++threads.Next;
-				job.Thread = thread;
-				threads.Jobs[job.ID] = job;
-				thread.Waiting++;
+				job.Urgent = !!(options && options.Urgent);
+				job.Order = options && isFinite(options.Order) ? Number(options.Order) : 0;
+				job.Stale = options && typeof options.Stale === 'function' ? options.Stale : null;
 				waiting++;
+				queued++;
 
-				thread.Worker.postMessage({ID: job.ID, Service: service, Method: method, Args: job.Args});
+				threads.Queue.push(job);
+
+				threads.Pump();
 			},
 
 			/* Data every worker keeps under a name, sent to each once: what the runs of a while share (the field of a ground). */
@@ -304,20 +427,40 @@ Elemenx.Service('Workers', {
 				});
 			},
 
-			/* A job of it done (Threads): one worker more while all it gives work to have two waiting. */
+			/*
+			 * A job of it done (Threads): one worker more while more of its jobs wait in the page than it has workers (each of
+			 * them busy, and as much again to come).
+			 */
 			Done: function () {
 				waiting--;
 
-				if (active < count && !inline && mine.slice(0, active).every(function (each) {
-					return each.Waiting >= 2;
-				})) {
+				if (active < count && !inline && queued > active) {
 					if (mine.length > active || take())
 						active++;
 				}
 			},
 
+			/* A job of it given to a worker (Threads). */
+			Sent: function () {
+				queued--;
+				served = ++threads.Turn;
+			},
+
+			/* A job of it let go unsent: no longer wanted (Stale). */
+			Dropped: function () {
+				queued--;
+				waiting--;
+			},
+
+			/* When it was last given a job to a worker: the pool served the longest ago goes first. */
+			Served: function () {
+				return served;
+			},
+
 			/* Its workers failed: its runs not done and those to come go in the page. */
 			Fail: function () {
+				var left = unqueue();
+
 				inline = true;
 				kept = {};
 
@@ -341,6 +484,14 @@ Elemenx.Service('Workers', {
 				});
 
 				mine = [];
+
+				left.forEach(function (job) {
+					waiting--;
+
+					here(job);
+				});
+
+				threads.Pump();
 			},
 
 			Waiting: function () {
@@ -363,6 +514,8 @@ Elemenx.Service('Workers', {
 
 			Destroy: function () {
 				if (threads) {
+					unqueue();
+
 					Object.keys(threads.Jobs).forEach(function (id) {
 						var job = threads.Jobs[id];
 						if (job.Pool !== pool) return;
@@ -377,6 +530,8 @@ Elemenx.Service('Workers', {
 
 						threads.Free(thread);
 					});
+
+					threads.Pump();
 				}
 
 				mine = [];

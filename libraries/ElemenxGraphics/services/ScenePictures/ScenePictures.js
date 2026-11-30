@@ -270,8 +270,11 @@ Elemenx.Service('ScenePictures', {
 
 	/*
 	 * The program of the heights of a planet (a square's grid, a texel each), made once for it: one call of the relief in it
-	 * (a shader of three would take three times as long to make). uPass 0: each texel raised (Height, Land, its plate); 1:
-	 * the points Reach km east (the left half) and north (the right) of each, near it (its plate and land of uCentre).
+	 * (a shader of three would take three times as long to make). uPass 0: each texel raised, Height, Land and half its plate
+	 * in the left half, the rest of its plate in the right; 1: the points Reach km east (the left half) and north (the right)
+	 * of each, near it (its plate and land of uCentre). One color out: regression: of two (the plate apart) ANGLE on D3D11
+	 * made the shader again at its first draw, in the thread of the card that draws all (made behind, it is made for the
+	 * first color alone): no frame for 33 s as a ship came down to 600 m in Orbit.
 	 */
 	HeightsProgram: function (renderer, planet) {
 		var source = this.Source(planet);
@@ -299,12 +302,10 @@ Elemenx.Service('ScenePictures', {
 				'uniform float uReach;',
 				'uniform sampler2D uRiver;',
 				'uniform sampler2D uCentre;',
-				'uniform sampler2D uPlate;',
 				'layout(location = 0) out vec4 outValue;',
-				'layout(location = 1) out vec4 outPlate;',
 				'void main() {',
 				'	ivec2 at = ivec2(gl_FragCoord.xy);',
-				'	int part = uPass == 1 ? at.x / uSide : 0;',
+				'	int part = at.x / uSide;',
 				'	ivec2 cell = ivec2(at.x - part * uSide, at.y);',
 				'	vec3 p = normalize(planetFace(uFace, uCorner.x + float(cell.x) * uStep, uCorner.y + float(cell.y) * uStep));',
 				'	vec4 river = texelFetch(uRiver, cell, 0);',
@@ -312,15 +313,14 @@ Elemenx.Service('ScenePictures', {
 				'	vec3 q = p;',
 				'	if (uPass == 1) {',
 				'		vec4 a = texelFetch(uCentre, cell, 0);',
-				'		vec4 b = texelFetch(uPlate, cell, 0);',
+				'		vec4 b = texelFetch(uCentre, ivec2(cell.x + uSide, cell.y), 0);',
 				'		centre.Height = a.x; centre.Land = a.y; centre.Tectonic = vec4(a.z, a.w, b.x, b.y);',
 				'		vec3 east = abs(p.y) > 0.9999 ? vec3(0.0, 0.0, -1.0) : normalize(cross(vec3(0.0, 1.0, 0.0), p));',
 				'		vec3 north = normalize(cross(p, east));',
 				'		q = normalize(p + (part == 0 ? east : north) * (uReach / cRadius));',
 				'	}',
 				'	Raised made = planetRaise(q, river.xyz, river.w, uPass == 1, centre);',
-				'	outValue = vec4(made.Height, made.Land, made.Tectonic.x, made.Tectonic.y);',
-				'	outPlate = vec4(made.Tectonic.z, made.Tectonic.w, 0.0, 0.0);',
+				'	outValue = uPass == 0 && part == 1 ? vec4(made.Tectonic.z, made.Tectonic.w, 0.0, 0.0) : vec4(made.Height, made.Land, made.Tectonic.x, made.Tectonic.y);',
 				'}'
 			].join('\n'), true)};
 
@@ -329,8 +329,9 @@ Elemenx.Service('ScenePictures', {
 
 	/*
 	 * The heights of a square drawn by the card, its targets kept for what reads them after (Picture): {Side, Margin, Step,
-	 * Corner, Centre (Height, Land, its plate), Plate, Beside (the heights east, the left half, and north, the right), River
-	 * (the texture of its rivers), Quad, Destroy()}; null for a planet no shader is made of.
+	 * Corner, Target (two squares wide: Height, Land, its plate in the left, the rest of its plate in the right), Beside (the
+	 * heights east, the left half, and north, the right), River (the texture of its rivers), Quad, Destroy()}; null for a
+	 * planet no shader is made of.
 	 */
 	Raise: function (renderer, field, square, given) {
 		var planet = field.Planet;
@@ -372,21 +373,21 @@ Elemenx.Service('ScenePictures', {
 		made.Quad = renderer.Mesh({Positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], Indices: [0, 1, 2, 0, 2, 3]});
 		/* Its targets kept for the next square of the size (made once: a target a square was most of what a picture cost the page). */
 		made.Target = this.Kept(renderer, 'centre:' + side, function () {
-			return renderer.Target(side, side, {Exact: true, Colors: 2});
+			return renderer.Target(side * 2, side, {Exact: true});
 		});
 		made.Beside = this.Kept(renderer, 'beside:' + side, function () {
-			return renderer.Target(side * 2, side, {Exact: true, Colors: 2});
+			return renderer.Target(side * 2, side, {Exact: true});
 		});
 
 		made.Target.Begin();
 
-		renderer.Draw(made.Quad, program, {uFace: face, uPass: 0, uSide: side, uCorner: corner, uStep: step, uReach: 0.3, uRiver: made.River, uCentre: made.River, uPlate: made.River}, {Depth: false, DepthWrite: false, Cull: 'none'});
+		renderer.Draw(made.Quad, program, {uFace: face, uPass: 0, uSide: side, uCorner: corner, uStep: step, uReach: 0.3, uRiver: made.River, uCentre: made.River}, {Depth: false, DepthWrite: false, Cull: 'none'});
 
 		made.Target.End();
 
 		made.Beside.Begin();
 
-		renderer.Draw(made.Quad, program, {uFace: face, uPass: 1, uSide: side, uCorner: corner, uStep: step, uReach: 0.3, uRiver: made.River, uCentre: made.Target.Textures[0], uPlate: made.Target.Textures[1]}, {Depth: false, DepthWrite: false, Cull: 'none'});
+		renderer.Draw(made.Quad, program, {uFace: face, uPass: 1, uSide: side, uCorner: corner, uStep: step, uReach: 0.3, uRiver: made.River, uCentre: made.Target.Textures[0]}, {Depth: false, DepthWrite: false, Cull: 'none'});
 
 		made.Beside.End();
 
@@ -444,12 +445,12 @@ Elemenx.Service('ScenePictures', {
 				for (j = 0; j < side * side; j++) {
 					var row = Math.floor(j / side);
 					var column = j - row * side;
-					var height = centre[j * 4];
+					var height = centre[(row * side * 2 + column) * 4];
 					var east = near[(row * side * 2 + column) * 4];
 					var north = near[(row * side * 2 + side + column) * 4];
 
 					made.Height[j] = height;
-					made.Land[j] = centre[j * 4 + 1];
+					made.Land[j] = centre[(row * side * 2 + column) * 4 + 1];
 					/* How steep, as Slope of ScenePlanet: none over the sea. */
 					made.Slope[j] = height <= 0 ? 0 : Math.sqrt((east - height) * (east - height) + (north - height) * (north - height)) / 300;
 				}
@@ -581,7 +582,8 @@ Elemenx.Service('ScenePictures', {
 	 * (uCentre: Height, Land; uBeside: the heights east and north of each, for its slope), of what the page finds of each
 	 * texel (uRivers: river Far, Flow, its channel, its valley; uDwelt: fields and houses round the settlements, their Use,
 	 * the kind; uArid: its sand and its stone, a highway Far), the four pictures of bytes: Color (and Water), Normal (and
-	 * Trees), Use (Farm, Built, the kind, Dune), and Snow, Closed, the land (its index, 255 none).
+	 * Trees), Use (Farm, Built, the kind, Dune), and Snow, Closed, the land (its index, 255 none): one of them a draw (uOut
+	 * 0 to 3), as one color out is all ANGLE on D3D11 makes behind what is drawn (see HeightsProgram).
 	 */
 	PictureProgram: function (renderer, planet) {
 		var source = this.Source(planet);
@@ -629,10 +631,8 @@ Elemenx.Service('ScenePictures', {
 			'uniform sampler2D uRivers;',
 			'uniform sampler2D uDwelt;',
 			'uniform sampler2D uArid;',
-			'layout(location = 0) out vec4 outColor;',
-			'layout(location = 1) out vec4 outNormal;',
-			'layout(location = 2) out vec4 outUse;',
-			'layout(location = 3) out vec4 outMore;',
+			'uniform int uOut;',
+			'layout(location = 0) out vec4 outPicture;',
 			'float heightAt(ivec2 g) { return texelFetch(uCentre, clamp(g, ivec2(0), ivec2(uSide - 1)), 0).x; }',
 			'vec3 pointAt(ivec2 g) { return normalize(planetFace(uFace, uCorner.x + float(g.x) * uStep, uCorner.y + float(g.y) * uStep)); }',
 			'vec3 lifted(ivec2 g) { return pointAt(g) * (cRadius + max(0.0, heightAt(g)) / 1000.0); }',
@@ -705,10 +705,10 @@ Elemenx.Service('ScenePictures', {
 			'	float Woods = land && biome >= 0 ? planetWoods(biome, height, slope, Celsius) : 0.0;',
 			'	float R; float G; float B; float Water; float Trees; float Dune; float Snow;',
 			look.Calls,
-			'	outColor = vec4(clamp(R, 0.0, 1.0), clamp(G, 0.0, 1.0), clamp(B, 0.0, 1.0), clamp(Water, 0.0, 1.0));',
-			'	outNormal = vec4(made * 0.5 + 0.5, clamp(Trees, 0.0, 1.0));',
-			'	outUse = vec4(clamp(Farm, 0.0, 1.0), clamp(Built, 0.0, 1.0), dwelt.z, clamp(Dune, 0.0, 1.0));',
-			'	outMore = vec4(clamp(Snow, 0.0, 1.0), min(1.0, closure(g)), biome >= 0 ? float(biome) / 255.0 : 1.0, 1.0);',
+			'	if (uOut == 0) outPicture = vec4(clamp(R, 0.0, 1.0), clamp(G, 0.0, 1.0), clamp(B, 0.0, 1.0), clamp(Water, 0.0, 1.0));',
+			'	else if (uOut == 1) outPicture = vec4(made * 0.5 + 0.5, clamp(Trees, 0.0, 1.0));',
+			'	else if (uOut == 2) outPicture = vec4(clamp(Farm, 0.0, 1.0), clamp(Built, 0.0, 1.0), dwelt.z, clamp(Dune, 0.0, 1.0));',
+			'	else outPicture = vec4(clamp(Snow, 0.0, 1.0), min(1.0, closure(g)), biome >= 0 ? float(biome) / 255.0 : 1.0, 1.0);',
 			'}'
 		].join('\n'), true)};
 
@@ -769,7 +769,7 @@ Elemenx.Service('ScenePictures', {
 		var sides = given || null;
 		var raised;
 		var textures;
-		var target;
+		var targets;
 		var got = [];
 		var count = 0;
 
@@ -785,18 +785,23 @@ Elemenx.Service('ScenePictures', {
 		textures = ['Rivers', 'Dwelt', 'Arid'].map(function (key) {
 			return renderer.Texture({Width: n, Height: n, Data: sides[key]}, {Float: true, Nearest: true});
 		});
-		target = keep ? renderer.Target(n, n, {Colors: 4}) : this.Kept(renderer, 'picture:' + n, function () {
-			return renderer.Target(n, n, {Colors: 4});
+		/* A target a picture (one color out a draw: see PictureProgram). */
+		targets = [0, 1, 2, 3].map(function (index) {
+			return keep ? renderer.Target(n, n) : self.Kept(renderer, 'picture:' + n + ':' + index, function () {
+				return renderer.Target(n, n);
+			});
 		});
 
-		target.Begin();
+		targets.forEach(function (target, index) {
+			target.Begin();
 
-		renderer.Draw(raised.Quad, program, {uFace: square[0], uMargin: raised.Margin, uSide: raised.Side, uCorner: raised.Corner, uStep: raised.Step, uTexel: raised.Step * Math.PI / 4 * field.Radius, uKm: Math.PI / 4 * field.Radius, uRelief: planet.Shader().Relief, uCentre: raised.Target.Textures[0], uBeside: raised.Beside.Textures[0], uRivers: textures[0], uDwelt: textures[1], uArid: textures[2]}, {Depth: false, DepthWrite: false, Cull: 'none'});
+			renderer.Draw(raised.Quad, program, {uOut: index, uFace: square[0], uMargin: raised.Margin, uSide: raised.Side, uCorner: raised.Corner, uStep: raised.Step, uTexel: raised.Step * Math.PI / 4 * field.Radius, uKm: Math.PI / 4 * field.Radius, uRelief: planet.Shader().Relief, uCentre: raised.Target.Textures[0], uBeside: raised.Beside.Textures[0], uRivers: textures[0], uDwelt: textures[1], uArid: textures[2]}, {Depth: false, DepthWrite: false, Cull: 'none'});
 
-		target.End();
+			target.End();
+		});
 
-		[0, 1, 2, 3].forEach(function (index) {
-			target.Read(index, function (error, data) {
+		targets.forEach(function (target, index) {
+			target.Read(0, function (error, data) {
 				got[index] = error || data;
 				count++;
 
@@ -832,13 +837,19 @@ Elemenx.Service('ScenePictures', {
 			}
 
 			if (made && keep) {
-				made.Textures = target.Textures;
+				made.Textures = targets.map(function (target) {
+					return target.Textures[0];
+				});
 				made.Release = function () {
-					target.Destroy();
+					targets.forEach(function (target) {
+						target.Destroy();
+					});
 				};
 			}
 			else if (keep) {
-				target.Destroy();
+				targets.forEach(function (target) {
+					target.Destroy();
+				});
 			}
 
 			callback(failed || null, made);

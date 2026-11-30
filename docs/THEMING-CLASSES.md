@@ -1016,6 +1016,16 @@ The classes the game components share, and the modifier `game` of `elemenx-windo
 - `elemenx-game-target-name`
 - `elemenx-game-targets`
 
+## GameWheel
+
+- `elemenx-game-wheel`
+- `elemenx-game-wheel-back`
+- `elemenx-game-wheel-face`
+- `elemenx-game-wheel-item`: `active`
+- `elemenx-game-wheel-middle`
+- `elemenx-game-wheel-rings`
+- `elemenx-game-wheel-sector`: `active`, `chosen`, `outer`
+
 ## GameDialogue
 
 - `elemenx-game-dialogue`

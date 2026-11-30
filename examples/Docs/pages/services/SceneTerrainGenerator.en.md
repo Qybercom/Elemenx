@@ -96,4 +96,4 @@ The same functions run in Node: they read no page.
 - [asks first for the squares of a cave under a mountain the eye is in, before the low ground round the mountain](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ground-lod.test.js#L146) — `tests/regression/ground-lod.test.js`
 - [asks for as many squares a frame as the workers take, however long the walk over them took](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ground-lod.test.js#L198) — `tests/regression/ground-lod.test.js`
 
-+76 more in the same files
++77 more in the same files

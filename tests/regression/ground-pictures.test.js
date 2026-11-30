@@ -128,6 +128,16 @@ describe('Regression: the pictures of the ground of a planet worked out by the c
 		expect(pictures.Ready(renderer, field.Planet)).toBe(true);
 	});
 
+	/*
+	 * Regression: the program of the heights wrote two colors (the plate apart), the one of the picture four; ANGLE on D3D11
+	 * makes a program behind what is drawn for its first color alone, so it made their shaders again at their first draw,
+	 * in the thread of the card that draws all: no frame for 33 s as a ship came down in Orbit. One color out each.
+	 */
+	it('makes the programs of the heights and of the picture of one color out each', function () {
+		expect(pictures.HeightsProgram(renderer, field.Planet).Outputs).toBe(1);
+		expect(pictures.PictureProgram(renderer, field.Planet).Outputs).toBe(1);
+	});
+
 	/* Contract: a scene draws the pictures of a planet by the card (GroundPictures, true by default) of a body it warmed; false: by the workers alone. */
 	it('draws its ground by the card (GroundPictures, true by default) once the programs of a body warmed are made', async function () {
 		var ready = null;

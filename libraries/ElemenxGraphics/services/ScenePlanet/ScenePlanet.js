@@ -3965,8 +3965,22 @@ Elemenx.Service('ScenePlanet', {
 		var side = n + 2;
 		var texel = step * Math.PI / 4 * field.Radius;
 		var heights = new Float32Array(side * side);
-		var points = new Array(side * side);
-		var samples = new Array(n * n);
+		/* The direction of each point, by threes. */
+		var points = new Float64Array(side * side * 3);
+		/*
+		 * Of the sample of each texel, what its picture takes, in numbers (its land 1 or 0, how wet and warm, its desert, the
+		 * colors of its land and of its sea, its woods, its biome): made as it is sampled, not kept. Regression: the samples
+		 * of all its texels kept (their plates, winds, lands mixed) to the end of a square were old to the workers' heaps by
+		 * then, some 0.5 GB of them a landing in Orbit, a heap of hundreds of megabytes before it was swept.
+		 */
+		var landed = new Uint8Array(n * n);
+		var wet = new Float64Array(n * n);
+		var warm = new Float64Array(n * n);
+		var deserts = new Float64Array(n * n * 3);
+		var tints = new Float64Array(n * n * 6);
+		var wooded = new Float64Array(n * n);
+		var biomes = new Uint8Array(n * n);
+		var named = [];
 		/* The slope of each texel (Slope of the planet, of 300 metres), right after its sample: of what that raised. */
 		var slopes = new Float32Array(n * n);
 		var color = new Uint8Array(n * n * 4);
@@ -3992,25 +4006,6 @@ Elemenx.Service('ScenePlanet', {
 			return t * t * (3 - 2 * t);
 		}
 
-		/* The heights a texel round each, one more round the square for its slopes; the samples of its own texels. */
-		for (k = -1; k <= n; k++) {
-			for (i = -1; i <= n; i++) {
-				var direction = unit(terrain.Face(face, cu - extent / 2 + i * step, cv - extent / 2 + k * step));
-				var at = (k + 1) * side + i + 1;
-
-				points[at] = direction;
-
-				if (i >= 0 && k >= 0 && i < n && k < n) {
-					samples[k * n + i] = planet.Sample(direction);
-					heights[at] = samples[k * n + i].Elevation;
-					slopes[k * n + i] = planet.Slope(direction, 0.3);
-				}
-				else {
-					heights[at] = planet.Elevation(direction);
-				}
-			}
-		}
-
 		/*
 		 * How much of the land trees cover, 0 to 1, by the rules its biome sows them by (Scatter of SceneBiomes): each rule of
 		 * trees as much as its Cover and its Density, none where it is steeper than they grow or higher than they may; snow
@@ -4022,6 +4017,63 @@ Elemenx.Service('ScenePlanet', {
 		(planet.Lands || []).forEach(function (land) {
 			lands[land.Name] = land;
 		});
+
+		/* The heights a texel round each, one more round the square for its slopes; what the picture takes of the samples of its own texels. */
+		for (k = -1; k <= n; k++) {
+			for (i = -1; i <= n; i++) {
+				var direction = unit(terrain.Face(face, cu - extent / 2 + i * step, cv - extent / 2 + k * step));
+				var at = (k + 1) * side + i + 1;
+
+				points[at * 3] = direction[0];
+				points[at * 3 + 1] = direction[1];
+				points[at * 3 + 2] = direction[2];
+
+				if (i >= 0 && k >= 0 && i < n && k < n) keep(k * n + i, at, direction);
+				else heights[at] = planet.Elevation(direction);
+			}
+		}
+
+		/* What the picture takes of the sample of a texel (j: its index, at: of its point), its slope right after it. */
+		function keep (j, at, direction) {
+			var sample = planet.Sample(direction);
+			var height;
+			var arid;
+			var land;
+			var sea;
+			var index;
+
+			/* Its height as the grid keeps it (a float): the same as its neighbours read. */
+			heights[at] = sample.Elevation;
+			height = heights[at];
+			slopes[j] = planet.Slope(direction, 0.3);
+			arid = self.Arid(sample, field.Radius);
+			land = self.Color(planet, Object.assign({}, sample, {Land: true, Elevation: Math.max(0, height), Celsius: 20, Pictured: true}), 'relief', 1);
+			sea = self.Color(planet, Object.assign({}, sample, {Land: false, Elevation: Math.min(-1, height), Celsius: 20, Pictured: true}), 'relief', 1);
+			landed[j] = sample.Land ? 1 : 0;
+			wet[j] = sample.Moisture;
+			warm[j] = sample.Celsius;
+			deserts[j * 3] = arid.Dry;
+			deserts[j * 3 + 1] = arid.Erg;
+			deserts[j * 3 + 2] = arid.Stone;
+			tints[j * 6] = land[0];
+			tints[j * 6 + 1] = land[1];
+			tints[j * 6 + 2] = land[2];
+			tints[j * 6 + 3] = sea[0];
+			tints[j * 6 + 4] = sea[1];
+			tints[j * 6 + 5] = sea[2];
+			wooded[j] = woods(sample, height, slopes[j]);
+
+			/* The biome of each texel (Biomes: an index into Lands, 255 none): which trees its woods are of (PatchThings). */
+			index = sample.Biome ? named.indexOf(sample.Biome) : -1;
+
+			if (sample.Biome && index === -1 && named.length < 255) {
+				named.push(sample.Biome);
+
+				index = named.length - 1;
+			}
+
+			biomes[j] = index === -1 ? 255 : index;
+		}
 
 		function woods (sample, height, slope) {
 			var land = lands[sample.Biome];
@@ -4051,7 +4103,7 @@ Elemenx.Service('ScenePlanet', {
 		function lifted (at) {
 			var r = field.Radius + Math.max(0, heights[at]) / 1000;
 
-			return [points[at][0] * r, points[at][1] * r, points[at][2] * r];
+			return [points[at * 3] * r, points[at * 3 + 1] * r, points[at * 3 + 2] * r];
 		}
 
 		/*
@@ -4087,14 +4139,15 @@ Elemenx.Service('ScenePlanet', {
 			return top + (bottom - top) * sy;
 		}
 
-		function dwelt (up, x, y, sample, slope, height) {
+		/* The texel t: its land, how wet and warm of its sample. */
+		function dwelt (up, x, y, t, slope, height) {
 			var towns = nearTowns || (planet.Towns ? planet.Towns(up) : []);
 			var built = 0;
 			var farm = 0;
 			var kind = 'village';
 			var j;
 
-			if (!sample.Land || height <= 0)
+			if (!landed[t] || height <= 0)
 				return {Built: 0, Farm: 0, Kind: kind};
 
 			for (j = 0; j < towns.length; j++) {
@@ -4118,7 +4171,7 @@ Elemenx.Service('ScenePlanet', {
 				farm = Math.max(farm, 1 - smooth(0.5, 1, far / fields + rag));
 			}
 
-			farm *= (1 - smooth(0.07, 0.16, slope)) * smooth(0.18, 0.32, sample.Moisture) * smooth(0, 7, sample.Celsius) * (1 - built);
+			farm *= (1 - smooth(0.07, 0.16, slope)) * smooth(0.18, 0.32, wet[t]) * smooth(0, 7, warm[t]) * (1 - built);
 
 			return {Built: built * (1 - smooth(0.2, 0.35, slope)), Farm: farm, Kind: kind};
 		}
@@ -4189,8 +4242,8 @@ Elemenx.Service('ScenePlanet', {
 		for (k = 0; k < n; k++) {
 			for (i = 0; i < n; i++) {
 				var at = (k + 1) * side + i + 1;
-				var up = points[at];
-				var sample = samples[k * n + i];
+				var up = [points[at * 3], points[at * 3 + 1], points[at * 3 + 2]];
+				var t = k * n + i;
 				var height = heights[at];
 				var dx = (heights[at + 1] - heights[at - 1]) / 2;
 				var dy = (heights[at + side] - heights[at - side]) / 2;
@@ -4206,15 +4259,11 @@ Elemenx.Service('ScenePlanet', {
 				 * lower than 1 m) had water round its rim by the same rule, steep there, and none in it: rings of water.
 				 */
 				var coast = height <= 0 || heights[at + 1] <= 0 || heights[at - 1] <= 0 || heights[at + side] <= 0 || heights[at - side] <= 0;
-				/* How dry and warm: sand seas and stony plateaus where it is a desert (none where it is cold). */
-				var arid = self.Arid(sample, field.Radius);
 				var a = lifted(at + 1);
 				var b = lifted(at - 1);
 				var c = lifted(at + side);
 				var d = lifted(at - side);
 				var made = unit([(c[1] - d[1]) * (a[2] - b[2]) - (c[2] - d[2]) * (a[1] - b[1]), (c[2] - d[2]) * (a[0] - b[0]) - (c[0] - d[0]) * (a[2] - b[2]), (c[0] - d[0]) * (a[1] - b[1]) - (c[1] - d[1]) * (a[0] - b[0])]);
-				var land;
-				var sea;
 				var river;
 				var road;
 				var fx = (cu - extent / 2 + i * step) * km;
@@ -4235,13 +4284,12 @@ Elemenx.Service('ScenePlanet', {
 				 * make its color, of the graph of the far ground (blueprints/shader/ground-far: alpine meadow, rock on the steep,
 				 * deserts and basins, snow, ice, the water by the coast, the valley and the channel of a river, a highway).
 				 */
-				land = self.Color(planet, Object.assign({}, sample, {Land: true, Elevation: Math.max(0, height), Celsius: 20, Pictured: true}), 'relief', 1);
-				sea = self.Color(planet, Object.assign({}, sample, {Land: false, Elevation: Math.min(-1, height), Celsius: 20, Pictured: true}), 'relief', 1);
-				used = dwelt(up, fx, fy, sample, slope, height);
+				used = dwelt(up, fx, fy, t, slope, height);
 				roof = self.Kind(used.Kind).Roofs;
-				river = sample.Land ? planet.River(up) : null;
-				road = sample.Land ? planet.Highway(up) : null;
-				given = {Land: sample.Land ? 1 : 0, Coast: coast ? 1 : 0, Height: height, Rise: rise, Moisture: sample.Moisture, Celsius: sample.Celsius, Slope: slope, Dry: arid.Dry, Erg: arid.Erg, Stone: arid.Stone, LandR: land[0], LandG: land[1], LandB: land[2], SeaR: sea[0], SeaG: sea[1], SeaB: sea[2], Farm: used.Farm, Built: used.Built, RoofR: roof[0], RoofG: roof[1], RoofB: roof[2], River: river ? 1 : 0, Flow: river ? river.Flow : 0, Far: river ? river.Far : 0, Width: river ? self.RiverChannel(river.Flow) : 0, Plain: river ? self.RiverValley(river.Flow) : 1, StreamR: stream[0], StreamG: stream[1], StreamB: stream[2], Road: road ? 1 : 0, Along: road ? road.Far : 0, HighwayR: highway[0], HighwayG: highway[1], HighwayB: highway[2], Texel: texel, Woods: woods(sample, height, slope)};
+				river = landed[t] ? planet.River(up) : null;
+				road = landed[t] ? planet.Highway(up) : null;
+				/* How dry and warm (Dry, Erg, Stone of Arid): sand seas and stony plateaus where it is a desert (none where it is cold). */
+				given = {Land: landed[t], Coast: coast ? 1 : 0, Height: height, Rise: rise, Moisture: wet[t], Celsius: warm[t], Slope: slope, Dry: deserts[t * 3], Erg: deserts[t * 3 + 1], Stone: deserts[t * 3 + 2], LandR: tints[t * 6], LandG: tints[t * 6 + 1], LandB: tints[t * 6 + 2], SeaR: tints[t * 6 + 3], SeaG: tints[t * 6 + 4], SeaB: tints[t * 6 + 5], Farm: used.Farm, Built: used.Built, RoofR: roof[0], RoofG: roof[1], RoofB: roof[2], River: river ? 1 : 0, Flow: river ? river.Flow : 0, Far: river ? river.Far : 0, Width: river ? self.RiverChannel(river.Flow) : 0, Plain: river ? self.RiverValley(river.Flow) : 1, StreamR: stream[0], StreamG: stream[1], StreamB: stream[2], Road: road ? 1 : 0, Along: road ? road.Far : 0, HighwayR: highway[0], HighwayG: highway[1], HighwayB: highway[2], Texel: texel, Woods: wooded[t]};
 				got = {};
 
 				look.forEach(read);
@@ -4264,23 +4312,6 @@ Elemenx.Service('ScenePlanet', {
 				snow[k * n + i] = Math.round(got.Snow * 255);
 				closed[k * n + i] = Math.round(Math.min(1, closure(i, k)) * 255);
 			}
-		}
-
-		/* The biome of each texel (Biomes: an index into Lands, 255 none): which trees its woods are of (PatchThings). */
-		var biomes = new Uint8Array(n * n);
-		var named = [];
-
-		for (i = 0; i < n * n; i++) {
-			var biome = samples[i].Biome;
-			var index = biome ? named.indexOf(biome) : -1;
-
-			if (biome && index === -1 && named.length < 255) {
-				named.push(biome);
-
-				index = named.length - 1;
-			}
-
-			biomes[i] = index === -1 ? 255 : index;
 		}
 
 		return {Size: n, Color: color, Normal: normal, Use: use, Snow: snow, Closed: closed, Biomes: biomes, Lands: named};

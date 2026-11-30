@@ -596,6 +596,13 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		/* The surface it came over is the far ground round the location, drawn past it. */
 		expect(inner.Horizon.ID).toBe('terra');
 
+		/*
+		 * Regression: its squares were made finer where their grid was off the ground by 1.5 pixels, as near the eye: over a
+		 * location it grew for minutes (180 squares, 660 and on), the tab past 3 GB. Behind the location and its haze, 4.
+		 */
+		expect(engine.HorizonPixels).toBe(4);
+		expect(inner.Horizon.Pixels).toBe(engine.HorizonPixels);
+
 		inner.Looping = true;
 		inner.Rest = 0;
 
@@ -2029,7 +2036,13 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 			return Math.hypot(d[0] / l * radius - eye[0], d[1] / l * radius - eye[1], d[2] / l * radius - eye[2]) - 2 / Math.pow(2, k[3]) * Math.PI / 4 * radius * 0.71;
 		}
 
-		for (i = 0; i < 200 && Object.keys(inner.Surface.Nodes).length < 100; i++) {
+		/*
+		 * As long as its workers take, a minute at most. Regression: 200 frames (some 10 s) ended while workers that started
+		 * cold (each makes the planet first) had brought 10 squares: the small ones far were not asked yet.
+		 */
+		var begun = performance.now();
+
+		for (i = 0; performance.now() - begun < 60000 && Object.keys(inner.Surface.Nodes).length < 100; i++) {
 			inner.Rest = 0;
 			inner.Looping = true;
 
@@ -2215,5 +2228,53 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		finally {
 			pad.Destroy();
 		}
+	}, 60000);
+
+	/*
+	 * Regression: the strips of the globe of a planet (its lands, lights, climate) asked of the workers were made all the same
+	 * once its scene was gone: half a minute of them after the tests before, and the next scene waited for its ground behind
+	 * them (a test of it ran out of time). Each is let go unsent once the scene is gone.
+	 */
+	it('lets go of the work of its planet in the workers once the scene is gone', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var pool = scene.$Service('ScenePlanet').Work();
+		var run = pool.Run;
+		var asked = [];
+		var now = performance.now() + 1000;
+
+		pool.Run = function (service, method, args, done, options) {
+			asked.push(options || null);
+
+			return run.apply(this, arguments);
+		};
+
+		try {
+			await waitFor(function () {
+				inner.Rest = 0;
+				inner.Looping = true;
+
+				engine.Frame(now += 100);
+
+				inner.Looping = false;
+
+				return asked.length > 6;
+			}, 30000);
+		}
+		finally {
+			pool.Run = run;
+		}
+
+		expect(asked.length).toBeGreaterThan(6);
+		expect(asked.every(function (options) {
+			return options && typeof options.Stale === 'function' && options.Stale() === false;
+		})).toBe(true);
+
+		owned.pop().$Destroy();
+
+		expect(asked.every(function (options) {
+			return options.Stale() === true;
+		})).toBe(true);
 	}, 60000);
 });
