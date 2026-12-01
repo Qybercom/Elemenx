@@ -73,6 +73,27 @@ Elemenx.Trait('SceneLighting', {
 		var shaders = this.Clouded(this.Aired(this.LightingShaders(graphics)));
 		var blueprints = this.$Service('Blueprints');
 		var state = {Width: 0, Height: 0, Level: '', Scene: null, Bloom: [], Dark: null, Soft: null, Programs: null, Late: 0, Frames: 0, Step: 0, Screen: {}, Shaders: {}};
+
+		/*
+		 * Into another frame of the ground (Scene: Rebase): the frames before are of the view of the other, let go (one frame of
+		 * the new picture alone, not a smear of the two); the clouds drifted turned with it.
+		 */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			var now = state.Now2;
+			var drift;
+
+			state.Past = null;
+			state.PastMatrix = null;
+			state.PastEye = null;
+			state.BlurMatrix = null;
+			state.BlurEye = null;
+
+			if (now && (now.DriftX || now.DriftY)) {
+				drift = map.Way([now.DriftX || 0, 0, now.DriftY || 0]);
+				now.DriftX = drift[0];
+				now.DriftY = drift[2];
+			}
+		});
 		var levels = ['low', 'medium', 'high', 'ultra'];
 		var sets = this.LightingSets();
 		/*

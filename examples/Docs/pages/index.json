@@ -3211,6 +3211,13 @@
 					"Library": "ElemenxGraphics"
 				},
 				{
+					"ID": "SceneCanopy",
+					"Title": {
+						"en": "SceneCanopy"
+					},
+					"Library": "ElemenxGraphics"
+				},
+				{
 					"ID": "SceneCars",
 					"Title": {
 						"en": "SceneCars"

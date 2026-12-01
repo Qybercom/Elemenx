@@ -111,6 +111,18 @@ describe('Regression: what is sown casts its shadow', function () {
 		}
 	});
 
+	/*
+	 * Regression: how far SceneScatter sows on a planet was named PlantsReach too, a number of metres in the place of the km of
+	 * Scene where the trees of a surface give way to its plants: no trees of a surface drawn, their shadows drawn.
+	 */
+	it('keeps how far it sows apart of where the trees of a surface give way to its plants', async function () {
+		var scene = await mount();
+		var engine = scene.Engine();
+
+		expect(engine.PlantsReach).toEqual([0.7, 0.9]);
+		expect(engine.SowReach).toBe(1000);
+	});
+
 	/* Regression: the lamps of the things sown were made again each frame (the time in their key), the models of all the squares made again for it. */
 	it('makes the lamps of the things of a square once, and gives those within reach each frame', async function () {
 		var scene = await mount();

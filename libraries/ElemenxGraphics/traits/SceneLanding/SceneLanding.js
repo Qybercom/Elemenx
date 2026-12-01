@@ -21,8 +21,11 @@
  * X up and down, Shift faster. The view is the one round a ship in space all the way (the mouse turns it, the wheel brings it
  * near), shaking in the heat. A point of the sea has its water at level 0: the ship sets down on it.
  * The sun of a location goes as its body turns; each marker of the command says whether it is day there now.
- * A location of a planet goes on past its outline: flown over it (not on its way down to a point), the ship is in the
- * location beside, made the ground then, the ship and the view at the very point of the planet they were (seamless);
+ * A location of a planet has a ring of the cells round it (Scene: Ring), each drawn as its own ground, so the ground goes on
+ * past the outline and going over it nothing is made again. A location of a planet goes on past its outline: flown over it (not on its way down to a point), driven or walked over it
+ * (the hero on foot, in a car or a boat), the hero is in the location beside, made the ground then, and all that stands
+ * (each object of no location, its place, heading and way, the bodies of physics, what flies, the view: Scene Rebase) at
+ * the very point of the planet it was (seamless);
  * through a passage of the mode passage, behind a veil (Veiled of the scene, 0 to 1); the location ahead is made before it
  * comes, and if it is not there yet the view darkens until it is (Scene: Prepare). Past the ground of a location the
  * surface it came over is drawn as its horizon (the far ground of the body).
@@ -880,32 +883,58 @@ Elemenx.Trait('SceneLanding', {
 
 			scene.Wanted = scene.Distance = landing.Far ? landing.Far * 1000 : length * 3.2;
 
+			ringOf();
+
 			self.$Emit('location', {ID: id, Location: location, Body: body.ID});
 		}
 
 		/*
-		 * Past the outline of a location of a planet, into the cell beside: the location there becomes the ground (made of the
-		 * same planet, so it goes on as it was), the ship and the view turned into its frame by the very point of the planet
-		 * they are at: nothing seems to move. Through a passage of the mode passage it is gone to behind a veil.
+		 * Where a hero is on the ground of a location and the way it goes (metres a second, of its last step): a ship flying,
+		 * a car or a boat, or on foot.
 		 */
-		function crossStep (hero) {
+		function standing (hero, elapsed) {
+			var air = hero.Flying;
+			var at = air ? [air.At[0], air.At[2]] : hero.Car ? [hero.Car.X, hero.Car.Z] : hero.Boat ? [hero.Boat.X, hero.Boat.Z] : [number(hero.Values.X, 0), number(hero.Values.Y, 0)];
+			var last = hero.Crossed;
+			var way = air ? [air.Way[0], air.Way[2]] : last && elapsed > 0 ? [(at[0] - last[0]) / elapsed, (at[1] - last[1]) / elapsed] : [0, 0];
+
+			hero.Crossed = at;
+
+			return {At: at, Way: way};
+		}
+
+		/*
+		 * Past the outline of a location of a planet, into the cell beside: the location there becomes the ground (made of the
+		 * same planet, so it goes on as it was), all that stands on it turned into its frame by the very point of the planet
+		 * the hero is at: nothing seems to move. A ship flying, a car, a boat or a hero on foot alike. Through a passage of the
+		 * mode passage it is gone to behind a veil. Regression: only a ship flying went over; a hero on foot stood in its
+		 * location of 4 km for ever.
+		 */
+		function crossStep (hero, elapsed) {
 			var located = scene.Location;
 			var field = scene.Ground && scene.Ground.Field;
 			var air = hero.Flying;
+			var where;
 			var body;
 			var point;
 			var id;
 			var through;
 
+			ringFresh();
+
+			if (!leads(hero)) return;
+
 			/* Not on its way down to a point of this location: it may come in over the outline. */
-			if (!located || !located.Planet || !air || !field || !field.Border || located.Through || air.Plan && air.Plan.Kind === 'land') return;
+			if (!located || !located.Planet || !field || !field.Border || located.Through || air && air.Plan && air.Plan.Kind === 'land') return;
 
-			prefetch(hero);
+			where = standing(hero, elapsed);
 
-			if (field.Border.Distance(air.At[0], air.At[2]) < 30) return;
+			prefetch(hero, where);
+
+			if (field.Border.Distance(where.At[0], where.At[1]) < 30) return;
 
 			body = scene.Objects[located.Body];
-			point = latLon(located.Frame.Direction(air.At[0], air.At[2]));
+			point = latLon(located.Frame.Direction(where.At[0], where.At[1]));
 			id = self.$Service('SceneLocations').At(planetOf(body), point.Latitude, point.Longitude);
 
 			if (id === located.ID) return;
@@ -920,7 +949,7 @@ Elemenx.Trait('SceneLanding', {
 				x = side[0] + (side[2] - side[0]) * passage.At;
 				z = side[1] + (side[3] - side[1]) * passage.At;
 
-				return Math.hypot(air.At[0] - x, air.At[2] - z) < number(passage.Width, 4) / 2 + 120;
+				return Math.hypot(where.At[0] - x, where.At[1] - z) < number(passage.Width, 4) / 2 + 120;
 			})[0];
 
 			if (through) {
@@ -933,13 +962,35 @@ Elemenx.Trait('SceneLanding', {
 		}
 
 		/*
+		 * Whether the location goes with this one: the hero of the scene, or the ship it sits in or walks in (none told: any).
+		 * Regression: a ship landed (flying still, Landed) went over the outline too: the hero walked into the cell beside,
+		 * the ship left behind took the location back the next frame, and so on each frame, the view behind its veil.
+		 */
+		function leads (hero) {
+			var lead = scene.Hero ? scene.Objects[scene.Hero] : null;
+			if (!lead || lead === hero) return true;
+
+			return !!(lead.Aboard && lead.Aboard.Vehicle === hero.ID || lead.World && engine.InsideOf && engine.InsideOf(lead.World) === hero.ID);
+		}
+
+		/* A hero not of a ship flying, each frame on a ground (Scene: CrossStep). */
+		engine.CrossStep = function (elapsed) {
+			var hero = scene.Hero ? scene.Objects[scene.Hero] : null;
+			if (!hero || hero.Flying || !scene.Location) return;
+
+			crossStep(hero, elapsed);
+
+			veilStep(hero, elapsed);
+		};
+
+		/*
 		 * Near the outline and going out of it: the location it goes into made before it comes (its ground and the squares
 		 * an eye where it comes in needs, Scene: PrefetchGround), once for each.
 		 */
-		function prefetch (hero) {
+		function prefetch (hero, where) {
 			var located = scene.Location;
-			var air = hero.Flying;
-			var flat = Math.hypot(air.Way[0], air.Way[2]);
+			var flat = Math.hypot(where.Way[0], where.Way[1]);
+			var reach = Math.min(600, Math.max(150, flat * 20));
 			var body;
 			var ahead;
 			var point;
@@ -947,10 +998,11 @@ Elemenx.Trait('SceneLanding', {
 			var location;
 			var frame;
 			var at;
+			var height;
 
-			if (flat < 1 || scene.Ground.Field.Border.Distance(air.At[0], air.At[2]) < -600) return;
+			if (flat < 1 || scene.Ground.Field.Border.Distance(where.At[0], where.At[1]) < -reach) return;
 
-			ahead = [air.At[0] + air.Way[0] / flat * 600, air.At[2] + air.Way[2] / flat * 600];
+			ahead = [where.At[0] + where.Way[0] / flat * reach, where.At[1] + where.Way[1] / flat * reach];
 			point = latLon(located.Frame.Direction(ahead[0], ahead[1]));
 			body = scene.Objects[located.Body];
 			id = self.$Service('SceneLocations').At(planetOf(body), point.Latitude, point.Longitude);
@@ -960,9 +1012,10 @@ Elemenx.Trait('SceneLanding', {
 			located.Fetched = id;
 			location = self.$Service('SceneLocations').Location(planetOf(body), id);
 			frame = siteFrame(location.Place, body.Radius * 1000);
-			at = frame.Local(located.Frame.Direction(air.At[0] + air.Way[0] / flat * 250, air.At[2] + air.Way[2] / flat * 250));
+			at = frame.Local(located.Frame.Direction(where.At[0] + where.Way[0] / flat * reach * 0.4, where.At[1] + where.Way[1] / flat * reach * 0.4));
+			height = hero.Flying ? hero.Flying.At[1] : number(hero.World && hero.World[1], 0);
 
-			engine.PrefetchGround(location.World, [at[0], air.At[1], at[1]]);
+			engine.PrefetchGround(location.World, [at[0], height, at[1]]);
 		}
 
 		/* The veil of a passage: dark, then over to the location beside, then light again (by the time of the frames: a paused scene goes through too). */
@@ -998,50 +1051,28 @@ Elemenx.Trait('SceneLanding', {
 			}
 		}
 
+		/*
+		 * Over to the location of id: all that stands moved into its frame (Scene: Rebase), each point to where it is of the
+		 * planet in it, its ways and headings turned as the frame is at the point the hero is at.
+		 */
 		function relocate (hero, id) {
 			var located = scene.Location;
 			var body = scene.Objects[located.Body];
 			var location = self.$Service('SceneLocations').Location(planetOf(body), id);
 			var frame = siteFrame(location.Place, body.Radius * 1000);
 			var old = located.Frame;
-			var air = hero.Flying;
-			var at;
-			var ahead;
-			var heading;
-			var turn;
-			var c;
-			var s;
+			var at = standing(hero, 0).At;
+			var to = frame.Local(old.Direction(at[0], at[1]));
+			var north = frame.Local(old.Direction(at[0], at[1] - 50));
+			/* Its ground drawn in the ring already: it is the ground at once, nothing to wait for. */
+			var ready = !!(engine.RingShown && engine.RingShown(id));
 
-			function move (x, z) {
+			/* Each point where it is of the planet; ways and headings turned as the frame is at the hero. */
+			engine.Rebase(at, to, Math.atan2(-(north[0] - to[0]), -(north[1] - to[1])), function (x, z) {
 				return frame.Local(old.Direction(x, z));
-			}
-
-			at = move(air.At[0], air.At[2]);
-			ahead = move(air.At[0] - Math.sin(air.Heading) * 50, air.At[2] - Math.cos(air.Heading) * 50);
-			heading = Math.atan2(-(ahead[0] - at[0]), -(ahead[1] - at[1]));
-			turn = wrap(heading - air.Heading);
-			c = Math.cos(turn);
-			s = Math.sin(turn);
-
-			air.At = [at[0], air.At[1], at[1]];
-			air.Heading = heading;
-			air.Way = [air.Way[0] * c + air.Way[2] * s, air.Way[1], air.Way[2] * c - air.Way[0] * s];
-
-			if (air.Plan && air.Plan.To)
-				air.Plan.To = move(air.Plan.To[0], air.Plan.To[1]);
-
-			/* The view where it was, turned with it. */
-			[scene.Eye, scene.Camera.Position, scene.Camera.Target, scene.Target, scene.Pan, scene.From, scene.Ground && scene.Ground.Target].forEach(function (point) {
-				var moved;
-
-				if (!point || point.length < 3) return;
-
-				moved = move(point[0], point[2]);
-				point[0] = moved[0];
-				point[2] = moved[1];
 			});
 
-			scene.Yaw += turn;
+			hero.Crossed = null;
 
 			scene.Location = {ID: id, Body: body.ID, Place: location.Place, Frame: frame, Ground: located.Ground, Sun: located.Sun, Hero: located.Hero, Planet: true, Passages: location.Passages, Lit: 0};
 
@@ -1050,13 +1081,149 @@ Elemenx.Trait('SceneLanding', {
 			self.Remove(located.Ground);
 			self.Add('ground', {ID: located.Ground, World: location.World, Generated: true, Parent: null});
 
-			/* What the view needs of it made before the game goes on: behind the veil of a passage, or darker only if it keeps waiting. */
-			engine.Prepare(!located.Through);
+			/*
+			 * What the view needs of it made before the game goes on: behind the veil of a passage, or darker only if it keeps
+			 * waiting; of the ring, nothing. Regression: going on fast, the view waited for squares it never caught up with, the
+			 * loader of the scene over it.
+			 */
+			if (!ready)
+				engine.Prepare(!located.Through);
 
 			sunStep();
 
+			ringOf();
+
 			self.$Emit('location', {ID: id, Location: location, Body: body.ID});
 		}
+
+		/*
+		 * The ring made again when what makes the ground of the planet changed (its rivers, settlements or highways came: its
+		 * Stamp another), looked at every 20 steps: its cells of before have not what the location beside has now, and going over
+		 * to one the ground would be made again.
+		 */
+		function ringFresh () {
+			var located = scene.Location;
+			var body = located && located.Planet ? scene.Objects[located.Body] : null;
+			var planet;
+
+			if (!body || located.RingStamp === undefined) return;
+
+			located.RingSteps = (located.RingSteps || 0) + 1;
+
+			if (located.RingSteps % 20) return;
+
+			planet = planetOf(body);
+
+			if (planet && self.$Service('SceneLocations').Stamp(planet) !== located.RingStamp) {
+				engine.Ring(null);
+
+				ringOf();
+			}
+		}
+
+		/*
+		 * The ring round a location of a planet (Scene: Ring): the cells beside it and on its diagonals (as far as 1.6 of a cell),
+		 * the nearest first, each drawn as its own ground turned into the frame of this one, so the ground goes on past the
+		 * outline and over it nothing is made again. Their places and frames now, their Worlds when the scene first wants them.
+		 * Regression: past the outline was the far ground of the planet alone, and going over it the ground was made again.
+		 */
+		function ringOf () {
+			var located = scene.Location;
+			var body = located && scene.Objects[located.Body];
+			var planet = body && planetOf(body);
+			var locations = self.$Service('SceneLocations');
+			var planets = self.$Service('ScenePlanet');
+			var grid;
+			var cell;
+			var seen = {};
+			var ids = [];
+			var frames = {};
+			var radius;
+
+			if (!engine.Ring) return;
+
+			if (!located || !located.Planet || !planet) {
+				engine.Ring(null);
+
+				return;
+			}
+
+			located.RingStamp = locations.Stamp(planet);
+
+			grid = locations.Grid(planet);
+			cell = locations.Cell(located.ID);
+			radius = body.Radius * 1000;
+			seen[located.ID] = true;
+
+			planets.CellNeighbours(grid.Radius, grid.Size, cell).forEach(function (side) {
+				[side].concat(planets.CellNeighbours(grid.Radius, grid.Size, side)).forEach(function (other) {
+					var place;
+
+					if (seen[other.ID]) return;
+
+					seen[other.ID] = true;
+					place = planets.CellPlace(grid.Radius, other);
+
+					if (Math.acos(clamp(vectors.Dot(direction(place.Latitude, place.Longitude), located.Frame.Middle), -1, 1)) * grid.Radius > grid.Size * 1.6) return;
+
+					frames[other.ID] = {Place: place, Frame: siteFrame(place, radius)};
+
+					ids.push(other.ID);
+				});
+			});
+
+			ids.sort(function (a, b) {
+				return vectors.Dot(frames[b].Frame.Middle, located.Frame.Middle) - vectors.Dot(frames[a].Frame.Middle, located.Frame.Middle);
+			});
+
+			engine.Ring({
+				Cells: ids,
+				Sides: planets.CellNeighbours(grid.Radius, grid.Size, cell).map(function (other, index) {
+					return {To: other.ID, Line: located.Place.Sides[index]};
+				}).filter(function (side) {
+					return side.Line;
+				}),
+				Map: function (id) {
+					var frame = frames[id].Frame;
+					var middle = located.Frame.Local(frame.Middle);
+					/* Its turn where it meets this one: half way between their middles. */
+					var at = frame.Local(located.Frame.Direction(middle[0] / 2, middle[1] / 2));
+					var to = located.Frame.Local(frame.Direction(at[0], at[1]));
+					var north = located.Frame.Local(frame.Direction(at[0], at[1] - 50));
+
+					return {
+						Point: function (x, z) {
+							return located.Frame.Local(frame.Direction(x, z));
+						},
+						Back: function (x, z) {
+							return frame.Local(located.Frame.Direction(x, z));
+						},
+						Turn: Math.atan2(-(north[0] - to[0]), -(north[1] - to[1])),
+						Sides: frames[id].Place.Sides
+					};
+				},
+				World: function (id) {
+					var location = locations.Location(planet, id);
+
+					return location.Kind === 'model' ? null : location.World;
+				}
+			});
+		}
+
+		/* A ship flying over a ground into another frame of it: its place, its way, its heading, the point of its plan. */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			scene.Order.forEach(function (object) {
+				var air = object.Flying;
+				if (!air || !air.At) return;
+
+				air.At = map.Place(air.At);
+				air.Way = map.Way(air.Way);
+				air.Heading = number(air.Heading, 0) + map.Turn;
+
+				if (air.Plan && air.Plan.To)
+					air.Plan.To = map.Point(air.Plan.To);
+			});
+		});
 
 		/*
 		 * High enough over a location going up: in the air over the surface, the location let go, as fast and the way it went,
@@ -1093,6 +1260,9 @@ Elemenx.Trait('SceneLanding', {
 			placeGone(located);
 
 			scene.Location = null;
+
+			ringOf();
+
 			hero.Located = 0;
 
 			self.Remove(located.Ground);
@@ -1489,7 +1659,7 @@ Elemenx.Trait('SceneLanding', {
 			 */
 			scene.Wanted = length * (2.8 + flat / settings.Airspeed * 1.5);
 
-			crossStep(hero);
+			crossStep(hero, elapsed);
 		}
 
 		/*

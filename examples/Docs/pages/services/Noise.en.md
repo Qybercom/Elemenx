@@ -46,4 +46,4 @@ The same functions run in Node: they read no page.
 - [writes a spec as a function of a shader that gives the same numbers as the page](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxCommon/services/Noise/Noise.test.js#L203) — `libraries/ElemenxCommon/services/Noise/Noise.test.js`
 - [gives a shader what it asks of its GLSL and what that calls, once in it, its faster functions the numbers of the Kernel](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxCommon/services/Noise/Noise.test.js#L263) — `libraries/ElemenxCommon/services/Noise/Noise.test.js`
 
-+10 more in the same files
++11 more in the same files

@@ -64,6 +64,8 @@
  *   data), DataOf(key), TileName, TileDirection, TilePlace (the tiles on the faces of the cube, by equal angles) and
  *   TileValues (the samples of a tile, what PlanetData.Bake makes).
  * - Defaults and Rivers: the settings of a planet made of none and the numbers of its rivers (resources/planet).
+ * - PackCap: how many numbers of its rivers packed by the cells of its grid a planet keeps (1 500 000, 8 bytes each); past it
+ *   they are let go and made again as asked.
  *   Kind(kind): the numbers of a kind of settlement on a planet (Share, Apart, Core, Fields, Lights, Glow, Use);
  *   SurfaceType(type): the type of a surface of bodies (resources/planet/surface-types: {Shader, Giant}); Giant(type): one of
  *   gas, no ground to land on.
@@ -237,8 +239,13 @@ Elemenx.Service('ScenePlanet', {
 		 */
 		var streams = [];
 		var buckets = {};
-		/* The segments of each cell packed as numbers (Geometry.River), made once when the rivers are. */
+		/*
+		 * The segments of each cell packed as numbers (Geometry.River), made when first asked for, at most PackCap numbers of
+		 * them kept (past it all let go, made again as asked). Regression: kept for every cell, each segment in some ten of
+		 * them, half of the heap of each worker of the planet (45 MB) in orbit.
+		 */
 		var packs = {};
+		var packsSize = 0;
 		/*
 		 * The courses of its rivers: their points (a tributary's last on the river it joins), and along each point the
 		 * kilometres from its source (Along) and the phase of its bends (Phase, of their length there, as wide as it is);
@@ -357,7 +364,7 @@ Elemenx.Service('ScenePlanet', {
 						var cell = self.CellAt(1, Math.PI / 2 / 48, end);
 
 						[cell].concat(self.CellNeighbours(1, Math.PI / 2 / 48, cell)).forEach(function (near) {
-							keys[near.ID] = true;
+							keys[(near.Face * 48 + near.I) * 48 + near.J] = true;
 						});
 					});
 
@@ -377,7 +384,7 @@ Elemenx.Service('ScenePlanet', {
 
 				if (course.Points.length < 2 || course.Level[course.Level.length - 1] <= 0) return null;
 
-				(buckets[self.CellAt(1, Math.PI / 2 / 48, end).ID] || []).forEach(function (segment) {
+				(buckets[gridOf(end)] || []).forEach(function (segment) {
 					if (segment.River === index) return;
 
 					var a = segment.A;
@@ -467,19 +474,87 @@ Elemenx.Service('ScenePlanet', {
 			return segment.Record;
 		}
 
+		/*
+		 * The cell of a point in the grid of its rivers, highways and settlements (CellAt of 48 to a side of the cube), as a
+		 * number: (face * 48 + I) * 48 + J. No object, no text made for each point.
+		 */
+		function gridOf (p) {
+			var x = p[0];
+			var y = p[1];
+			var z = p[2];
+			var ax = Math.abs(x);
+			var ay = Math.abs(y);
+			var az = Math.abs(z);
+			var face;
+			var u;
+			var v;
+
+			if (ax >= ay && ax >= az) {
+				face = x > 0 ? 0 : 1;
+				u = x > 0 ? -z / ax : z / ax;
+				v = -y / ax;
+			}
+			else if (ay >= az) {
+				face = y > 0 ? 2 : 3;
+				u = x / ay;
+				v = y > 0 ? z / ay : -z / ay;
+			}
+			else {
+				face = z > 0 ? 4 : 5;
+				u = z > 0 ? x / az : -x / az;
+				v = -y / az;
+			}
+
+			return (face * 48 + Math.max(0, Math.min(47, Math.floor((Math.atan(u) * 4 / Math.PI + 1) / 2 * 48)))) * 48 + Math.max(0, Math.min(47, Math.floor((Math.atan(v) * 4 / Math.PI + 1) / 2 * 48)));
+		}
+
 		/* The segments of the cell of a point packed (Geometry.River: [count, each as recordOf]); null with none. */
 		function packOf (p) {
-			var key = self.CellAt(1, Math.PI / 2 / 48, p).ID;
+			var key = gridOf(p);
 			var found = buckets[key];
+			var pack;
+			var size;
+			var at;
+			var i;
+			var j;
+
 			if (!found)
 				return null;
 
-			if (!packs[key])
-				packs[key] = found.reduce(function (all, segment) {
-					return all.concat(recordOf(segment));
-				}, [found.length]);
+			if (packs[key])
+				return packs[key];
 
-			return packs[key];
+			/*
+			 * Of its size at once (no list grown as it is filled), a list of the heap of the worker: a Float64Array of each (its
+			 * bytes out of the heap) grew the array buffers of the tab more than it took off the heaps. Regression: of a concat
+			 * for each segment, the list made again each time (quadratic): hundreds of megabytes of garbage in the page and in
+			 * each worker of the planet in its first minute, the tab past 3 GB in orbit.
+			 */
+			size = 1;
+
+			for (i = 0; i < found.length; i++)
+				size += recordOf(found[i]).length;
+
+			if (packsSize + size > self.PackCap) {
+				packs = {};
+				packsSize = 0;
+			}
+
+			pack = new Array(size);
+			pack[0] = found.length;
+			at = 1;
+
+			for (i = 0; i < found.length; i++) {
+				var record = recordOf(found[i]);
+
+				for (j = 0; j < record.length; j++)
+					pack[at++] = record[j];
+			}
+
+			packs[key] = pack;
+			packsSize += size;
+
+			return pack;
 		}
 
 		/* The side of a segment (unit, along the ground, to the side of cross(A, B)). */
@@ -2200,6 +2275,9 @@ Elemenx.Service('ScenePlanet', {
 	 * ValleyPower (km, of the flow), Channel (km a root of the flow), Color, Highway (the colour of a highway by them).
 	 */
 	Rivers: {Width: 0.015, Bend: 11, Valley: 0.6, ValleyPower: 0.4, Channel: 0.04, Color: [0.16, 0.34, 0.58], Highway: [0.42, 0.4, 0.38]},
+
+	/* How many numbers of the rivers packed by the cells of the grid a planet keeps (8 bytes each), past it made again as asked. */
+	PackCap: 1500000,
 
 	/*
 	 * The numbers of a kind of settlement on a planet (Planet of resources/terrain/settlement-kinds, of SceneTerrainGenerator):

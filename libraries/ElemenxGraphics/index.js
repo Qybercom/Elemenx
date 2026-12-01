@@ -592,6 +592,7 @@
 	'services/ModelRoles/ModelRoles.js',
 	'services/SceneBuildingGenerator/SceneBuildingGenerator.js',
 	'services/SceneBiomes/SceneBiomes.js',
+	'services/SceneCanopy/SceneCanopy.js',
 	'services/SceneWaves/SceneWaves.js',
 	'services/SceneShowcase/SceneShowcase.js',
 	'services/SceneSower/SceneSower.js',

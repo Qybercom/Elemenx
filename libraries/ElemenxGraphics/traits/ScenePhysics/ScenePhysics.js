@@ -74,6 +74,43 @@ Elemenx.Trait('ScenePhysics', {
 			return world().Add(body);
 		}
 
+		/*
+		 * Into another frame of the ground (Scene: Rebase): each body where it was, turned, its ways and spins turned with it; a
+		 * mover where its walker now is. Regression: a mover took the jump of its walker for a way of kilometres a second and
+		 * threw what it touched.
+		 */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			Object.keys(state.Bodies).forEach(function (id) {
+				var body = state.Bodies[id];
+
+				['At', 'Was'].forEach(function (key) {
+					if (Array.isArray(body[key]))
+						body[key] = map.Place(body[key]);
+				});
+
+				['Turn', 'WasTurn'].forEach(function (key) {
+					if (Array.isArray(body[key]) && body[key].length === 4)
+						body[key] = map.Quaternion(body[key]);
+				});
+
+				['Way', 'Spin'].forEach(function (key) {
+					if (Array.isArray(body[key]))
+						body[key] = map.Way(body[key]);
+				});
+			});
+
+			Object.keys(state.Movers).forEach(function (id) {
+				var body = state.Movers[id];
+
+				body.At = map.Place(body.At);
+
+				if (Array.isArray(body.Was))
+					body.Was = map.Place(body.Was);
+
+				body.Way = [0, 0, 0];
+			});
+		});
+
 		function mover (object) {
 			var body = state.Movers[object.ID];
 			if (!body)

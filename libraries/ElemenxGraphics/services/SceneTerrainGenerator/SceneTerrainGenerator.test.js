@@ -1525,4 +1525,59 @@ describe('Contract: the heights of a ground by wasm (Compute), the very ones of 
 
 		expect(field.Height(25, 30)).toBe(plain.Height(25, 30));
 	});
+	/*
+	 * The levels of a ground agree (the geomorph of a Scene): a square of a level gone all the way to the one over it (each
+	 * vertex by its Morph) is that square's ground to a hair, on its triangles as it cuts them; its even vertices are its very
+	 * points (Morph 0). So a square gives way to its parts and back with no step. Regression: the squares of a level came over
+	 * those of the level before at once, the ground jumping by as much as their grids were apart.
+	 */
+	it('makes each square of a level go to the ground of the level over it by its Morphs, to a hair', function () {
+		var field = terrain.Flat({Size: 2000, Height: 300, Water: 0, Seed: 'levels', Compute: 'js'});
+		var extent = 400;
+		var parent = terrain.Mesh(field, 0, 0, extent, 32);
+		var side = 33;
+		var step = extent / 32;
+		var worst = 0;
+		var odd = 0;
+
+		/* The ground of the square over at x, z: of the triangle of its cell there (cut from the corner up the row and down the column). */
+		function over (x, z) {
+			var u = (x + extent / 2) / step;
+			var v = (z + extent / 2) / step;
+			var c = Math.min(31, Math.floor(u));
+			var r = Math.min(31, Math.floor(v));
+			var fu = u - c;
+			var fv = v - r;
+
+			function at (cc, rr) {
+				return parent.Positions[(rr * side + cc) * 3 + 1];
+			}
+
+			if (fu + fv <= 1)
+				return at(c, r) + (at(c + 1, r) - at(c, r)) * fu + (at(c, r + 1) - at(c, r)) * fv;
+
+			return at(c + 1, r + 1) + (at(c, r + 1) - at(c + 1, r + 1)) * (1 - fu) + (at(c + 1, r) - at(c + 1, r + 1)) * (1 - fv);
+		}
+
+		[[-100, -100], [100, -100], [-100, 100], [100, 100]].forEach(function (middle) {
+			var child = terrain.Mesh(field, middle[0], middle[1], extent / 2, 32);
+			var i;
+
+			expect(child.Morphs.length).toBe(child.Positions.length / 3);
+
+			for (i = 0; i < side * side; i++) {
+				var x = child.Positions[i * 3] + middle[0];
+				var z = child.Positions[i * 3 + 2] + middle[1];
+
+				worst = Math.max(worst, Math.abs(child.Positions[i * 3 + 1] + child.Morphs[i] - over(x, z)));
+
+				if (Math.abs(child.Morphs[i]) > 1e-3)
+					odd++;
+			}
+		});
+
+		expect(worst).toBeLessThan(1e-3);
+		/* Of hills, its own points between those of the square over it are not on its ground: they go to it. */
+		expect(odd).toBeGreaterThan(100);
+	});
 });

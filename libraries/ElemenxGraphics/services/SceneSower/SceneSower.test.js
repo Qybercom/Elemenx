@@ -95,6 +95,22 @@ describe('Contract: SceneSower, what a Scatter sows, in workers', function () {
 	});
 
 	/*
+	 * What grows wild (a rule of a land: Biome) keeps off where Wild keeps the ground free (the fields of a settlement of a
+	 * planet, its rivers), what a sketch places there all the same. Regression: the trees sown near stood where the ground
+	 * far off showed the fields of a village.
+	 */
+	it('keeps what grows wild off the ground Wild keeps free, what a sketch places there all the same', function () {
+		var keep = sower.Keeping({Areas: [], Lines: [], Wild: {Areas: [[[0, 0], [40, 0], [40, 40], [0, 40]]], Lines: [{Points: [[100, 0], [100, 40]], Reach: 5}]}}, {X: 0, Z: 0}, 48);
+		var none = sower.Keeping({Areas: [], Lines: []}, {X: 0, Z: 0}, 48);
+
+		expect(sower.Free({Biome: 'rainforest'}, 20, 20, keep)).toBe(false);
+		expect(sower.Free({Biome: 'rainforest'}, 98, 20, sower.Keeping({Wild: {Areas: [], Lines: [{Points: [[100, 0], [100, 40]], Reach: 5}]}}, {X: 96, Z: 0}, 48))).toBe(false);
+		expect(sower.Free({Biome: 'rainforest'}, 60, 20, keep)).toBe(true);
+		expect(sower.Free({ID: 'sketch-garden'}, 20, 20, keep)).toBe(true);
+		expect(sower.Free({Biome: 'rainforest'}, 20, 20, none)).toBe(true);
+	});
+
+	/*
 	 * A tree stands on its roots: where the ground slopes it is a little into it, as far as its roots reach (a twentieth of
 	 * its size, 0.6 m at most), so none of them hangs over the ground below it; on level ground as it was, a fence too.
 	 */

@@ -3703,8 +3703,37 @@
 				"Has(name)",
 				"Get(name)",
 				"Define(name, biome)",
+				"Layers(biome, name)",
 				"Check(list, field)",
 				"Village(field, options)"
+			],
+			"Sample": {}
+		},
+		{
+			"Name": "SceneCanopy",
+			"Kind": "Service",
+			"Group": "",
+			"Icon": "",
+			"Description": "A ground seen from above: grass, undergrowth and crowns of its lands over it, drawn by the card into a texture.",
+			"Props": [],
+			"Slots": [],
+			"Container": false,
+			"Children": [],
+			"Current": "",
+			"Events": [],
+			"EventDescriptions": {},
+			"Methods": [
+				"Parts(names)",
+				"Presence(rule)",
+				"Grows(names, land, x, z, place)",
+				"Draw(renderer, target, request)",
+				"Clipmap(renderer, options)",
+				"ReadGLSL(levels, out)",
+				"OverGLSL(levels)",
+				"PlanetInputs(renderer, planet, frame)",
+				"PlanetWays(planet, frame, reach)",
+				"SiteWays(site, reach)",
+				"Free(renderer, rect, size, shapes)"
 			],
 			"Sample": {}
 		},
@@ -4207,6 +4236,10 @@
 			"EventDescriptions": {},
 			"Methods": [
 				"Location(planet, id)",
+				"Owned(planet, id)",
+				"Around(planet, id)",
+				"Bordered(planet, cell, place)",
+				"Stamp(planet)",
 				"At(planet, latitude, longitude)",
 				"Open(planet, id)",
 				"Tell(planet, id, changes)",

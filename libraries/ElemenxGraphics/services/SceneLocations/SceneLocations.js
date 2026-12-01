@@ -16,6 +16,12 @@
  *   Sides ([{Side, To (the ID of the cell beside), Told (whether a location is told there), Passages}])}.
  *   Where its ground rises steep and high its sketch has caves (Caverns: up to two, a way into the rock and a hall) and its
  *   World sows what grows in them (dripstones, cave-floor, cave-crystals); a planet of Caves false has none.
+ *   Its sketch is its own and what the cells round it have (Around): on both sides of an outline the ground is one.
+ * - Owned(planet, id): what a cell has of its own, the same whichever location looks at it: {Place, Layers (its settlements,
+ *   its highways cut at its outline, its caves), Ways (the roads of them over its ground alone)}.
+ * - Around(planet, id): the sketch of a location with what the cells round it have, turned into its frame: {Sketch, Ways}.
+ * - Bordered(planet, cell, place): the outline of a location as the step Border of SceneWorld takes it.
+ * - Stamp(planet): what makes the ground of its locations what it is, as a text (Owned keeps by it).
  * - At(planet, latitude, longitude): the ID of the location of a point.
  * - Open(planet, id): the sides where a location may be added beside it (no location told there): [{Side, To}].
  * - Tell(planet, id, changes): the planet with a location told or changed (a copy); Forget(planet, id) with it gone.
@@ -28,7 +34,7 @@
 Elemenx.Service('SceneLocations', {
 	$Meta: {
 		Description: 'The locations of a planet: cells of its surface, each a scene in detail, their neighbours, passages between them and what is past their sides.',
-		Methods: ['Location(planet, id)', 'At(planet, latitude, longitude)', 'Open(planet, id)', 'Tell(planet, id, changes)', 'Forget(planet, id)', 'Passage(planet, id, passage)', 'Bake(planet, id, side, given)', 'Extent(place)', 'Kinds()', 'Beyonds()']
+		Methods: ['Location(planet, id)', 'Owned(planet, id)', 'Around(planet, id)', 'Bordered(planet, cell, place)', 'Stamp(planet)', 'At(planet, latitude, longitude)', 'Open(planet, id)', 'Tell(planet, id, changes)', 'Forget(planet, id)', 'Passage(planet, id, passage)', 'Bake(planet, id, side, given)', 'Extent(place)', 'Kinds()', 'Beyonds()']
 	},
 
 	Kinds: function () {
@@ -129,9 +135,10 @@ Elemenx.Service('SceneLocations', {
 	},
 
 	/*
-	 * The settlements of the planet (Settlements of ScenePlanet) in a location as a sketch of its ground: each an area of the
-	 * type settlement round its point (metres of the location), as large as its kind (a city 900 m across its middle, a town
-	 * 450, a village 180), within the location; undefined with none. Its outline by its ground: out of its middle every way
+	 * The settlements of the planet (Settlements of ScenePlanet) a location has as a sketch of its ground: those whose points
+	 * are in its cell, each an area of the type settlement round its point (metres of the location), as large as its kind (a
+	 * city 900 m across its middle, a town 450, a village 180), whole though it goes over the outline (the locations beside
+	 * have it too, Around); undefined with none. Its outline by its ground: out of its middle every way
 	 * as far as the land is not under the sea, nor far over or under its middle (30 m and 6% of the way), nor steeper than
 	 * 25% (on a coast, in a valley), and farther along a road through it (trunks: the sketch of Trunks), as a village along
 	 * its road is; Slope (the rise of its ground over a metre) and Contour (radians: the way along the level of it) for its
@@ -144,6 +151,8 @@ Elemenx.Service('SceneLocations', {
 		var middle = planets.Direction(place.Latitude, place.Longitude);
 		var reach = half * 2 / (this.Grid(planet).Radius * 1000);
 		var roads = trunks && trunks.Layers ? trunks.Layers[0].Items : [];
+		var grid = this.Grid(planet);
+		var own = planets.CellAt(grid.Radius, grid.Size, middle, grid.Kind).ID;
 		var items = [];
 		var site;
 
@@ -177,11 +186,14 @@ Elemenx.Service('SceneLocations', {
 
 			if (Math.acos(Math.max(-1, Math.min(1, planets.Dot(town.Point, middle)))) > reach) return;
 
+			/* Of the cell its point is in alone: one place for it, the same in every location that has it. */
+			if (planets.CellAt(grid.Radius, grid.Size, town.Point, grid.Kind).ID !== own) return;
+
 			site = site || this.$Service('SceneTerrainGenerator').Site({Options: planet, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn});
 			at = site.Local(town.Point);
 
-			/* Within the location: a large one taken in, not cut by its edge. */
-			var room = half - 60 - Math.max(Math.abs(at[0]), Math.abs(at[1]));
+			/* Within the location and the one beside: a large one whole, not cut by the outline. Regression: one by the outline was cut to 180 m. */
+			var room = half * 2 - 60 - Math.max(Math.abs(at[0]), Math.abs(at[1]));
 
 			radius = Math.min(radius, room);
 
@@ -247,9 +259,10 @@ Elemenx.Service('SceneLocations', {
 	/*
 	 * The highways of the planet (Highways of ScenePlanet: a key or the list) through a location as a sketch of its ground:
 	 * each a line of the type road (Trunk: true, Class) from where it comes into the location to where it leaves it (the
-	 * same points of the planet for the location beside), in metres of the location; undefined with none.
+	 * same points of the planet for the location beside), in metres of the location, and a little past it; exact: cut at the
+	 * outline (the location beside has the rest, Around); undefined with none.
 	 */
-	Trunks: function (planet, place) {
+	Trunks: function (planet, place, exact) {
 		var planets = this.$Service('ScenePlanet');
 		var roads = Array.isArray(planet.Highways) ? planet.Highways : planet.Highways ? planets.HighwaysOf(planet.Highways) : [];
 		var half = this.Extent(place) / 2 - 1;
@@ -340,13 +353,14 @@ Elemenx.Service('SceneLocations', {
 
 				/* Where it comes in: its point on the outline, and one past it. */
 				if (!run.length)
-					run.push.apply(run, part[2] ? [past(part[1], part[0]), part[0]] : [part[0]]);
+					run.push.apply(run, part[2] && !exact ? [past(part[1], part[0]), part[0]] : [part[0]]);
 
 				run.push(part[1]);
 
 				/* It leaves: the run ends a little past the outline. */
 				if (part[3]) {
-					run.push(past(part[0], part[1]));
+					if (!exact)
+						run.push(past(part[0], part[1]));
 
 					close();
 				}
@@ -367,6 +381,7 @@ Elemenx.Service('SceneLocations', {
 		var half = this.Extent(place) / 2;
 		var site = this.$Service('SceneTerrainGenerator').Site({Options: planet, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn});
 		var seed = this.$Service('Math').PlaceRandom(place.Latitude, place.Longitude);
+		var walls = String(planet.Seed === undefined ? this.$Service('ScenePlanet').Defaults.Seed : planet.Seed);
 		var found = [];
 		var items = [];
 		var step = half * 1.4 / 8;
@@ -420,7 +435,8 @@ Elemenx.Service('SceneLocations', {
 			var radius = 9 + random(number + 50) * 6;
 			var depth = site.Elevation(end[0], end[1]) - end[2] - 3;
 
-			items.push({ID: 'cave-' + number, Type: 'cave', Points: points, Width: 5 + random(number + 40) * 2, Rough: 0.6, Mouth: 0});
+			/* Its seed of its own (that of the ground of the planet): the same walls in every location that has it. */
+			items.push({ID: 'cave-' + number, Type: 'cave', Points: points, Width: 5 + random(number + 40) * 2, Rough: 0.6, Mouth: 0, Seed: walls + '-cave-cave-' + number});
 
 			/* Its hall only where the rock over it is thick enough to hold it. */
 			if (depth > radius + 4)
@@ -428,6 +444,242 @@ Elemenx.Service('SceneLocations', {
 		});
 
 		return items.length ? {Layers: [{ID: 'caves', Name: 'Caves', Items: items}]} : undefined;
+	},
+
+	/*
+	 * What a cell of a planet has of its own, in metres of its place, the same whichever location looks at it: {Place, Layers
+	 * (of its sketch: its settlements (Towns), its highways cut at its outline (Trunks exact), its caves (Caverns)), Ways
+	 * (the roads of them, made by the step Roads of SceneWorld over its ground alone: [{ID, Class, Points}])}. A cell told
+	 * with a World or a model of its own has none. Kept for a planet of the same Stamp, the same location told there and the
+	 * same cells told (its sides open by them). Regression: kept for the very object of a planet, one a Scene makes at each
+	 * frame, it was made again each time, a location of a ring a tenth of a second.
+	 */
+	Owned: function (planet, id) {
+		var stamp = this.Stamp(planet);
+		var planets = this.$Service('ScenePlanet');
+		var worlds = this.$Service('SceneWorld');
+		var grid = this.Grid(planet);
+		var cell = this.Cell(id);
+		var told = (planet.Locations || {})[id] || null;
+		var key = id + ':' + JSON.stringify(told) + ':' + Object.keys(planet.Locations || {}).join(',');
+		var place = planets.CellPlace(grid.Radius, cell);
+		var options = Object.assign({}, planet);
+		var kept = this.OwnedKept[stamp];
+		var trunks;
+		var layers;
+		var made;
+		var ways = [];
+
+		if (!kept) {
+			/* A few planets kept (an editor changes one at each step). */
+			if (Object.keys(this.OwnedKept).length > 3)
+				this.OwnedKept = {};
+
+			kept = this.OwnedKept[stamp] = {};
+		}
+
+		if (kept[key])
+			return kept[key];
+
+		delete options.Locations;
+		delete options.Baked;
+
+		if (told && (told.World || told.Kind === 'model')) {
+			kept[key] = {Place: place, Layers: [], Ways: []};
+
+			return kept[key];
+		}
+
+		trunks = this.Trunks(options, place, true);
+		layers = [this.Towns(options, place, trunks), trunks, this.Caverns(options, place)].filter(Boolean).map(function (sketch) {
+			return sketch.Layers[0];
+		});
+
+		/* Its roads: of its settlements, its highways and its passages, over its ground alone (no net of what is beside it). */
+		if (options.LocationRoads !== false && (layers.some(function (layer) {
+			return layer.ID === 'settlements' || layer.ID === 'trunks';
+		}) || told && (told.Passages || []).length)) {
+			made = worlds.Make(worlds.Library({Size: this.Extent(place), Planet: {Options: options, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn}, Sketch: layers.length ? {Layers: layers} : undefined, Border: this.Bordered(planet, cell, place), Roads: true}));
+
+			made.Things.forEach(function (thing) {
+				if (thing.Kind === 'road')
+					ways.push({ID: thing.ID.replace(/^world-/, ''), Class: thing.Values.Type, Points: thing.Values.Points});
+			});
+		}
+
+		kept[key] = {Place: place, Layers: layers, Ways: ways};
+
+		return kept[key];
+	},
+
+	OwnedKept: {},
+
+	/*
+	 * What makes the ground of the locations of a planet what it is, as a text: its options but its locations told and what is
+	 * baked into it (and what a field works out of them, BiomeList, ReliefSources). Its rivers, settlements and highways
+	 * come by keys once made: the same planet with them is another.
+	 */
+	Stamp: function (planet) {
+		var given = planet || {};
+
+		return JSON.stringify(given, function (key, value) {
+			return this === given && (key === 'Locations' || key === 'Baked') || key === 'BiomeList' || key === 'ReliefSources' ? undefined : value;
+		});
+	},
+
+	/*
+	 * The sketch of a location with what the cells round it have (Owned), each turned into its frame by the points of the
+	 * planet, and the rivers through it (Streams): {Sketch (undefined with none), Ways (the roads of them all)}. What is the
+	 * same point of the planet is the same in each location that has it: on both sides of an outline the ground is one.
+	 * Of the items of a cell beside, those that come near its square (their IDs of that cell: cell:item).
+	 */
+	Around: function (planet, id) {
+		var self = this;
+		var planets = this.$Service('ScenePlanet');
+		var terrain = this.$Service('SceneTerrainGenerator');
+		var grid = this.Grid(planet);
+		var cell = this.Cell(id);
+		var own = this.Owned(planet, id);
+		var place = own.Place;
+		var options = Object.assign({}, planet);
+		var middle = planets.Direction(place.Latitude, place.Longitude);
+		var reach = this.Extent(place) / 2 + 100;
+		var here = null;
+		var layers = [];
+		var named = {};
+		var ways = own.Ways.slice();
+		var seen = {};
+		var rivers;
+
+		delete options.Locations;
+		delete options.Baked;
+
+		function layer (from) {
+			if (!named[from.ID]) {
+				named[from.ID] = {ID: from.ID, Name: from.Name, Items: []};
+
+				layers.push(named[from.ID]);
+			}
+
+			return named[from.ID];
+		}
+
+		/* Whether what goes through points comes near its square: the box of them over it (a long way past a corner too). */
+		function near (points) {
+			var box = [Infinity, Infinity, -Infinity, -Infinity];
+
+			points.forEach(function (point) {
+				box = [Math.min(box[0], point[0]), Math.min(box[1], point[1]), Math.max(box[2], point[0]), Math.max(box[3], point[1])];
+			});
+
+			return box[0] < reach && box[1] < reach && box[2] > -reach && box[3] > -reach;
+		}
+
+		/* What a cell beside has, turned into this frame: a point of theirs here, what more it has ([x, z, level]) kept. */
+		function bring (other, theirs) {
+			var there = terrain.Site({Options: options, Latitude: theirs.Place.Latitude, Longitude: theirs.Place.Longitude, Turn: theirs.Place.Turn});
+
+			function moved (point) {
+				var at = here.Local(there.Direction(point[0], point[1]));
+
+				return [at[0], at[1]].concat(point.slice(2));
+			}
+
+			theirs.Layers.forEach(function (one) {
+				one.Items.forEach(function (item) {
+					var made = Object.assign({}, item);
+					var from;
+					var to;
+
+					if (item.Points)
+						made.Points = item.Points.map(moved);
+
+					if (item.At)
+						made.At = moved(item.At);
+
+					if (!near(made.Points || [made.At])) return;
+
+					/* Its way along its level, turned as its frame is to this one. */
+					if (item.Contour !== undefined && item.Points && item.Points.length) {
+						from = moved(item.Points[0]);
+						to = moved([item.Points[0][0] + Math.cos(item.Contour) * 10, item.Points[0][1] + Math.sin(item.Contour) * 10]);
+						made.Contour = Math.round(Math.atan2(to[1] - from[1], to[0] - from[0]) * 1000) / 1000;
+					}
+
+					/* A settlement is one of the planet (its ID its own); what else, of its cell. */
+					if (item.Type !== 'settlement')
+						made.ID = other.ID + ':' + item.ID;
+
+					layer(one).Items.push(made);
+				});
+			});
+
+			theirs.Ways.forEach(function (way) {
+				var points = way.Points.map(moved);
+				if (near(points))
+					ways.push({ID: other.ID + ':' + way.ID, Class: way.Class, Points: points});
+			});
+		}
+
+		rivers = this.Streams(options, place);
+
+		if (rivers)
+			layer(rivers.Layers[0]).Items = rivers.Layers[0].Items.slice();
+
+		own.Layers.forEach(function (one) {
+			layer(one).Items = layer(one).Items.concat(one.Items);
+		});
+
+		/* The cells round it: those beside and theirs, as far as one beside on a diagonal. */
+		seen[id] = true;
+
+		planets.CellNeighbours(grid.Radius, grid.Size, cell).forEach(function (side) {
+			[side].concat(planets.CellNeighbours(grid.Radius, grid.Size, side)).forEach(function (other) {
+				var at;
+				var theirs;
+
+				if (seen[other.ID]) return;
+
+				seen[other.ID] = true;
+				at = planets.CellPlace(grid.Radius, other);
+
+				if (Math.acos(Math.max(-1, Math.min(1, planets.Dot(planets.Direction(at.Latitude, at.Longitude), middle)))) * grid.Radius > grid.Size * 1.6) return;
+
+				theirs = self.Owned(planet, other.ID);
+
+				if (!theirs.Layers.length && !theirs.Ways.length) return;
+
+				here = here || terrain.Site({Options: options, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn});
+
+				bring(other, theirs);
+			});
+		});
+
+		layers = layers.filter(function (one) {
+			return one.Items.length;
+		});
+
+		return {Sketch: layers.length ? {Layers: layers} : undefined, Ways: ways};
+	},
+
+	/* The outline of a location as the step Border of SceneWorld takes it: what is past it, its passages, its sides open. */
+	Bordered: function (planet, cell, place) {
+		var planets = this.$Service('ScenePlanet');
+		var grid = this.Grid(planet);
+		var told = (planet.Locations || {})[cell.ID] || null;
+		var passages = told && told.Passages || [];
+		/* The sides with a location told beside and no passage on them: past them is that location all along, not what is past the outline. */
+		var open = [];
+
+		planets.CellNeighbours(grid.Radius, grid.Size, cell).forEach(function (other, side) {
+			var through = passages.some(function (passage) {
+				return passage.Side === side;
+			});
+			if ((planet.Locations || {})[other.ID] && !through)
+				open.push(side);
+		});
+
+		return {Points: place.Points, Sides: place.Sides, Beyond: told && told.Beyond || 'far', Passages: passages, Open: open};
 	},
 
 	/* The sketch of the ground of a location of a planet: its rivers (Streams), its settlements (Towns), its highways (Trunks) and its caves (Caverns); undefined with none. */
@@ -474,23 +726,14 @@ Elemenx.Service('SceneLocations', {
 		var options = Object.assign({}, planet);
 		var passages = told && told.Passages || [];
 		var neighbours = planets.CellNeighbours(grid.Radius, grid.Size, cell);
-		/* The sides with a location told beside and no passage on them: past them is that location all along, not what is past the outline. */
-		var open = [];
-
-		neighbours.forEach(function (other, side) {
-			var through = passages.some(function (passage) {
-				return passage.Side === side;
-			});
-			if ((planet.Locations || {})[other.ID] && !through)
-				open.push(side);
-		});
 
 		/* The ground of a location is of the planet as it is: not of the locations baked into it (its own among them). */
 		delete options.Locations;
 		delete options.Baked;
 
-		/* Its sketch (of a World not told), and with caves in it what grows in them. */
-		var sketch = told && told.World ? null : this.Sketch(options, place);
+		/* Its sketch (of a World not told) with what the cells round it have, and with caves in it what grows in them. */
+		var around = told && told.World ? null : this.Around(planet, id);
+		var sketch = around ? around.Sketch : null;
 		var caved = !!sketch && sketch.Layers.some(function (layer) {
 			return layer.ID === 'caves';
 		});
@@ -502,7 +745,7 @@ Elemenx.Service('SceneLocations', {
 			Kind: told && told.Kind || 'generated',
 			Model: told && told.Model || '',
 			Told: !!told,
-			World: told && told.World || this.$Service('SceneWorld').Library({Size: this.Extent(place), Planet: {Options: options, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn}, Sketch: sketch, Scatters: caved ? [{Kind: 'dripstones'}, {Kind: 'cave-floor'}, {Kind: 'cave-crystals'}] : undefined, Border: {Points: place.Points, Sides: place.Sides, Beyond: told && told.Beyond || 'far', Passages: passages, Open: open}, Roads: options.LocationRoads === false ? undefined : true}),
+			World: told && told.World || this.$Service('SceneWorld').Library({Size: this.Extent(place), Planet: {Options: options, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn}, Sketch: sketch, Scatters: caved ? [{Kind: 'dripstones'}, {Kind: 'cave-floor'}, {Kind: 'cave-crystals'}] : undefined, Border: this.Bordered(planet, cell, place), Roads: options.LocationRoads === false ? undefined : around ? {Ways: around.Ways} : true}),
 			Passages: passages,
 			Beyond: told && told.Beyond || 'far',
 			Sides: neighbours.map(function (other, side) {

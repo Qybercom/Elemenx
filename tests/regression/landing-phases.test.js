@@ -4,8 +4,8 @@ import { Use } from '../library.js';
 
 var owned = [];
 var golden = {
-	land: {Phases: 'transfer@5 entry@165 approach@189 hover@347 touchdown@528 landed@621 lift@642 climb@702 ascent@793 orbit@875', Hash: '37f07858:449298', Frames: 886},
-	manual: {Phases: 'manual@5 hover@86 touchdown@195 landed@291 hover@352 touchdown@460 landed@553 manual@660 space@732', Hash: 'c49d3aae:305661', Frames: 753},
+	land: {Phases: 'transfer@5 entry@165 approach@189 hover@347 touchdown@528 landed@621 lift@642 climb@702 ascent@793 orbit@875', Hash: '495ae1ca:449243', Frames: 886},
+	manual: {Phases: 'manual@5 hover@86 touchdown@195 landed@291 hover@352 touchdown@460 landed@553 manual@660 space@732', Hash: 'd8712dc3:305354', Frames: 753},
 	orbit: {Phases: 'transfer@5 orbit@165', Hash: '7e059906:54429', Frames: 236},
 	takeover: {Phases: 'transfer@5 entry@165 approach@189 manual@190 space@318', Hash: 'c93e51e8:131034', Frames: 339},
 	sea: {Phases: 'transfer@5 entry@165 approach@189 hover@342 touchdown@532 landed@625', Hash: '2c013ed2:324922', Frames: 636}
@@ -195,7 +195,9 @@ var scripts = {
  * location under it, its touchdown, up to orbit) were code alone, each number there. They are a graph of states of the
  * library (blueprints/landing/phases), each choice a transition of it, and each landing goes as the code had it, to the bit:
  * the hashes are of the code before it (a landing at a marker and a take-off, one flown by hand in and out, one to orbit,
- * one taken over on its way down, one at sea).
+ * one taken over on its way down, one at sea). Those of land and manual again 2026-11-30: a ship over the outline of a
+ * location (cells of 1 km here) is turned into the frame beside by the turn of the frame at its point (Scene: Rebase), not
+ * by its heading as before: the same phases and frames, its numbers apart in their last digits.
  */
 describe('Regression: the phases of a landing, a graph of states of the library', function () {
 	beforeAll(async function () {

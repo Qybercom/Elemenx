@@ -285,7 +285,7 @@ Elemenx.Trait('SceneScatter', {
 			var registry = self.$Service('SceneBiomes');
 			var found = null;
 
-			(field && field.Biomes && field.Options && field.Options.Biomes || []).some(function (entry) {
+			(field && field.Biomes && (field.Options && field.Options.Biomes || field.Biomes) || []).some(function (entry) {
 				var known = registry.Get(typeof entry === 'string' ? entry : entry.Biome || entry.Name);
 
 				found = typeof entry === 'object' && entry.Grass || known && known.Grass || null;
@@ -296,10 +296,14 @@ Elemenx.Trait('SceneScatter', {
 			return found;
 		}
 
-		/* The rules of the lands of a ground by their climate (Biomes): each grows only in its own land (Biome). */
-		function lands () {
-			var field = scene.Ground && scene.Ground.Field;
-			var list = field && field.Biomes && field.Options && field.Options.Biomes || [];
+		/* The rules of the lands of a ground by their climate (Biomes): each grows only in its own land (Biome); of the ground of the scene, or of a field given (a cell of the ring). */
+		function lands (given) {
+			var field = given || scene.Ground && scene.Ground.Field;
+			/*
+			 * Of its options, or (a ground of a planet: the lands of its globe) of its field. Regression: those of a planet were not
+			 * in its options, and the ground of its locations had none of what grows in them: grass alone where a rainforest was.
+			 */
+			var list = field && field.Biomes && (field.Options && field.Options.Biomes || field.Biomes) || [];
 			var registry = self.$Service('SceneBiomes');
 
 			return [].concat.apply([], list.map(function (entry) {
@@ -325,7 +329,6 @@ Elemenx.Trait('SceneScatter', {
 			var field = scene.Ground && scene.Ground.Field;
 			/* The sketch the ground is made of: the one of its World and the roads of the scene over it. */
 			var sketch = field && field.Options && field.Options.Sketch || null;
-			var terrain = self.$Service('SceneTerrainGenerator');
 			var text;
 			var made;
 
@@ -350,7 +353,24 @@ Elemenx.Trait('SceneScatter', {
 
 			if (state.SketchText === text && state.Sketched) return state.Sketched;
 
-			made = {Rules: [], Areas: [], Lines: [], Markers: []};
+			made = sketchOf(sketch);
+
+			settlements(made);
+
+			pipes.forEach(function (line) {
+				made.Lines.push(line);
+			});
+
+			state.SketchText = text;
+			state.Sketched = made;
+
+			return made;
+		}
+
+		/* What a sketch places and keeps free, of itself alone (no settlements laid out, no pipes): {Rules, Areas, Lines, Markers}. */
+		function sketchOf (sketch) {
+			var terrain = self.$Service('SceneTerrainGenerator');
+			var made = {Rules: [], Areas: [], Lines: [], Markers: []};
 
 			(sketch && sketch.Layers || []).forEach(function (layer) {
 				if (layer.Visible === false || layer.Visible === 'false') return;
@@ -396,15 +416,6 @@ Elemenx.Trait('SceneScatter', {
 					made.Rules.push(rule);
 				});
 			});
-
-			settlements(made);
-
-			pipes.forEach(function (line) {
-				made.Lines.push(line);
-			});
-
-			state.SketchText = text;
-			state.Sketched = made;
 
 			return made;
 		}
@@ -739,6 +750,25 @@ Elemenx.Trait('SceneScatter', {
 
 			if (same(key, state.Key)) return;
 
+			/*
+			 * The ground left for another (going over the outline of a location: a cell of the ring now): what it sowed kept with
+			 * it, by the rules that grow over the ground, for the ring to draw and go on with (ringPlants).
+			 */
+			if (state.Ground && state.Ground !== ground && state.Squares.length) {
+				/* What it took of the ring once (Plants) is in what it sowed now: that is what it goes on with. */
+				state.Ground.Plants = null;
+				state.Ground.Sown = {Text: JSON.stringify(state.RulesOver || []), Squares: {}, Blocked: Object.keys(state.Blocked)};
+
+				state.Squares.forEach(function (square) {
+					state.Ground.Sown.Squares[square.X + ':' + square.Z] = square;
+				});
+			}
+
+			state.Ground = ground;
+			/* Its rules that grow over the ground (those of caves are its own objects'): what it gives a cell of the ring by. */
+			state.RulesOver = rules().filter(function (rule) {
+				return !rule.Under;
+			});
 			state.Key = key;
 			state.Generation = (state.Generation || 0) + 1;
 			state.Running = 0;
@@ -769,6 +799,9 @@ Elemenx.Trait('SceneScatter', {
 				for (x = -half; x < half; x += size)
 					state.Waiting.push({X: x, Z: z, Lists: {}});
 			}
+
+			/* A ground come of a cell of the ring: what it sowed there taken as it is. */
+			ringTaken(ground);
 		}
 
 		/*
@@ -785,11 +818,31 @@ Elemenx.Trait('SceneScatter', {
 
 			made = sketched();
 			list = self.$Service('SceneSower').Compile(rules());
-
-			/* The models of the rules, and those things sown were changed to by hand. */
-			list.concat([{Shapes: Object.keys(state.Edits).map(function (key) {
+			table = modelsOf(list.concat([{Shapes: Object.keys(state.Edits).map(function (key) {
 				return state.Edits[key].Model;
-			}).filter(Boolean)}]).forEach(function (rule) {
+			}).filter(Boolean)}]));
+
+			state.Context = {Generation: state.Generation, Inline: inline, Shared: false, Data: {Key: state.Sown + ':' + state.Generation, Options: inline ? null : ground.Field.Options, Field: inline ? ground.Field : null, Roads: ground.Field.Roads || null, Kept: Object.keys(state.Kept), Rules: list, Free: {Areas: made.Areas, Lines: made.Lines, Wild: wildOf(ground.Field)}, Models: table, Size: size, Edits: state.Edits}};
+
+			return state.Context.Data;
+		}
+
+		/*
+		 * Where nothing grows wild on a ground of a place of a planet (its options Planet): the fields of its settlements, its
+		 * rivers and highways, as the clipmap of what grows far off leaves them (SceneCanopy.SiteWays). Regression: the trees
+		 * sown near stood where the ground far off showed the fields of a village.
+		 */
+		function wildOf (field) {
+			var site = field && field.Options && field.Options.Planet;
+
+			return site ? self.$Service('SceneCanopy').SiteWays(site, (field.Size || 4000) / 1000 * 0.75 + 2) : null;
+		}
+
+		/* The models of rules (their sizes and the Keys of their variants), as SceneSower takes them: {name: {Size, Keys}}, null one not known. */
+		function modelsOf (list) {
+			var table = {};
+
+			list.forEach(function (rule) {
 				[].concat(rule.Shapes || (rule.Fixed ? [] : 'pine'), (rule.Fixed || []).map(function (one) {
 					return one.Model;
 				})).forEach(function (name) {
@@ -812,9 +865,7 @@ Elemenx.Trait('SceneScatter', {
 				});
 			});
 
-			state.Context = {Generation: state.Generation, Inline: inline, Shared: false, Data: {Key: state.Sown + ':' + state.Generation, Options: inline ? null : ground.Field.Options, Field: inline ? ground.Field : null, Roads: ground.Field.Roads || null, Kept: Object.keys(state.Kept), Rules: list, Free: {Areas: made.Areas, Lines: made.Lines}, Models: table, Size: size, Edits: state.Edits}};
-
-			return state.Context.Data;
+			return table;
 		}
 
 		/* The squares of a job, as SceneSower takes them. */
@@ -877,6 +928,48 @@ Elemenx.Trait('SceneScatter', {
 		 * context of the generation sent to each worker once (Share), so a job carries its squares alone and the view is never
 		 * held up; with no worker, a few squares a frame in the page.
 		 */
+		/*
+		 * How far round the eye what grows is sown (m): on the ground of a location of a planet as far as SowReach (its lands
+		 * are thick: a rainforest of 4.5 km was two million things, the page at two frames a second, minutes of the workers),
+		 * the squares farther let go as it goes (shed); else all of the ground. Regression: named PlantsReach, it took the place
+		 * of the one of Scene (km, where the trees of a surface give way to the plants), the trees of a surface never drawn, their
+		 * shadows drawn.
+		 */
+		engine.SowReach = 1000;
+
+		function reachOf () {
+			return scene.Location && scene.Location.Planet ? engine.SowReach : Infinity;
+		}
+
+		/* How far a square is from the eye (flat, from its middle). */
+		function apart (square, eye) {
+			return Math.hypot(square.X + size / 2 - eye[0], square.Z + size / 2 - eye[2]);
+		}
+
+		/* The squares sown far past the reach given back to the waiting (their things let go), a second apart. */
+		function shed () {
+			var reach = reachOf();
+			var eye = scene.Eye;
+			if (reach === Infinity || !eye || performance.now() - (state.Shed || 0) < 1000) return;
+
+			state.Shed = performance.now();
+			state.Squares = state.Squares.filter(function (square) {
+				if (apart(square, eye) < reach * 1.4) return true;
+
+				delete state.Places[square.X + ':' + square.Z];
+
+				state.Things -= Object.keys(square.Lists).reduce(function (sum, key) {
+					return sum + square.Lists[key].Count;
+				}, 0);
+
+				state.Waiting.push({X: square.X, Z: square.Z, Lists: {}});
+
+				state.Moved = true;
+
+				return false;
+			});
+		}
+
 		function grow () {
 			var ground = scene.Ground;
 			var started = performance.now();
@@ -884,6 +977,8 @@ Elemenx.Trait('SceneScatter', {
 			var sower = self.$Service('SceneSower');
 			var pool = sower.Work();
 			var inline = pool.Inline();
+			var reach = reachOf();
+
 			if (!state.Waiting.length || !inline && state.Running >= 8) return;
 
 			/* What is sown from files, once they came. */
@@ -897,8 +992,13 @@ Elemenx.Trait('SceneScatter', {
 				return Math.abs(b.X - eye[0]) + Math.abs(b.Z - eye[2]) - Math.abs(a.X - eye[0]) - Math.abs(a.Z - eye[2]);
 			});
 
+			/* The nearest last: none farther than the reach asked. */
+			function near () {
+				return state.Waiting.length && apart(state.Waiting[state.Waiting.length - 1], eye) <= reach;
+			}
+
 			if (inline) {
-				while (state.Waiting.length && performance.now() - started < 4)
+				while (near() && performance.now() - started < 4)
 					sown(sower.Sow({Context: context(ground, true), Squares: placed([state.Waiting.pop()])}));
 
 				return;
@@ -914,8 +1014,14 @@ Elemenx.Trait('SceneScatter', {
 				state.Context.Shared = true;
 			}
 
-			while (state.Waiting.length && state.Running < 8)
-				send(pool, sower, state.Waiting.splice(Math.max(0, state.Waiting.length - 6), 6));
+			while (near() && state.Running < 8) {
+				var batch = [];
+
+				while (batch.length < 6 && near())
+					batch.push(state.Waiting.pop());
+
+				send(pool, sower, batch);
+			}
 		}
 
 		/* The six planes of a view, each [a, b, c, d] of the side a point is in when a x + b y + c z + d > 0. */
@@ -1420,7 +1526,7 @@ Elemenx.Trait('SceneScatter', {
 				cover(null);
 			}
 
-			state.Squares.forEach(function (square) {
+			state.Squares.map(ringClipped).filter(Boolean).concat(ringSquares()).forEach(function (square) {
 				if (covered[square.X + ':' + square.Z]) return;
 
 				var x = square.Center[0] - eye[0];
@@ -2031,6 +2137,342 @@ Elemenx.Trait('SceneScatter', {
 			return {Done: sown, Total: sown + left};
 		};
 
+		/*
+		 * The plants of the cells of the ring round a location (Scene: Ring): each cell sows its own squares (of its frame, as the
+		 * ground of the scene sows its own: the same things for the same square), those within RingReach of the eye and in its
+		 * outline, by the rules of its ground (its lands, what its sketch places and keeps free), in the workers, after those of
+		 * the ground of the scene. Its things are drawn in the frame of the scene (Map: places moved, turns turned), none past
+		 * its outline; the squares of the ground of the scene none past its own on a side whose cell is sown. Going over to a cell
+		 * (the ground of the scene then), its squares are taken as they are when its rules are those of the scene (prepare).
+		 * Regression: past the outline of a location the ground was bare.
+		 */
+		engine.RingReach = 1000;
+
+		/*
+		 * What a cell of the ring sows by: its rules, what is free of them, the models; looked at again at each generation of the
+		 * scene, what it sowed kept while its rules are the same (going over to a cell beside, the cells round are not sown again).
+		 */
+		function ringPlants (cell) {
+			var plants = cell.Plants;
+			var made;
+			var list;
+			var given;
+			var text;
+
+			if (plants && plants.Generation === state.Generation) return plants;
+
+			made = sketchOf(cell.Field.Options && cell.Field.Options.Sketch || null);
+			given = lands(cell.Field).concat(made.Rules).map(function (rule) {
+				return rule.Shapes && engine.PlantShape ? Object.assign({}, rule, {Shapes: [].concat(rule.Shapes).map(engine.PlantShape)}) : rule;
+			});
+			text = JSON.stringify(given);
+
+			if (plants && plants.Text === text) {
+				plants.Generation = state.Generation;
+
+				return plants;
+			}
+
+			list = self.$Service('SceneSower').Compile(given);
+
+			cell.Plants = {Generation: state.Generation, Text: text, Name: 'sow-ring:' + state.Sown + ':' + state.Generation + ':' + cell.Cell, Shared: false, Squares: {}, Asked: {}, Drawn: {}, Blocked: [], Running: 0, Data: {Key: 'ring:' + state.Sown + ':' + state.Generation + ':' + cell.Cell, Options: cell.Field.Options, Field: null, Roads: null, Kept: [], Rules: list, Free: {Areas: made.Areas, Lines: made.Lines, Wild: wildOf(cell.Field)}, Models: modelsOf(list), Size: size, Edits: {}}};
+
+			/* Of a ground of the scene before (gone over from): what it sowed by the same rules, as it is. */
+			if (cell.Sown && cell.Sown.Text === text) {
+				cell.Plants.Squares = cell.Sown.Squares;
+				cell.Plants.Blocked = cell.Sown.Blocked;
+
+				Object.keys(cell.Sown.Squares).forEach(function (key) {
+					cell.Plants.Asked[key] = true;
+				});
+			}
+
+			cell.Sown = null;
+
+			return cell.Plants;
+		}
+
+		/* The squares of the cells of the ring near the eye asked of the workers (a few jobs at once, the ground of the scene first). */
+		function ringGrow () {
+			var ring = scene.Ring;
+			var sower = self.$Service('SceneSower');
+			var pool;
+
+			if (!ring || !scene.Ground) return;
+
+			/* What each cell drawn sows by, at once (what a ground left had sown drawn by it from this frame). */
+			(ring.Drawn || []).forEach(function (one) {
+				if (one.Cell.Shown && one.Cell.Field.Border && !one.Cell.Field.Whole)
+					ringPlants(one.Cell);
+			});
+
+			/* The ground of the scene first: while its jobs are many, none (its waiting far past its reach are not of them). */
+			if (state.Running >= 6 || (state.RingRunning || 0) > 4) return;
+
+			pool = sower.Work();
+
+			if (pool.Inline()) return;
+
+			(ring.Drawn || []).forEach(function (one) {
+				var cell = one.Cell;
+				var plants;
+				var eye;
+				var half;
+				var wanted = [];
+				var reach = engine.RingReach;
+				var x;
+				var z;
+
+				if (!cell.Shown || !cell.Field.Border || cell.Field.Whole) return;
+
+				plants = ringPlants(cell);
+
+				if (plants.Running >= 2) return;
+
+				eye = cell.Map.Back(scene.Eye[0], scene.Eye[2]);
+				half = cell.Field.Size / 2;
+
+				for (z = -half + Math.floor((eye[1] - reach + half) / size) * size; z < Math.min(half, eye[1] + reach); z += size) {
+					for (x = -half + Math.floor((eye[0] - reach + half) / size) * size; x < Math.min(half, eye[0] + reach); x += size) {
+						var key = x + ':' + z;
+						var near = Math.hypot(x + size / 2 - eye[0], z + size / 2 - eye[1]);
+						if (x < -half || z < -half || near > reach || plants.Asked[key]) continue;
+
+						/* In its outline, or over it (its things past it left out when drawn). */
+						if (cell.Field.Border.Distance(x + size / 2, z + size / 2) > size * 0.75) continue;
+
+						wanted.push({X: x, Z: z, Near: near});
+					}
+				}
+
+				if (!wanted.length) return;
+
+				wanted.sort(function (a, b) {
+					return a.Near - b.Near;
+				});
+
+				wanted = wanted.slice(0, 6);
+
+				wanted.forEach(function (square) {
+					plants.Asked[square.X + ':' + square.Z] = true;
+				});
+
+				if (!plants.Shared) {
+					self.$Service('SceneTerrainGenerator').ShareGround(pool, plants.Data.Options);
+
+					pool.Share(plants.Name, plants.Data);
+
+					plants.Shared = true;
+				}
+
+				plants.Running++;
+				state.RingRunning = (state.RingRunning || 0) + 1;
+
+				/* Its counts given back once: as it comes, or as it is let go unsent (stale: no answer then). */
+				var job = {Done: false};
+
+				function over () {
+					if (job.Done) return;
+
+					job.Done = true;
+					plants.Running--;
+					state.RingRunning--;
+				}
+
+				pool.Run('SceneSower', 'Sow', [{Context: plants.Name, Squares: placed(wanted)}], function (error, result) {
+					over();
+
+					if (error || !result || cell.Plants !== plants) return;
+
+					result.Squares.forEach(function (square) {
+						plants.Squares[square.X + ':' + square.Z] = square;
+					});
+
+					plants.Blocked = plants.Blocked.concat(result.Blocked);
+					state.Fresh = true;
+				}, {Order: wanted[0].Near + 400, Stale: function () {
+					var gone = !!cell.Gone || cell.Plants !== plants || scene.Ring !== ring;
+					if (gone)
+						over();
+
+					return gone;
+				}});
+			});
+		}
+
+		/* What a list holds, only of the things a test keeps: a list as SceneSower gives it, or the same list when it keeps all. */
+		function kept (list, keep, move) {
+			var places = [];
+			var extra = [];
+			var keys = [];
+			var i;
+
+			for (i = 0; i < list.Count; i++) {
+				var at = move ? move(list.Places[i * 4], list.Places[i * 4 + 2]) : [list.Places[i * 4], list.Places[i * 4 + 2]];
+
+				if (!keep(list.Places[i * 4], list.Places[i * 4 + 2])) continue;
+
+				places.push(at[0], list.Places[i * 4 + 1], at[1], list.Places[i * 4 + 3]);
+				extra.push(list.Extra[i * 4] + (move ? move.Turn : 0), list.Extra[i * 4 + 1], list.Extra[i * 4 + 2], list.Extra[i * 4 + 3]);
+
+				if (list.Keys)
+					keys.push(list.Keys[i]);
+			}
+
+			if (!move && places.length === list.Count * 4) return list;
+
+			return {Places: new Float32Array(places), Extra: new Float32Array(extra), Count: places.length / 4, Reach: list.Reach, Keys: keys};
+		}
+
+		/*
+		 * The squares of the cells of the ring as they are drawn in the frame of the scene: each square moved by the Map of its
+		 * cell (made again when the Map is another: the scene went over to another cell), its things past its outline left out.
+		 */
+		function ringSquares () {
+			var ring = scene.Ring;
+			var list = [];
+
+			(ring && ring.Drawn || []).forEach(function (one) {
+				var cell = one.Cell;
+				var plants = cell.Plants;
+				var border = cell.Field.Border;
+				if (!plants || !cell.Shown || !border) return;
+
+				Object.keys(plants.Squares).forEach(function (key) {
+					var square = plants.Squares[key];
+					var drawn = plants.Drawn[key];
+					var c = Math.cos(cell.Map.Turn);
+					var s = Math.sin(cell.Map.Turn);
+					var middle;
+					var lists = {};
+					var move;
+
+					if (!drawn || drawn.Map !== cell.Map) {
+						middle = cell.Map.Point(square.Center[0], square.Center[2]);
+						move = function (x, z) {
+							var dx = x - square.Center[0];
+							var dz = z - square.Center[2];
+
+							return [middle[0] + dx * c + dz * s, middle[1] + dz * c - dx * s];
+						};
+						move.Turn = cell.Map.Turn;
+
+						Object.keys(square.Lists).forEach(function (name) {
+							var made = kept(square.Lists[name], function (x, z) {
+								return border.Distance(x, z) <= 0;
+							}, move);
+							if (made.Count)
+								lists[name] = made;
+						});
+
+						drawn = plants.Drawn[key] = {X: 'ring:' + cell.Cell + ':' + key, Z: '', Map: cell.Map, Center: [middle[0], square.Center[1], middle[1]], Span: square.Span, Lists: lists};
+					}
+
+					list.push(drawn);
+				});
+			});
+
+			return list;
+		}
+
+		/*
+		 * A square of the ground of the scene as drawn with a ring round it: past the sides whose cell sows (its things there the
+		 * cell's), none of its things; of its things the ones within those sides (kept with the square while they are the same).
+		 */
+		function ringClipped (square) {
+			var ring = scene.Ring;
+			var planes;
+			var name;
+			var lists;
+			var half = size / 2;
+
+			if (!ring || !ring.Clip) return square;
+
+			planes = ring.Clip.filter(function (side) {
+				var cell = ring.Cells[side.To];
+
+				return cell && cell.Shown && cell.Plants && Object.keys(cell.Plants.Squares).length;
+			}).map(function (side) {
+				return side.Plane;
+			});
+
+			if (!planes.length) return square;
+
+			/* Wholly within: as it is; wholly past one of them: none of it. */
+			if (planes.every(function (p) {
+				return p[0] * square.Center[0] + p[1] * square.Center[2] + p[2] > half * 1.5;
+			})) return square;
+
+			if (planes.some(function (p) {
+				return p[0] * square.Center[0] + p[1] * square.Center[2] + p[2] < -half * 1.5;
+			})) return null;
+
+			name = planes.map(function (p) {
+				return p.join(',');
+			}).join(';');
+
+			if (square.Clipped && square.Clipped.Name === name) return square.Clipped.Square;
+
+			lists = {};
+
+			Object.keys(square.Lists).forEach(function (key) {
+				var made = kept(square.Lists[key], function (x, z) {
+					return planes.every(function (p) {
+						return p[0] * x + p[1] * z + p[2] >= 0;
+					});
+				});
+				if (made.Count)
+					lists[key] = made;
+			});
+
+			square.Clipped = {Name: name, Square: {X: square.X, Z: square.Z, Center: square.Center, Span: square.Span, Lists: lists}};
+
+			return square.Clipped.Square;
+		}
+
+		/*
+		 * The ground of the scene come of a cell of the ring (going over its outline): its squares sown as they are, when it sows by
+		 * the same rules now (else sown again). Their ways stopped too.
+		 */
+		function ringTaken (ground) {
+			var plants = ground && ground.Plants;
+			var taken = 0;
+
+			/*
+			 * By the rules that grow over the ground (those of caves, Under, are the World's of the location, its objects: a cell of
+			 * the ring has none; what grows in a cave of a square taken is not there). Regression: compared with them, none was
+			 * ever taken, all of it sown again from nothing as the hero went over the outline.
+			 */
+			if (!plants || plants.Text !== JSON.stringify(rules().filter(function (rule) {
+				return !rule.Under;
+			}))) return 0;
+
+			state.Waiting = state.Waiting.filter(function (square) {
+				var made = plants.Squares[square.X + ':' + square.Z];
+				if (!made)
+					return true;
+
+				state.Squares.push(made);
+
+				state.Places[square.X + ':' + square.Z] = made;
+				state.Things += Object.keys(made.Lists).reduce(function (sum, key) {
+					return sum + made.Lists[key].Count;
+				}, 0);
+				taken++;
+
+				return false;
+			});
+
+			plants.Blocked.forEach(function (cell) {
+				state.Blocked[cell] = true;
+			});
+
+			/* Kept with it: a ground made again at once (the roads of its World laid over it, its key another) takes them again. */
+			state.Fresh = true;
+
+			return taken;
+		}
+
 		engine.ScatterFrame = function (matrix) {
 			var eye = scene.Eye;
 			var look = matrix[2] + matrix[6] * 3 + matrix[10] * 7;
@@ -2039,7 +2481,17 @@ Elemenx.Trait('SceneScatter', {
 
 			grow();
 
-			if (!state.Squares.length) return;
+			shed();
+
+			ringGrow();
+
+			/* The ring other (gone over to a cell beside, or made): the streams made again, its squares in the new frame. */
+			if (state.RingGiven !== (scene.Ring && scene.Ring.Given)) {
+				state.RingGiven = scene.Ring && scene.Ring.Given;
+				state.Moved = true;
+			}
+
+			if (!state.Squares.length && !scene.Ring) return;
 
 			/* Proxies turned on or off: the streams made again at once. */
 			if (state.Proxied !== proxied()) {
@@ -2381,11 +2833,24 @@ Elemenx.Trait('SceneScatter', {
 			engine.DrawReady(baked.Quad, programs().Picture, far, {Cull: 'none'});
 		}
 
+		/*
+		 * How far what is sown of a location of a planet is drawn (uReach: metres from the eye it fades between): as far as
+		 * what grows far off is laid over its ground (engine.CanopyFrom), once the clipmap of it is drawn near the eye; else
+		 * all of it. Regression: the trees sown near ended in a ragged line of squares, the crowns far off under them.
+		 */
+		function canopyReach () {
+			var made = scene.Canopy;
+			var levels = made && made.Located ? made.Clipmap.Levels : null;
+
+			return levels && levels[Math.min(2, levels.length - 1)].Shown && engine.CanopyFrom ? engine.CanopyFrom : [0, 0];
+		}
+
 		engine.ScatterDraw = function (uniforms, matrix) {
 			var origin = vectors.Subtract([0, 0, 0], scene.Eye);
 			var ground = scene.Ground;
 			var dither = engine.PostStep ? engine.PostStep() : 0;
 			var lod = scene.Camera.Ortho ? 0 : lodScale();
+			var reach = canopyReach();
 			var files;
 			var many;
 			var far;
@@ -2393,9 +2858,9 @@ Elemenx.Trait('SceneScatter', {
 			if (!ground) return;
 
 			/* The uniforms of a program made once a frame, what differs set for each draw: no copy of them all for each. */
-			files = Object.assign(Object.create(uniforms), {uOrigin: origin, uWind: scene.Gust || 0, uFade: fadeOf(0), uDither: dither, uLod: lod, uReach: [0, 0], uLevel: engine.LevelColor('near', 0)});
-			many = Object.assign(Object.create(uniforms), {uOrigin: origin, uWind: scene.Gust || 0, uShine: 8, uSpecular: 0.05, uRough: 0.5, uDither: dither, uLod: lod, uReach: [0, 0]});
-			far = Object.assign(Object.create(uniforms), {uOrigin: origin, uFade: fadeOf(3), uDither: dither, uLod: lod, uReach: [0, 0], uSun: ground.Sun, uSunColor: ground.SunColor, uParallel: scene.Camera.Ortho ? vectors.Normalize(vectors.Subtract(scene.Camera.Position, scene.Camera.Target)).concat([1]) : [0, 0, 0, 0]});
+			files = Object.assign(Object.create(uniforms), {uOrigin: origin, uWind: scene.Gust || 0, uFade: fadeOf(0), uDither: dither, uLod: lod, uReach: reach, uLevel: engine.LevelColor('near', 0)});
+			many = Object.assign(Object.create(uniforms), {uOrigin: origin, uWind: scene.Gust || 0, uShine: 8, uSpecular: 0.05, uRough: 0.5, uDither: dither, uLod: lod, uReach: reach});
+			far = Object.assign(Object.create(uniforms), {uOrigin: origin, uFade: fadeOf(3), uDither: dither, uLod: lod, uReach: reach, uSun: ground.Sun, uSunColor: ground.SunColor, uParallel: scene.Camera.Ortho ? vectors.Normalize(vectors.Subtract(scene.Camera.Position, scene.Camera.Target)).concat([1]) : [0, 0, 0, 0]});
 
 			/* The far tiles, each one draw of all its things (uLod 0: no level of a copy chooses it away). */
 			state.Chosen.forEach(function (tile) {

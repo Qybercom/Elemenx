@@ -607,6 +607,44 @@ describe('Contract: ScenePlanet, a planet as one continuous function of a direct
 		});
 
 		expect(checked).toBeGreaterThan(20);
+
+		/*
+		 * Its rivers packed by cells, at most PackCap numbers kept: let go and made again, the very same rivers and heights.
+		 * Regression: kept for every cell, half of the heap of each worker of the planet in orbit.
+		 */
+		var cap = planets.PackCap;
+		var points = [];
+		var wide;
+		var tight;
+		var shader;
+
+		courses.forEach(function (course) {
+			course.Points.forEach(function (point, k) {
+				if (k % 2 === 0)
+					points.push(planets.Unit([point[0] + 0.002, point[1] - 0.001, point[2] + 0.001]));
+			});
+		});
+
+		wide = points.map(function (point) {
+			return [planet.River(point), planet.Elevation(point)];
+		});
+
+		planets.PackCap = 200;
+
+		try {
+			planet = planets.Make(Object.assign({}, options, {Rivers: 'bent-rivers'}));
+			tight = points.map(function (point) {
+				return [planet.River(point), planet.Elevation(point)];
+			});
+			shader = planet.Shader();
+		}
+		finally {
+			planets.PackCap = cap;
+		}
+
+		expect(points.length).toBeGreaterThan(100);
+		expect(tight).toEqual(wide);
+		expect(points.map(shader.Rivers).filter(Boolean)[0]).toEqual(expect.any(Array));
 	}, 60000);
 
 	/*

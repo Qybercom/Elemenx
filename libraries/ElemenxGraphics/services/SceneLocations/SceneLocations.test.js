@@ -100,8 +100,12 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 		var built = worlds.Make(location.World);
 		var made = built.Ground;
 		var field = terrain.Flat(made);
-		var roads = built.Things.filter(function (thing) {
+		var all = built.Things.filter(function (thing) {
 			return thing.Kind === 'road';
+		});
+		/* Its own road; the one of the passage back on the side of the neighbour comes in too, of that cell (Around). */
+		var roads = all.filter(function (thing) {
+			return thing.ID.indexOf(':') === -1;
 		});
 		var walled;
 		var wall;
@@ -116,6 +120,8 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 		expect(roads[0].Values.Type).toBe('gravel');
 		expect(Math.hypot(roads[0].Values.Points[0][0] - middle[0], roads[0].Values.Points[0][1] - middle[1])).toBeGreaterThan(100);
 		expect(roads[0].Values.Points[roads[0].Values.Points.length - 1]).toEqual([0, 0]);
+		expect(all.length).toBe(2);
+		expect(all[1].ID.indexOf('world-' + location.Sides[0].To + ':')).toBe(0);
 
 		/* Regression: the workers of the ground and of what grows on it had no Border, and made no ground of such a location. */
 		for (var pool of [terrain.Work(), Elemenx.Service('SceneSower').Work(), Elemenx.Service('SceneRoads').Work()]) {
@@ -311,9 +317,178 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 		/* Its road a highway of the location. */
 		made = Elemenx.Service('SceneWorld').Make(locations.Location(told, id).World);
 
+		/* Its own, and the pieces of it in the cells beside that come near it, of those cells (Around). */
 		expect(made.Things.filter(function (thing) {
-			return thing.Kind === 'road' && thing.Values.Type === 'highway';
+			return thing.Kind === 'road' && thing.Values.Type === 'highway' && thing.ID.indexOf(':') === -1;
 		}).length).toBe(1);
+		expect(made.Things.filter(function (thing) {
+			return thing.Kind === 'road' && thing.Values.Type === 'highway' && thing.ID.indexOf(':') !== -1;
+		}).map(function (thing) {
+			return [east, locations.Location(planet, id).Sides[2].To].filter(function (cell) {
+				return thing.ID.indexOf('world-' + cell + ':') === 0;
+			})[0];
+		}).sort()).toEqual([east, locations.Location(planet, id).Sides[2].To].sort());
 		expect(locations.Trunks(planet, place)).toBeUndefined();
+	});
+	/*
+	 * One ground on both sides of an outline: the location and the one beside it the same at each point of the planet the two
+	 * have (the margin past the outline of each): its height, its land, the look of its sketch, a settlement on the outline
+	 * and the roads, those of each cell (Owned) in both. Regression: a town on the outline was made by each location of its
+	 * own (cut by its outline: a metre of height and its ground apart), the roads of each a net of their own, so the ground
+	 * changed under the hero as he crossed.
+	 */
+	it('makes one ground on both sides of an outline: the same heights, lands, looks, settlements and roads at each point of the planet', function () {
+		var terrain = Elemenx.Service('SceneTerrainGenerator');
+		var worlds = Elemenx.Service('SceneWorld');
+		var plain = {Seed: 'towns', Radius: 6371, LocationSize: 4, Ocean: 0.3};
+		var id = locations.At(plain, -43, 106);
+		var a = locations.Location(plain, id);
+		var b = locations.Location(plain, a.Sides[0].To);
+		var pa = planets.Direction(a.Place.Latitude, a.Place.Longitude);
+		var pb = planets.Direction(b.Place.Latitude, b.Place.Longitude);
+		var far = [pb[0] * 2 - pa[0], pb[1] * 2 - pa[1], pb[2] * 2 - pa[2]];
+		var back = [pa[0] * 2 - pb[0], pa[1] * 2 - pb[1], pa[2] * 2 - pb[2]];
+		/* A town on the outline (its point a little into the cell beside) and a highway across it. */
+		var town = planets.Unit([pa[0] * 0.48 + pb[0] * 0.52, pa[1] * 0.48 + pb[1] * 0.52, pa[2] * 0.48 + pb[2] * 0.52]);
+		var planet = Object.assign({}, plain, {Settlements: [{Point: town, Size: 0.5, Kind: 'town'}], Highways: [{Points: [planets.Unit(back), planets.Unit(far)], Class: 'highway'}]});
+		var mine = locations.Location(planet, id);
+		var theirs = locations.Location(planet, mine.Sides[0].To);
+		var madeA = worlds.Make(mine.World);
+		var madeB = worlds.Make(theirs.World);
+		var fa = terrain.Flat(madeA.Ground);
+		var fb = terrain.Flat(madeB.Ground);
+		var sa = terrain.Site({Options: plain, Latitude: mine.Place.Latitude, Longitude: mine.Place.Longitude, Turn: mine.Place.Turn});
+		var sb = terrain.Site({Options: plain, Latitude: theirs.Place.Latitude, Longitude: theirs.Place.Longitude, Turn: theirs.Place.Turn});
+		var edge = mine.Place.Sides[0];
+		var out = [(edge[0] + edge[2]) / 2, (edge[1] + edge[3]) / 2];
+		var length = Math.hypot(out[0], out[1]);
+		var worst = 0;
+		var lands = 0;
+		var looks = 0;
+		var t;
+		var off;
+
+		function names (biome) {
+			return biome ? biome.List.map(function (one) {
+				return one.Name;
+			}).join() : '';
+		}
+
+		function look (field, x, z) {
+			var seen = field.Sketch ? field.Sketch.Look(x, z) : null;
+
+			return seen ? seen.Material + ':' + Math.round(seen.Tint * 100) : '';
+		}
+
+		out = [out[0] / length, out[1] / length];
+
+		for (t = 0.02; t < 0.99; t += 0.024) {
+			for (off = -200; off <= 200; off += 50) {
+				var x = edge[0] + (edge[2] - edge[0]) * t + out[0] * off;
+				var z = edge[1] + (edge[3] - edge[1]) * t + out[1] * off;
+				var there = sb.Local(sa.Direction(x, z));
+
+				worst = Math.max(worst, Math.abs(fa.Height(x, z) - fb.Height(there[0], there[1])));
+
+				if (names(fa.Biome(x, z)) !== names(fb.Biome(there[0], there[1])))
+					lands++;
+
+				if (look(fa, x, z) !== look(fb, there[0], there[1]))
+					looks++;
+			}
+		}
+
+		expect(worst).toBeLessThan(0.01);
+		expect(lands).toBe(0);
+		expect(looks).toBe(0);
+
+		/* The settlement in both, whole, at the same points of the planet. */
+		var townA = madeA.Ground.Sketch.Layers.filter(function (layer) {
+			return layer.ID === 'settlements';
+		})[0].Items[0];
+		var townB = madeB.Ground.Sketch.Layers.filter(function (layer) {
+			return layer.ID === 'settlements';
+		})[0].Items[0];
+
+		expect(townA.ID).toBe(townB.ID);
+		expect(townA.Points.length).toBe(townB.Points.length);
+
+		townA.Points.forEach(function (point, index) {
+			var there = sb.Local(sa.Direction(point[0], point[1]));
+
+			expect(Math.hypot(there[0] - townB.Points[index][0], there[1] - townB.Points[index][1])).toBeLessThan(0.05);
+		});
+
+		/* The roads of a cell in both: its own in it, of that cell in the one beside, along the same points of the planet. */
+		function roads (made) {
+			return made.Things.filter(function (thing) {
+				return thing.Kind === 'road';
+			});
+		}
+
+		var own = roads(madeA).filter(function (road) {
+			return road.ID.indexOf(':') === -1;
+		});
+
+		expect(own.length).toBeGreaterThan(0);
+
+		own.forEach(function (road) {
+			var copy = roads(madeB).filter(function (other) {
+				return other.ID === 'world-' + id + ':' + road.ID.replace(/^world-/, '');
+			})[0];
+
+			expect(copy).toBeTruthy();
+			expect(copy.Values.Type).toBe(road.Values.Type);
+
+			road.Values.Points.forEach(function (point, index) {
+				var there = sb.Local(sa.Direction(point[0], point[1]));
+
+				expect(Math.hypot(there[0] - copy.Values.Points[index][0], there[1] - copy.Values.Points[index][1])).toBeLessThan(0.05);
+			});
+		});
+	});
+
+	/*
+	 * What a cell has of its own (Owned): its settlements, its highways cut at its outline, its caves, the roads of them,
+	 * kept for the planet; Around: its own and what the cells round it have of the same, turned into its frame, of their
+	 * cells (cell:item); a settlement is of one cell alone. SceneWorld Roads Ways: roads made before laid as they are.
+	 */
+	it('tells what a cell has of its own and what a location has of the cells round it, and lays roads made before as they are', function () {
+		var worlds = Elemenx.Service('SceneWorld');
+		var plain = {Seed: 'towns', Radius: 6371, LocationSize: 4, Ocean: 0.3};
+		var id = locations.At(plain, -43, 106);
+		var a = locations.Location(plain, id);
+		var east = a.Sides[0].To;
+		var pa = planets.Direction(a.Place.Latitude, a.Place.Longitude);
+		var pb = planets.Direction(locations.Location(plain, east).Place.Latitude, locations.Location(plain, east).Place.Longitude);
+		var town = planets.Unit([pa[0] * 0.45 + pb[0] * 0.55, pa[1] * 0.45 + pb[1] * 0.55, pa[2] * 0.45 + pb[2] * 0.55]);
+		var planet = Object.assign({}, plain, {Settlements: [{Point: town, Size: 0.5, Kind: 'village'}]});
+		var mine = locations.Owned(planet, id);
+		var theirs = locations.Owned(planet, east);
+		var around = locations.Around(planet, id);
+		var laid;
+
+		/* The village is of the cell its point is in: not of this one, of the one beside, and kept. */
+		expect(mine.Layers.some(function (layer) {
+			return layer.ID === 'settlements';
+		})).toBe(false);
+		expect(theirs.Layers[0].ID).toBe('settlements');
+		expect(theirs.Layers[0].Items[0]).toMatchObject({ID: 'settlement-0', Type: 'settlement', Kind: 'village'});
+		expect(locations.Owned(planet, east)).toBe(theirs);
+		expect(theirs.Ways.length).toBe(0);
+
+		/* This location has it of the cell beside, its ID its own. */
+		expect(around.Sketch.Layers.filter(function (layer) {
+			return layer.ID === 'settlements';
+		})[0].Items.map(function (item) {
+			return item.ID;
+		})).toEqual(['settlement-0']);
+
+		/* Roads made before: laid as they are, its sketch as it was told. */
+		laid = worlds.Make(worlds.Library({Size: 400, Seed: 'ways', Roads: {Ways: [{ID: 'given', Class: 'country', Points: [[-150, 0], [150, 20]]}]}}));
+
+		expect(laid.Things.filter(function (thing) {
+			return thing.Kind === 'road';
+		})).toEqual([{ID: 'world-given', Kind: 'road', Values: {Type: 'country', Points: [[-150, 0], [150, 20]], Structures: true}}]);
 	});
 });

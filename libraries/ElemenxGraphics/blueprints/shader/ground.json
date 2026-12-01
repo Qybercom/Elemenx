@@ -226,6 +226,18 @@
 			"properties": []
 		},
 		{
+			"id": "canopy",
+			"type": "GroundCanopy",
+			"x": 2320,
+			"y": 220,
+			"properties": [
+				{
+					"key": "Strength",
+					"value": 1
+				}
+			]
+		},
+		{
 			"id": "ring",
 			"type": "GroundRing",
 			"x": 2200,
@@ -706,7 +718,7 @@
 		{
 			"id": "ground-link-61",
 			"p1": "tiles-out-Albedo",
-			"p2": "light-in-Albedo",
+			"p2": "canopy-in-Albedo",
 			"kind": "value"
 		},
 		{
@@ -881,6 +893,36 @@
 			"id": "ground-link-light-dy",
 			"p1": "picture-out-DY",
 			"p2": "light-in-DY",
+			"kind": "value"
+		},
+		{
+			"id": "ground-link-canopy-out",
+			"p1": "canopy-out-Albedo",
+			"p2": "light-in-Albedo",
+			"kind": "value"
+		},
+		{
+			"id": "ground-link-canopy-water",
+			"p1": "picture-out-Water",
+			"p2": "canopy-in-Water",
+			"kind": "value"
+		},
+		{
+			"id": "ground-link-canopy-foot",
+			"p1": "place-out-Foot",
+			"p2": "canopy-in-Foot",
+			"kind": "value"
+		},
+		{
+			"id": "ground-link-canopy-sea",
+			"p1": "place-out-Sea",
+			"p2": "canopy-in-Sea",
+			"kind": "value"
+		},
+		{
+			"id": "ground-link-canopy-cover",
+			"p1": "woods-out-Wooded",
+			"p2": "canopy-in-Cover",
 			"kind": "value"
 		}
 	]

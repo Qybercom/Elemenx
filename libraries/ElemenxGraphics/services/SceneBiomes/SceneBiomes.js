@@ -10,6 +10,10 @@
  *   worlds where nothing lives, none of grass or woods (scorched-, hydrocarbon-, dust-, frozen-, barren- plains and highlands,
  *   dunes and shores, ridges, maria: what Scene gives a ground of the kind of world of its air, Envelope Habitat); data of the
  *   resources (resources/biomes, ElemenxGraphics/biomes/<name>): an Application gives one of that name in its place.
+ * - Layers(biome, name): a land as it looks from above, layers over its ground: {Ground, Grass, Under, Crowns}, each layer
+ *   {Cover, Color, Height, Radius, Parts}; each shape of its Scatter (its grass too) in the layer of its height (under 1 m
+ *   grass, under 8 m undergrowth, crowns over that; a rule's Layer: grass, under, crowns), as thick as its rule sows it, of
+ *   the leaves of its species (SceneFlora). What a picture of it from far is made of.
  * - Check(list, field): whether lands by their climate cover a ground and its heights as they should: the gaps of their
  *   climates in each band of heights, lands the ground never reaches, lands it never has, the part of it of no land.
  * - Village(field, {X, Y, Houses, Radius, Seed, Shapes, Graph}) lays out a village on a ground (SceneTerrainGenerator.Flat), a
@@ -21,7 +25,7 @@
 Elemenx.Service('SceneBiomes', {
 	$Meta: {
 		Description: 'The lands of a game: the colors of a ground, what grows on it, and villages laid out on it.',
-		Methods: ['Names()', 'Has(name)', 'Get(name)', 'Define(name, biome)', 'Check(list, field)', 'Village(field, options)']
+		Methods: ['Names()', 'Has(name)', 'Get(name)', 'Define(name, biome)', 'Layers(biome, name)', 'Check(list, field)', 'Village(field, options)']
 	},
 
 	$Provides: {Seeded: {Kinds: ['village']}},
@@ -78,6 +82,144 @@ Elemenx.Service('SceneBiomes', {
 		this.Registry[name] = biome;
 
 		return this;
+	},
+
+	/*
+	 * How a land looks from above, as layers over its ground (what a picture of it from far is made of): Ground (its Low
+	 * color), Grass, Under and Crowns, each {Cover (the part of the ground it hides, 0 to 1), Color (its mean, null with none
+	 * of a color known), Height and Radius (metres, its mean, by how much of the ground each part hides), Parts}. A part is
+	 * a shape of a rule of its Scatter (rocks, Type rock, none; nor a rule of a cave, Under): {Rule (its index), Shape, Seed
+	 * (of its rule as it is sown: land-<name>-<index> but its own), Cover, Patch, Clumps (its rule's, as the graph of
+	 * scatter takes them: where it grows), Share (of the shapes of its rule), Fill (the part of where it grows its crowns
+	 * hide), Height, Radius (of its crown), Color}; its Grass a part of Shape grass too. A part goes in its layer by its
+	 * height: under 1 m Grass, under 8 m Under, Crowns over that; a rule's Layer (grass, under, crowns) puts all of it there.
+	 * A shape of SceneFlora is as high as its species (its mean, by the Size of its rule), its crown as wide as its Width,
+	 * of its leaves' color; another as large as its model (SceneModels Size), of no color. biome: a land or its name; null
+	 * of no such land.
+	 */
+	Layers: function (biome, name) {
+		var land = typeof biome === 'string' ? this.Get(biome) : biome;
+		var own = typeof biome === 'string' ? biome : name || '';
+		var flora = this.$Service('SceneFlora');
+		var models = this.$Service('SceneModels');
+		var made = {Ground: null, Grass: null, Under: null, Crowns: null};
+		var parts = {Grass: [], Under: [], Crowns: []};
+		var grass;
+
+		if (!land)
+			return null;
+
+		function color (value) {
+			var text;
+
+			if (Array.isArray(value))
+				return value.slice(0, 3).map(Number);
+
+			if (typeof value !== 'string') return null;
+
+			text = value.charAt(0) === '#' ? value.slice(1) : value;
+
+			if (text.length === 3)
+				text = text.charAt(0) + text.charAt(0) + text.charAt(1) + text.charAt(1) + text.charAt(2) + text.charAt(2);
+
+			if (!/^[0-9a-f]{6}$/i.test(text)) return null;
+
+			return [parseInt(text.slice(0, 2), 16) / 255, parseInt(text.slice(2, 4), 16) / 255, parseInt(text.slice(4, 6), 16) / 255];
+		}
+
+		/* What a shape is: {Height, Radius, Color} at its own size; null of a rock or of none known. */
+		function shapeOf (shape) {
+			var far = flora && !flora.ElemenxDeferred && flora.Far ? flora.Far(shape) : null;
+			var info = models && !models.ElemenxDeferred && models.Info ? models.Info(shape) : null;
+			var preset;
+
+			if (far)
+				return {Height: far.Height, Radius: far.Width * far.Height, Color: far.Color.slice(0, 3)};
+
+			/* A species of stalks (a fern, a reed): no proxy of it, as high and as wide as its species, of its leaves. */
+			preset = flora && !flora.ElemenxDeferred && flora.Presets && flora.Presets[shape] ? flora.Preset(shape) : null;
+
+			if (preset)
+				return {Height: (preset.Height[0] + preset.Height[1]) / 2, Radius: Math.max(0.2, preset.Crown.Width * (preset.Height[0] + preset.Height[1]) / 2), Color: preset.Leaves.Color.slice(0, 3)};
+
+			if (!info || info.Type === 'rock') return null;
+
+			return {Height: info.Size, Radius: info.Size * 0.5, Color: null};
+		}
+
+		function layerOf (rule, height) {
+			var given = String(rule.Layer || '').toLowerCase();
+			if (given === 'grass') return 'Grass';
+			if (given === 'under') return 'Under';
+			if (given === 'crowns') return 'Crowns';
+
+			return height < 1 ? 'Grass' : height < 8 ? 'Under' : 'Crowns';
+		}
+
+		(land.Scatter || []).forEach(function (rule, index) {
+			var shapes = [].concat(rule.Shapes || 'pine');
+			var scale = rule.Size || [0.8, 1.3];
+			var grow = (Number(scale[0]) + Number(scale[1])) / 2;
+			var counted = {};
+
+			if (rule.Under) return;
+
+			shapes.forEach(function (shape) {
+				counted[shape] = (counted[shape] || 0) + 1;
+			});
+
+			Object.keys(counted).forEach(function (shape) {
+				var seen = shapeOf(shape);
+				var share = counted[shape] / shapes.length;
+				var height;
+				var radius;
+				/* Things on 100 square metres, of this shape. */
+				var each;
+
+				if (!seen) return;
+
+				height = seen.Height * grow;
+				radius = seen.Radius * grow;
+				each = Number(rule.Density === undefined ? 4 : rule.Density) * share / 100;
+
+				parts[layerOf(rule, height)].push({Rule: index, Shape: shape, Seed: String(rule.Seed === undefined ? rule.ID === undefined ? 'land-' + own + '-' + index : rule.ID : rule.Seed), Cover: rule.Cover === undefined ? 1 : Number(rule.Cover), Patch: Number(rule.Patch) || 60, Clumps: Math.min(1, Number(rule.Clumps) || 0), Share: share, Fill: 1 - Math.exp(-each * Math.PI * radius * radius), Height: height, Radius: radius, Color: seen.Color});
+			});
+		});
+
+		/* Its grass of blades: as thick as its Density (1 hides the ground), as high as its Height, of its Color. */
+		grass = land.Grass;
+
+		if (grass)
+			parts.Grass.push({Rule: -1, Shape: 'grass', Seed: '', Cover: 1, Patch: 60, Clumps: 0, Share: 1, Fill: Math.max(0, Math.min(1, grass.Density === undefined ? 1 : Number(grass.Density))), Height: Number(grass.Height) || 0.6, Radius: 0.1, Color: color(grass.Color)});
+
+		made.Ground = land.Ground && color(land.Ground.Low) || null;
+
+		Object.keys(parts).forEach(function (key) {
+			var bare = 1;
+			var weight = 0;
+			var tint = [0, 0, 0];
+			var tinted = 0;
+			var height = 0;
+			var radius = 0;
+
+			parts[key].forEach(function (part) {
+				var hides = part.Cover * part.Fill;
+
+				bare *= 1 - Math.max(0, Math.min(1, hides));
+				weight += hides;
+				height += part.Height * hides;
+				radius += part.Radius * hides;
+
+				if (part.Color) {
+					tint = [tint[0] + part.Color[0] * hides, tint[1] + part.Color[1] * hides, tint[2] + part.Color[2] * hides];
+					tinted += hides;
+				}
+			});
+
+			made[key] = {Cover: 1 - bare, Color: tinted > 0 ? [tint[0] / tinted, tint[1] / tinted, tint[2] / tinted] : null, Height: weight > 0 ? height / weight : 0, Radius: weight > 0 ? radius / weight : 0, Parts: parts[key]};
+		});
+
+		return made;
 	},
 
 	/*

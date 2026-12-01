@@ -116,6 +116,30 @@ Elemenx.Trait('SceneVehicles', {
 			return value === null || value === undefined || value === '' || isNaN(Number(value)) ? fallback : Number(value);
 		}
 
+		/* Into another frame of the ground (Scene: Rebase): a car and a boat where they were, their last step and their turn, the way an aim led. */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			scene.Order.forEach(function (object) {
+				[object.Car, object.Boat, object.Last].forEach(function (state) {
+					var moved;
+
+					if (!state || state.X === undefined) return;
+
+					moved = map.Point([state.X, state.Z]);
+					state.X = moved[0];
+					state.Z = moved[1];
+
+					if (state.Heading !== undefined)
+						state.Heading = given(state.Heading, 0) + map.Turn;
+				});
+
+				if (object.Body && object.Body.length === 16)
+					object.Body = map.Matrix(object.Body);
+
+				if (object.SurfaceHints)
+					object.SurfaceHints = null;
+			});
+		});
+
 		/*
 		 * What moves on an object and what glows on it (its rig): the settings of its vehicle with the roles of the parts of its
 		 * model (ModelRoles) after them, or the roles alone on what is no vehicle (the door of a house, a lever); null for what

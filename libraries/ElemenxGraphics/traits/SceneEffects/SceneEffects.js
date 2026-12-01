@@ -53,6 +53,17 @@ Elemenx.Trait('SceneEffects', {
 		var head = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler3D;\nprecision highp sampler2D;\n';
 		var meshes = {};
 		var bursts = [];
+
+		/* Into another frame of the ground (Scene: Rebase): the bursts still going where they were, their aims turned. */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			bursts.forEach(function (burst) {
+				if (Array.isArray(burst.At) && burst.At.length >= 3)
+					burst.At = map.Place(burst.At);
+
+				if (Array.isArray(burst.Aim) && burst.Aim.length >= 3)
+					burst.Aim = map.Way(burst.Aim);
+			});
+		});
 		var kinds = {flame: 0, smoke: 1, spark: 2, mote: 3, bubble: 4};
 		var volumes = {fire: 0, stream: 1, ball: 2, beam: 3, shell: 4};
 		var plates = {sigil: 0, swirl: 1, pool: 2, wave: 3, nozzle: 4, flare: 5};

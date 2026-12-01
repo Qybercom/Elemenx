@@ -23,7 +23,8 @@
  *   at the height there (Mode mean, low, high), the ground coming to it within Edge (the trait SceneFootings of a Scene).
  * - Roads: its settlements and the passages of its Border joined by roads along the ground (Main, Minor, Paths: the types
  *   of SceneRoads of each class; Rail: a railway beside the main ones; Graph: a network graph of NetworkBlueprints of its
- *   own, blueprints/network/roads by default), roads among its things.
+ *   own, blueprints/network/roads by default), roads among its things; Ways ([{ID, Class, Points}]: roads made before, laid
+ *   as they are, no net made: those a location of a planet has of the cells round it, SceneLocations).
  * - Settlement: a village laid on it (X, Y, Houses, Radius, Seed, Shapes), and Scatter: things sown over it by a rule
  *   (Kind, Shapes, Density, Size, MinHeight, MaxHeight, MaxSlope, Cover, Patch, Clumps, Seed, Blocks, Biome, and Graph, a
  *   rule of its own: LibraryScatter of SceneSower starts one). Each takes the things before it (Under) and gives them
@@ -394,7 +395,7 @@ Elemenx.Service('SceneWorld', {
 		blueprints.Node('Roads', {
 			Graphs: ['world'],
 			Group: 'world',
-			Properties: [{Key: 'Main', Type: 'text', Value: 'road'}, {Key: 'Minor', Type: 'text', Value: 'country'}, {Key: 'Paths', Type: 'text', Value: 'gravel'}, {Key: 'Rail', Type: 'boolean', Value: false}, {Key: 'Graph', Type: 'object', Value: null}],
+			Properties: [{Key: 'Main', Type: 'text', Value: 'road'}, {Key: 'Minor', Type: 'text', Value: 'country'}, {Key: 'Paths', Type: 'text', Value: 'gravel'}, {Key: 'Rail', Type: 'boolean', Value: false}, {Key: 'Graph', Type: 'object', Value: null}, {Key: 'Ways', Type: 'object', Value: null}],
 			Inputs: [{Key: 'Land', Type: 'land'}, {Key: 'Under', Type: 'things'}],
 			Outputs: [{Key: 'Land', Type: 'land'}, {Key: 'Things', Type: 'things'}],
 			Compute: function (inputs, properties) {
@@ -471,6 +472,15 @@ Elemenx.Service('SceneWorld', {
 				return true;
 			});
 		});
+
+		/* Roads made before (Ways): laid as they are, in the place of those of its highways, its settlements and its passages. */
+		if (Array.isArray(properties.Ways)) {
+			properties.Ways.forEach(function (way) {
+				things.push({ID: way.ID, Kind: 'road', Values: {Type: way.Class, Points: way.Points, Structures: true}});
+			});
+
+			return {Land: Object.assign({}, land, {Sketch: land.Sketch ? Object.assign({}, land.Sketch, {Layers: layers}) : land.Sketch}), Things: things};
+		}
 
 		if (!hubs.length && !ways.length && !trunks.length) return {Land: land, Things: things};
 

@@ -649,6 +649,330 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 	}, 120000);
 
 	/*
+	 * Regression: only a ship flying went over into the cell beside; a hero on foot stood in its location of 4 km for ever.
+	 * And when the ship went over, only it and the view were turned into the frame of the next: all else stood where it had
+	 * been in metres of the other, hundreds of metres off its point of the planet. Over the outline on foot: all that stands
+	 * where it was on the planet, as far from each other as it was.
+	 */
+	it('takes a hero on foot over the outline into the location beside, all that stands moved with it', async function () {
+		var locations = Elemenx.Service('SceneLocations');
+		var options = Object.assign({Radius: 6371}, PLANET);
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var now = performance.now() + 1000;
+		var landed = false;
+		var located = [];
+		var frame;
+		var side;
+		var out;
+		var before;
+		var i;
+
+		scene.$On('landing', function (event) {
+			landed = landed || event.Phase === 'landed';
+		});
+		scene.$On('location', function (event) {
+			located.push(event.ID);
+		});
+
+		engine.Frame(now += 100, true);
+
+		scene.Add('ship', {ID: 'me', Name: '', Size: 0.002, Parent: 'terra', Pace: 120, Hover: 15, Climb: 60, Vehicle: {Kind: 'ship', Top: 0.3, Around: 'terra', From: [0, 0, 3], Facing: [0, 0, 1], Length: 30}});
+		scene.Control('me');
+
+		engine.Frame(now += 100, true);
+
+		expect(scene.Land('me', {Marker: 'base'})).toBe(true);
+
+		for (i = 0; i < 3000 && !landed; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100, true);
+		}
+
+		expect(landed).toBe(true);
+
+		/* A hero on foot and a box beside it, of no location (they go on with the hero). */
+		side = inner.Location.Place.Sides[0];
+		out = [(side[0] + side[2]) / 2, (side[1] + side[3]) / 2];
+
+		scene.Add('unit', {ID: 'walker', Parent: null, X: out[0] * 0.98, Y: out[1] * 0.98});
+		scene.Add('unit', {ID: 'box', Parent: null, X: out[0] * 0.98 + 5, Y: out[1] * 0.98 + 3, Facing: 30});
+		scene.Control('walker');
+
+		for (i = 0; i < 3; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100, true);
+		}
+
+		/* Landed as by hand (no plan left): a ship flying still, Landed, that could go over an outline itself. */
+		inner.Objects.me.Flying.Plan = null;
+
+		frame = inner.Location.Frame;
+		before = {Location: inner.Location.ID, Box: frame.Direction(inner.Objects.box.Values.X, inner.Objects.box.Values.Y), Ship: frame.Direction(inner.Objects.me.Flying.At[0], inner.Objects.me.Flying.At[2]), Facing: inner.Objects.box.Values.Facing};
+
+		/* Over the outline, 60 m past it. */
+		inner.Objects.walker.Values.X = out[0] + out[0] / Math.hypot(out[0], out[1]) * 60;
+		inner.Objects.walker.Values.Y = out[1] + out[1] / Math.hypot(out[0], out[1]) * 60;
+
+		for (i = 0; i < 3; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100, true);
+		}
+
+		expect(inner.Location.ID).not.toBe(before.Location);
+		expect(inner.Location.ID).toBe(locations.Location(options, before.Location).Sides[0].To);
+
+		/*
+		 * And it stays there: the ship landed in the location left (a ship flying, Landed) takes it not back. Regression: it
+		 * did, the next frame, and the hero took it again, each frame, the view behind its veil.
+		 */
+		for (i = 0; i < 20; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+		}
+
+		expect(inner.Location.ID).toBe(locations.Location(options, before.Location).Sides[0].To);
+		expect(located[located.length - 1]).toBe(inner.Location.ID);
+
+		frame = inner.Location.Frame;
+
+		/*
+		 * Each where it was on the planet, to a few centimetres: the ship kilometres off too (each point put where it is of the
+		 * planet, Rebase exact). Regression: moved by the turn at the hero alone, it was a metre off.
+		 */
+		var box = frame.Direction(inner.Objects.box.Values.X, inner.Objects.box.Values.Y);
+		var ship = frame.Direction(inner.Objects.me.Flying.At[0], inner.Objects.me.Flying.At[2]);
+
+		expect(Math.hypot(box[0] - before.Box[0], box[1] - before.Box[1], box[2] - before.Box[2]) * 6371000).toBeLessThan(0.1);
+		expect(Math.hypot(ship[0] - before.Ship[0], ship[1] - before.Ship[1], ship[2] - before.Ship[2]) * 6371000).toBeLessThan(0.05);
+		/* Turned as little as the two frames are apart there. */
+		expect(Math.abs(inner.Objects.box.Values.Facing - before.Facing)).toBeLessThan(5);
+		expect(inner.Objects.walker).toBeTruthy();
+		expect(inner.Objects.box).toBeTruthy();
+	}, 120000);
+
+	/*
+	 * Regression: past the outline of a location there was no ground but the far one of the planet, and going over it the
+	 * ground was made again from nothing. The cells round it are grounds of their own (Scene: Ring), drawn turned into its
+	 * frame, the same ground where they meet; over the outline the ground of the cell beside is the ground at once, its
+	 * squares as they were, and the one left is of the ring.
+	 */
+	it('draws the grounds of the cells round a location, one ground with its own, and going over the outline takes the one beside as it is', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var now = performance.now() + 1000;
+		var landed = false;
+		var side;
+		var out;
+		var east;
+		var left;
+		var cell;
+		var squares;
+		var i;
+
+		scene.$On('landing', function (event) {
+			landed = landed || event.Phase === 'landed';
+		});
+
+		engine.Frame(now += 100, true);
+
+		scene.Add('ship', {ID: 'me', Name: '', Size: 0.002, Parent: 'terra', Pace: 120, Hover: 15, Climb: 60, Vehicle: {Kind: 'ship', Top: 0.3, Around: 'terra', From: [0, 0, 3], Facing: [0, 0, 1], Length: 30}});
+		scene.Control('me');
+
+		engine.Frame(now += 100, true);
+
+		expect(scene.Land('me', {Marker: 'base'})).toBe(true);
+
+		for (i = 0; i < 3000 && !landed; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100, true);
+		}
+
+		expect(landed).toBe(true);
+
+		/*
+		 * What grows from above round the location (SceneCanopy): its clipmap in the frame of the location, given to the
+		 * shaders of its ground and of the far ground; none with engine.Canopy false. Regression: past the plants near, the
+		 * ground of a wood from over it was its grass. Made as the ground of the location is drawn (not of a quiet frame).
+		 */
+		for (i = 0; i < 600 && !inner.Canopy; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+		}
+
+		expect(inner.Canopy.Key).toBe('location:' + inner.Location.ID + ':terra');
+		expect(inner.Canopy.Frame).toBe(inner.Location.Frame);
+		expect(engine.CanopyValues().uCanopyOn).toBe(1);
+		expect(engine.CanopyValues().uCanopyMaps).toBe(inner.Canopy.Clipmap.Texture);
+
+		/* Past the clipmap, of the ground of the planet: the mean crowns of each of its lands (SceneBiomes.Layers), as thick as its woods. */
+		var meaned = engine.CanopyValues(inner.Horizon.Field);
+
+		expect(meaned.uCanopyMean).toBe(1);
+		expect(meaned.uCanopyCrowns.length).toBe(48);
+
+		inner.Horizon.Field.Planet.Lands.slice(0, 16).forEach(function (land, index) {
+			var layers = Elemenx.Service('SceneBiomes').Layers(land.Name);
+			var color = layers && (layers.Crowns.Color || layers.Under.Color) || [0, 0, 0];
+
+			expect(meaned.uCanopyCrowns.slice(index * 3, index * 3 + 3)).toEqual(color);
+		});
+
+		engine.Canopy = false;
+		inner.Rest = 0;
+
+		engine.Frame(now += 100);
+
+		expect(inner.Canopy).toBe(null);
+		expect(engine.CanopyValues().uCanopyOn).toBe(0);
+
+		engine.Canopy = true;
+		inner.Rest = 0;
+
+		engine.Frame(now += 100);
+
+		expect(inner.Canopy.Key).toBe('location:' + inner.Location.ID + ':terra');
+
+		/* A hero on foot by the outline, toward the cell beside (+X). */
+		side = inner.Location.Place.Sides[0];
+		out = [(side[0] + side[2]) / 2, (side[1] + side[3]) / 2];
+
+		scene.Add('unit', {ID: 'walker', Parent: null, X: out[0] * 0.95, Y: out[1] * 0.95});
+		scene.Control('walker');
+
+		/*
+		 * Eight cells round it (of 1 km here), each made and drawn in a while (frames drawn: the ring is of what is drawn), of
+		 * the planet as it is now (its rivers, settlements and highways come after its land: the ring made again then).
+		 */
+		function fresh () {
+			return Elemenx.Service('SceneLocations').Stamp(engine.PlanetOptions(inner.Objects.terra)) === inner.Location.RingStamp;
+		}
+
+		/* By time, not by frames: under the load of a whole run the view waits longer for its ground, and the ring with it. */
+		var since = Date.now();
+
+		for (i = 0; Date.now() - since < 90000 && !(inner.Ring && fresh() && inner.Ring.Wanted.every(function (id) {
+			return inner.Ring.Cells[id] && inner.Ring.Cells[id].Shown;
+		})); i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+
+			await new Promise(function (done) {
+				setTimeout(done, 20);
+			});
+		}
+
+		expect(fresh()).toBe(true);
+		expect(inner.Ring.Wanted.length).toBe(8);
+		expect(inner.Ring.Wanted.every(function (id) {
+			return inner.Ring.Cells[id] && inner.Ring.Cells[id].Shown;
+		})).toBe(true);
+
+		east = inner.Ring.Clip[0].To;
+		cell = inner.Ring.Cells[east];
+
+		/* Where they meet, and past it on either side: the ground of the cell beside the very ground of this one. */
+		[-40, 0, 40, 150].forEach(function (past) {
+			var length = Math.hypot(out[0], out[1]);
+			var x = out[0] + out[0] / length * past;
+			var z = out[1] + out[1] / length * past;
+			var there = cell.Map.Back(x, z);
+
+			expect(Math.abs(cell.Field.Height(there[0], there[1]) - inner.Ground.Field.Height(x, z))).toBeLessThan(0.05);
+		});
+
+		/* The ground of the scene kept within its outline on the sides whose cells are drawn. */
+		expect(inner.Ring.Clip.length).toBe(4);
+
+		squares = Object.keys(cell.Nodes).length;
+		left = inner.Ground;
+
+		expect(squares).toBeGreaterThan(0);
+
+		/* Over the outline, 60 m past it: the view waits for nothing (Prepare not asked: its ground is there). */
+		var prepared = 0;
+		var prepare = engine.Prepare;
+
+		engine.Prepare = function () {
+			prepared++;
+
+			return prepare.apply(this, arguments);
+		};
+
+		inner.Objects.walker.Values.X = out[0] + out[0] / Math.hypot(out[0], out[1]) * 60;
+		inner.Objects.walker.Values.Y = out[1] + out[1] / Math.hypot(out[0], out[1]) * 60;
+
+		for (i = 0; i < 4; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+		}
+
+		engine.Prepare = prepare;
+
+		expect(inner.Location.ID).toBe(east);
+		expect(prepared).toBe(0);
+		/* The very ground of the cell, its squares as they were (none made again). */
+		expect(inner.Ground).toBe(cell);
+		expect(Object.keys(inner.Ground.Nodes).length).toBeGreaterThanOrEqual(squares);
+		expect(inner.Ground.Ring).toBeUndefined();
+
+		/*
+		 * On again over the outline of that one, its ring made round it: the ground left (of the planet as it is) one of the
+		 * ring, though the roads of its World made its sketch other than its options (Text none: kept by its shape). Regression:
+		 * it was let go, the cell came back coarse, a wall and a hole by the outline under the eye.
+		 */
+		left = inner.Ground;
+		left.Text = '';
+		side = inner.Location.Place.Sides[0];
+		out = [(side[0] + side[2]) / 2, (side[1] + side[3]) / 2];
+		inner.Objects.walker.Values.X = out[0] * 0.95;
+		inner.Objects.walker.Values.Y = out[1] * 0.95;
+
+		since = Date.now();
+
+		for (i = 0; Date.now() - since < 90000 && !(fresh() && inner.Ring.Cells[inner.Ring.Clip[0].To] && inner.Ring.Cells[inner.Ring.Clip[0].To].Shown); i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+
+			await new Promise(function (done) {
+				setTimeout(done, 20);
+			});
+		}
+
+		east = inner.Ring.Clip[0].To;
+		cell = inner.Ring.Cells[east];
+
+		expect(cell && cell.Shown).toBe(true);
+
+		inner.Objects.walker.Values.X = out[0] + out[0] / Math.hypot(out[0], out[1]) * 60;
+		inner.Objects.walker.Values.Y = out[1] + out[1] / Math.hypot(out[0], out[1]) * 60;
+
+		for (i = 0; i < 4; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+		}
+
+		expect(inner.Location.ID).toBe(east);
+		expect(inner.Ground).toBe(cell);
+		expect(Object.keys(inner.Ring.Cells).map(function (id) {
+			return inner.Ring.Cells[id];
+		})).toContain(left);
+		expect(left.Cell).toBeTruthy();
+	}, 280000);
+
+	/*
 	 * A location of a body with no planet of its own (a ground of its own laid on the surface of the body): the far ground
 	 * round it under the eye. Regression: the eye stood under the far ground (its relief kilometres over the location), only
 	 * the skirts of its squares were seen, a net of strips over the sky.

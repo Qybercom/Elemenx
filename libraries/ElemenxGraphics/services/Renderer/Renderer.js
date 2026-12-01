@@ -33,7 +33,8 @@
  *   one not done yet waits, as it must. A slow shader so holds no frame up. Check(vertex, fragment) asks the card at once
  *   whether two shaders compile: their logs, or null. The attributes have fixed places: aPosition, aNormal, aUV, aColor, aInstance (and aInstance2 to
  *   aInstance5, one of each copy of an instanced mesh), aMaterials, aMaterials2 and aMaterials3 (the weights of 12
- *   materials of a ground, Materials of a geometry: 12 numbers a vertex, or 8 for the first two; 0 where it has none).
+ *   materials of a ground, Materials of a geometry: 12 numbers a vertex, or 8 for the first two; 0 where it has none),
+ *   aLayer (of copies, four numbers each; of a geometry with Morphs, one number a vertex: the geomorph of a ground).
  * - Mesh(geometry, mode) returns a mesh (mode: triangles, lines, line-strip, line-loop or points; triangles by default): Update(geometry), Triangles(indices) (its triangles again, its points kept: a level of detail of clusters), Instance(data, count, from) (data {aInstance: {Size, Data}, ...}: the
  *   copies of the mesh drawn at once; from: another mesh given the same just now, whose buffers it reads, nothing sent again), Destroy(); Lines(points, loop) and Points(positions, extra) (extra {aColor:
  *   {Size, Data}}) make meshes of lines and of points.
@@ -1022,6 +1023,13 @@ Elemenx.Service('Renderer', {
 					attribute(made, 'aJoints', 4, shape.Joints);
 					attribute(made, 'aWeights', 4, shape.Weights);
 				}
+
+				/*
+				 * How far a vertex of a ground is from the level over it (Morphs, SceneTerrainGenerator.Mesh): one a vertex, in the
+				 * place of aLayer (of copies of others: a mesh of none leaves it as it is, its copies' own).
+				 */
+				if (shape.Morphs && shape.Morphs.length === count)
+					attribute(made, 'aLayer', 1, shape.Morphs);
 
 				/* The weights of the materials of a ground: 12 a vertex (or 8), as attributes of 4; none: 0. */
 				if (shape.Materials && count && (shape.Materials.length === count * 12 || shape.Materials.length === count * 8)) {

@@ -28,6 +28,26 @@ Elemenx.Trait('SceneCamera', {
 		var scene = this.Scene();
 		var engine = this.Engine();
 		var state = {Active: '', From: null, Fly: 0, Flown: 0, Fov: 0, Cut: 0, Focus: 0, Was: null, Rigs: {}, Poses: {}};
+
+		/*
+		 * Into another frame of the ground (Scene: Rebase): each rig where it was, its speed and its yaw turned; a fly from where the
+		 * camera was. Regression: the spring of a rig flew it across the kilometres to its new place.
+		 */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			Object.keys(state.Rigs).forEach(function (id) {
+				var rig = state.Rigs[id];
+				if (!rig) return;
+
+				rig.Place = map.Place(rig.Place);
+				rig.Speed = map.Way(rig.Speed);
+				rig.Yaw = Number(rig.Yaw || 0) + map.Turn;
+			});
+
+			if (state.From) {
+				state.From.Position = map.Place(state.From.Position);
+				state.From.Target = map.Place(state.From.Target);
+			}
+		});
 		/* What each rig of a camera is (resources/camera/rigs): its numbers and what it does. */
 		var rigs = Elemenx.Resources('Data', 'ElemenxGraphics/camera/rigs') || {};
 		var cross = this.$Service('Math').Vectors.Cross;

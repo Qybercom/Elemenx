@@ -47,6 +47,13 @@
 			"properties": []
 		},
 		{
+			"id": "canopy",
+			"type": "LandCanopy",
+			"x": 160,
+			"y": 400,
+			"properties": []
+		},
+		{
 			"id": "light",
 			"type": "LandLight",
 			"x": 280,
@@ -224,7 +231,7 @@
 		{
 			"id": "flowprint-link-mw9lhvc3ck",
 			"p1": "paint-out-Albedo",
-			"p2": "compose-in-Albedo",
+			"p2": "canopy-in-Albedo",
 			"kind": "value"
 		},
 		{
@@ -267,6 +274,18 @@
 			"id": "flowprint-link-mw9lhvc3cr",
 			"p1": "compose-out-Alpha",
 			"p2": "end-in-Alpha",
+			"kind": "value"
+		},
+		{
+			"id": "land-link-canopy-out",
+			"p1": "canopy-out-Albedo",
+			"p2": "compose-in-Albedo",
+			"kind": "value"
+		},
+		{
+			"id": "land-link-canopy-pool",
+			"p1": "pools-out-Pool",
+			"p2": "canopy-in-Pool",
 			"kind": "value"
 		}
 	]

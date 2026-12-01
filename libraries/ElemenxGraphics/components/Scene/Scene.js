@@ -1401,6 +1401,16 @@ Elemenx.Component('Scene', {
 		};
 
 		/*
+		 * A fragment shader of a land kept within an outline (engine.Ring): uClips sides of uClip, each [a, b, c] of its own
+		 * place (vPlace): a pixel with a x + b z + c under 0 is left out; its main run as it was within.
+		 */
+		engine.Clipped = function (fragment) {
+			var at = fragment.lastIndexOf('void main() {');
+
+			return fragment.slice(0, at) + 'void clippedMain() {' + fragment.slice(at + 13) + '\nuniform vec4 uClip[6];\nuniform float uClips;\nvoid main() {\n\tfor (int i = 0; i < 6; i++) {\n\t\tif (float(i) < uClips && dot(uClip[i].xy, vPlace.xz) + uClip[i].z < 0.0) discard;\n\t}\n\tclippedMain();\n}\n';
+		};
+
+		/*
 		 * A fragment shader colored by its level: its main run as it was, then what it wrote mixed toward uLevel (by its
 		 * alpha; 0, as it was), kept as light or as dark as it was, so the shapes are still seen.
 		 */
@@ -1924,7 +1934,7 @@ Elemenx.Component('Scene', {
 				var key = (names || []).join(',');
 				var kept = own ? own.Programs : gpu.LandPrograms;
 
-				kept['Land:' + key] = kept['Land:' + key] || renderer.Program(shaders.LandVertex, engine.Leveled(gpu.LandText(own ? own.Fragments.Land : shaders.Land, names)), behind);
+				kept['Land:' + key] = kept['Land:' + key] || renderer.Program(shaders.LandVertex, engine.Leveled(engine.Clipped(gpu.LandText(own ? own.Fragments.Land : shaders.Land, names))), behind);
 
 				return kept['Land:' + key];
 			};
@@ -4643,6 +4653,11 @@ Elemenx.Component('Scene', {
 			engine.ScatterFrame(matrix);
 
 			nodes = scene.Ground ? groundPatches() : null;
+
+			/* The grounds of the ring round a location, after its own (engine.Ring). */
+			if (scene.Ground)
+				ringStep();
+
 			shade = shadowOfScene(models, nodes);
 
 			if (scene.Ground)
@@ -8180,10 +8195,25 @@ Elemenx.Component('Scene', {
 
 				/* Made before it came (PrefetchGround): its field and the squares the eye needs first. */
 				var options = site ? null : Object.assign({}, settings, sketch ? {Sketch: sketch} : {}, {Compute: self.Compute || 'auto'});
-				var ahead = options && scene.Prefetch && scene.Prefetch.Text === JSON.stringify(options) ? scene.Prefetch : null;
+				var text = options ? JSON.stringify(options) : '';
+				var ahead = options && scene.Prefetch && scene.Prefetch.Text === text ? scene.Prefetch : null;
 
 				scene.Prefetch = null;
-				scene.Ground = {Shape: key, Key: key + sketched + (scene.Digs.length ? '#dug' + scene.Digs.length : ''), Sketched: sketched, Dug: scene.Digs.length, CarvesOf: carvesOf, ID: object ? object.ID : '', Field: site ? locationField(site) : ahead ? ahead.Field : terrain.Flat(options), Nodes: {}, Frame: 0, Keys: {}, Prefetched: ahead ? ahead.Pieces : null};
+
+				/* A ground of the ring round the location left (going over its outline): its squares as they are. */
+				var taken = options ? ringTaken(groundText(options)) : null;
+
+				if (taken) {
+					scene.Ground = Object.assign(taken, {Shape: key, Key: key + sketched + (scene.Digs.length ? '#dug' + scene.Digs.length : ''), Sketched: sketched, Dug: scene.Digs.length, CarvesOf: carvesOf, ID: object ? object.ID : '', Prefetched: null});
+				}
+				else {
+					scene.Ground = {Shape: key, Key: key + sketched + (scene.Digs.length ? '#dug' + scene.Digs.length : ''), Sketched: sketched, Dug: scene.Digs.length, CarvesOf: carvesOf, ID: object ? object.ID : '', Field: site ? locationField(site) : ahead ? ahead.Field : terrain.Flat(options), Nodes: {}, Frame: 0, Keys: {}, Prefetched: ahead ? ahead.Pieces : null};
+				}
+
+				/* The text of its options: a cell of the ring of the same ground takes its squares (ringSpare). */
+				scene.Ground.Text = options ? groundText(options) : '';
+				/* Its shape as a text of what is told (its sketch since changed by the roads over it, the cell of the ring of it finds it by this). */
+				scene.Ground.Form = object ? groundText(world.Shape.Settings) : '';
 
 				tellGround(scene.Ground, !!site);
 			}
@@ -8191,6 +8221,8 @@ Elemenx.Component('Scene', {
 				/* What the tunnels of roads and the pipes cut came or changed: the squares round them made again. */
 				scene.Ground.Recarved = carvesBounds(scene.Ground.CarvesOf).concat(carvesBounds(carvesOf));
 				scene.Ground.CarvesOf = carvesOf;
+				/* Of no World as it is now: no cell of the ring takes it. */
+				scene.Ground.Text = '';
 
 				resketch(settings, sketch, sketched);
 			}
@@ -8468,6 +8500,13 @@ Elemenx.Component('Scene', {
 		}
 
 		function dropGround () {
+			/* Of a location with a ring round it: kept a while among its spares (the cell beside it may be it next). */
+			if (ringSpare(scene.Ground)) {
+				scene.Ground = null;
+
+				return;
+			}
+
 			Object.keys(scene.Ground.Nodes).forEach(function (key) {
 				scene.Ground.Nodes[key].Mesh.Destroy();
 			});
@@ -9666,7 +9705,7 @@ Elemenx.Component('Scene', {
 
 			/* Of a ground gone, or of one whose roads or field changed. */
 			function gone () {
-				return field.Roads !== roads || owner.Field !== field || owner !== scene.Ground && owner !== scene.Surface && owner !== scene.Horizon && !(owner.Globe && scene.Globes[owner.ID] === owner);
+				return field.Roads !== roads || owner.Field !== field || owner !== scene.Ground && owner !== scene.Surface && owner !== scene.Horizon && !(owner.Globe && scene.Globes[owner.ID] === owner) && !(owner.Cell && scene.Ring && scene.Ring.Cells[owner.Cell] === owner);
 			}
 
 			function given (piece) {
@@ -9796,9 +9835,13 @@ Elemenx.Component('Scene', {
 			return shape + ':' + field.CacheDigest.toString(36) + ':' + (roads ? roads.CacheDigest.toString(36) : '-') + ':' + JSON.stringify(args);
 		}
 
-		/* The squares of the ground in view, the finer the nearer the eye; each made once, a few a frame. */
-		function groundPatches () {
-			var ground = scene.Ground;
+		/*
+		 * The squares of the ground in view, the finer the nearer the eye; each made once, a few a frame. given: a ground of
+		 * the ring round a location (engine.Ring), at: the eye in its own frame, until: no square asked past that time (-1: none).
+		 */
+		function groundPatches (given, at, until) {
+			var ground = given || scene.Ground;
+			var eye = at || scene.Eye;
 			var field = ground.Field;
 			var wanted = [];
 			var missing = [];
@@ -9877,7 +9920,8 @@ Elemenx.Component('Scene', {
 					return;
 				}
 
-				if (level && field.Options) {
+				/* A ground of the ring its first square too: by a worker (of caves, of a volume, it took the page half a second). */
+				if ((level || ground.Ring) && field.Options) {
 					askPiece(ground, key, 'Flat', [x, z, size, 32], function (piece) {
 						replace();
 
@@ -9916,21 +9960,28 @@ Elemenx.Component('Scene', {
 			 */
 			var focal = renderer.Height / Math.max(1, renderer.Ratio || 1) / (2 * Math.tan((scene.Camera.Fov || 45) * Math.PI / 360));
 
-			function visit (x, z, size, level) {
+			function visit (x, z, size, level, split) {
 				var node = ground.Nodes[keyOf(x, z, level)];
 				var half = size / 2;
+				var gives;
 				/*
 				 * Regression: measured to its middle, a large square the eye stood by the corner of was far, stayed coarse, and its
 				 * edge with the fine ones beside it showed as a step: to the nearest point of it. Up and down too, from its lowest
 				 * to its highest (Regression: measured to the height of its middle, the top of a mountain, a square the eye stood
 				 * by in a cave under it was 160 m away, stayed coarse, and the eye saw out of the cave through it).
 				 */
-				var height = node.Span ? Math.max(node.Span[0], Math.min(node.Span[1], scene.Eye[1])) : node.Top;
-				var near = vectors.Distance(scene.Eye, [Math.max(x - half, Math.min(x + half, scene.Eye[0])), height, Math.max(z - half, Math.min(z + half, scene.Eye[2]))]);
+				var height = node.Span ? Math.max(node.Span[0], Math.min(node.Span[1], eye[1])) : node.Top;
+				var near = vectors.Distance(eye, [Math.max(x - half, Math.min(x + half, eye[0])), height, Math.max(z - half, Math.min(z + half, eye[2]))]);
 				var parts = [[x - half / 2, z - half / 2], [x + half / 2, z - half / 2], [x - half / 2, z + half / 2], [x + half / 2, z + half / 2]];
 				var absent;
 
 				node.Used = ground.Frame;
+
+				/*
+				 * Its geomorph (uMorph): from two thirds of the way its square over it gave way to it at to that, it goes to be the
+				 * ground of that square, so it is that square to a hair as it gives way back to it (and as it came).
+				 */
+				node.Morph = split ? [split * 0.65, split] : null;
 
 				/*
 				 * Of a sketch that changed under it: made again first, drawn as it was meanwhile; asked at every visit until it comes (Regression:
@@ -9952,6 +10003,9 @@ Elemenx.Component('Scene', {
 				if (node.Volumed === undefined)
 					node.Volumed = !!(field.Volume && field.Volume.Touches(x - half, z - half, x + half, z + half));
 
+				/* How near the eye it gives way to its parts (each of the tests below as a distance): their geomorph. */
+				gives = Math.max(level < 6 ? size * 0.35 : 0, Math.min(size * 4, (node.Error || 0) * focal / 1.5), node.Volumed ? size * 6 : 0);
+
 				if (level < 8 && (!node.Volumed || size / 32 > 1) && (near < size * 0.35 && level < 6 || near < size * 4 && (node.Error || 0) / Math.max(near, 1) * focal > 1.5 || node.Volumed && near < size * 6)) {
 					absent = parts.filter(function (part) {
 						return !ground.Nodes[keyOf(part[0], part[1], level + 1)];
@@ -9959,7 +10013,7 @@ Elemenx.Component('Scene', {
 
 					if (!absent.length) {
 						parts.forEach(function (part) {
-							visit(part[0], part[1], half, level + 1);
+							visit(part[0], part[1], half, level + 1, gives);
 						});
 
 						return;
@@ -9978,6 +10032,9 @@ Elemenx.Component('Scene', {
 			if (!ground.Nodes[keyOf(0, 0, 0)])
 				build(0, 0, field.Size, 0);
 
+			/* Its first square still in a worker: nothing of it drawn yet. */
+			if (!ground.Nodes[keyOf(0, 0, 0)]) return wanted;
+
 			visit(0, 0, field.Size, 0);
 
 			/* The nearest first, for as long as a frame can spare. */
@@ -9995,10 +10052,13 @@ Elemenx.Component('Scene', {
 			 */
 			var building = window.performance.now();
 
+			if (until === -1)
+				missing = [];
+
 			missing.some(function (one) {
 				build(one.X, one.Z, one.Size, one.Level, one.Near);
 
-				return window.performance.now() - building > 4 || field.Options && terrain.Work().Waiting() > 8;
+				return window.performance.now() - building > 4 || until && window.performance.now() > until || field.Options && terrain.Work().Waiting() > 8;
 			});
 
 			return wanted;
@@ -10063,6 +10123,274 @@ Elemenx.Component('Scene', {
 				});
 			})(0, 0, ahead.Field.Size, 0);
 		};
+
+		/*
+		 * The ring of grounds round a location of a planet (SceneLanding): the cells beside it and on its diagonals, each a ground
+		 * of its own (its field, its squares in its own frame, finer as the eye nears them, coarse far off: one tree of levels
+		 * over them all), drawn turned into the frame of the scene (Map) and kept within its outline, as the ground of the scene
+		 * is within its own on each side whose cell is drawn. Going over to one of them (relocate) its squares are the ground's
+		 * at once (groundOf: none made again), the ground left one of the ring. given: null (none), or {Cells (their IDs, the
+		 * nearest first), Map(id) ({Point(x, z): a point of its frame in that of the scene, Back(x, z): the other way, Turn
+		 * (radians about up, as Rebase), Sides ([x0, z0, x1, z1] of its outline)}), World(id) (its World; null: none drawn),
+		 * Sides ([{To, Line}]: the sides of the ground of the scene and the cell past each)}. Regression: past the outline of a
+		 * location there was no ground but the far one, and over the outline the ground was made again.
+		 */
+		engine.Ring = function (given) {
+			var ring = scene.Ring;
+
+			if (!given) {
+				if (ring) {
+					Object.keys(ring.Cells).forEach(function (id) {
+						ringDrop(ring.Cells[id]);
+					});
+
+					ring.Spares.forEach(ringDrop);
+				}
+
+				scene.Ring = null;
+
+				return;
+			}
+
+			ring = scene.Ring = ring || {Cells: {}, Spares: [], Drawn: [], Asked: {}};
+			ring.Wanted = given.Cells.slice();
+			ring.Given = given;
+			ring.Asked = {};
+
+			/* Those not round it now kept a while (going back is at once); those still round it turned into the new frame. */
+			Object.keys(ring.Cells).forEach(function (id) {
+				if (ring.Wanted.indexOf(id) === -1) {
+					ring.Cells[id].Spared = scene.Frames || 0;
+
+					ring.Spares.push(ring.Cells[id]);
+
+					delete ring.Cells[id];
+
+					return;
+				}
+
+				ringMapped(ring.Cells[id], given.Map(id));
+			});
+
+			ring.Clip = given.Sides.map(function (side) {
+				return {To: side.To, Plane: clipPlane(side.Line)};
+			});
+		};
+
+		/* Whether the ground of a cell of the ring is drawn (its squares there): going over to it, the view waits for nothing. */
+		engine.RingShown = function (id) {
+			return !!(scene.Ring && scene.Ring.Cells[id] && scene.Ring.Cells[id].Shown);
+		};
+
+		/* A side [x0, z0, x1, z1] of an outline round the origin as [a, b, c, 0]: a x + b z + c over 0 within it, 5 cm past it too. */
+		function clipPlane (line) {
+			var a = -(line[3] - line[1]);
+			var b = line[2] - line[0];
+			var length = Math.hypot(a, b) || 1;
+
+			a /= length;
+			b /= length;
+
+			if (a * (line[0] + line[2]) / 2 + b * (line[1] + line[3]) / 2 > 0) {
+				a = -a;
+				b = -b;
+			}
+
+			return [a, b, -(a * line[0] + b * line[1]) + 0.05, 0];
+		}
+
+		function ringMapped (cell, map) {
+			cell.Map = map;
+			cell.Clip = [];
+
+			map.Sides.forEach(function (line) {
+				cell.Clip.push.apply(cell.Clip, clipPlane(line));
+			});
+		}
+
+		function ringDrop (cell) {
+			Object.keys(cell.Nodes).forEach(function (key) {
+				cell.Nodes[key].Mesh.Destroy();
+
+				if (cell.Nodes[key].Wire)
+					cell.Nodes[key].Wire.Destroy();
+			});
+
+			(cell.Retired || []).forEach(function (mesh) {
+				mesh.Destroy();
+			});
+
+			if (cell.TopMesh)
+				cell.TopMesh.Destroy();
+
+			if (cell.WaterMesh)
+				cell.WaterMesh.Destroy();
+
+			cell.Nodes = {};
+			cell.Gone = true;
+		}
+
+		/*
+		 * The text of the options of a field, what makes it the same ground: of what is told, not of what its planet worked out
+		 * of it (BiomeList, ReliefSources, ReliefWasm, GraphCode: put into its options as a field is first made of them).
+		 */
+		function groundText (options) {
+			return JSON.stringify(options, function (key, value) {
+				return key === 'BiomeList' || key === 'ReliefSources' || key === 'ReliefWasm' || key === 'GraphCode' ? undefined : value;
+			});
+		}
+
+		/* The options of the field of a ground of a World, as groundOf makes them with no roads nor footings over it. */
+		function ringOptions (world) {
+			var made = self.$Service('SceneWorld').Make(world).Ground;
+			var shape;
+			var options;
+
+			if (!made)
+				return null;
+
+			shape = Object.assign({}, made);
+			delete shape.Sketch;
+
+			options = Object.assign({}, shape, made.Sketch ? {Sketch: made.Sketch} : {}, {Compute: self.Compute || 'auto'});
+
+			return {Options: options, Text: groundText(options), Shape: JSON.stringify(shape), Form: groundText(shape), Sketched: made.Sketch ? JSON.stringify(made.Sketch) : ''};
+		}
+
+		/*
+		 * Each frame on a ground with a ring: the spares long unused let go, one cell not there yet made (of a spare of the same
+		 * ground, the ground left among them, else its field), and the squares of each in view, the nearest cells first, within
+		 * 3 ms of the frame for all of them; none made nor asked while the view waits for squares of the ground of the scene
+		 * (Preparing, Missing; not for what else it waits for: Regression: a view that waited for other things held the ring).
+		 * What is drawn: ring.Drawn. Regression: the squares of ten cells round a landing went to the workers before those of
+		 * the location itself, and the veil over it stood a minute and more.
+		 */
+		function ringStep () {
+			var ring = scene.Ring;
+			var deadline = window.performance.now() + 3;
+			var made = false;
+
+			if (!ring || !scene.Ground) return [];
+
+			if (scene.Preparing && scene.Ground.Missing)
+				deadline = -1;
+
+			ring.Spares = ring.Spares.filter(function (cell) {
+				if ((scene.Frames || 0) - cell.Spared < 300) return true;
+
+				ringDrop(cell);
+
+				return false;
+			});
+
+			ring.Drawn = [];
+
+			ring.Wanted.forEach(function (id) {
+				var cell = ring.Cells[id];
+				var told;
+				var spare;
+				var eye;
+
+				if (!cell && !made && deadline !== -1 && !ring.Asked[id]) {
+					made = true;
+
+					var world = ring.Given.World(id);
+
+					told = world ? ringOptions(world) : null;
+
+					/* The ground of the scene still (gone over its outline, the ground beside not taken yet): a spare of it in a frame. */
+					if (told && (told.Text === scene.Ground.Text || !scene.Ground.Text && told.Form === scene.Ground.Form)) return;
+
+					ring.Asked[id] = true;
+
+					if (!told) return;
+
+					/*
+					 * Of the same ground: its options to the letter, or the ground of the scene left (its sketch since with the roads
+					 * of its World over it: Text none) of the same shape. Regression: the cell gone over from came back coarse, made
+					 * again, a wall and a hole by the outline under the eye.
+					 */
+					spare = ring.Spares.filter(function (one) {
+						return one.Text === told.Text;
+					})[0] || ring.Spares.filter(function (one) {
+						return !one.Text && one.Form === told.Form;
+					})[0];
+
+					if (spare) {
+						ring.Spares.splice(ring.Spares.indexOf(spare), 1);
+
+						cell = spare;
+					}
+					else {
+						cell = {Text: told.Text, Shape: told.Shape, Form: told.Form, Sketched: told.Sketched, Field: terrain.Flat(told.Options), Nodes: {}, Frame: 0, Keys: {}, Retired: []};
+					}
+
+					cell.Cell = id;
+					cell.Ring = true;
+					ring.Cells[id] = cell;
+
+					ringMapped(cell, ring.Given.Map(id));
+				}
+
+				if (!cell || cell.Field.Whole) return;
+
+				eye = cell.Map.Back(scene.Eye[0], scene.Eye[2]);
+
+				ring.Drawn.push({Cell: cell, Nodes: groundPatches(cell, [eye[0], scene.Eye[1], eye[1]], deadline)});
+			});
+
+			return ring.Drawn;
+		}
+
+		/*
+		 * The ground a World makes now taken of the ring, its squares as they are (it is the ground of the scene in its own frame
+		 * now): a cell of it or a spare of the same options; null with none.
+		 */
+		function ringTaken (text) {
+			var ring = scene.Ring;
+			var found = null;
+
+			if (!ring)
+				return null;
+
+			Object.keys(ring.Cells).forEach(function (id) {
+				if (!found && ring.Cells[id].Text === text) {
+					found = ring.Cells[id];
+
+					delete ring.Cells[id];
+				}
+			});
+
+			if (!found) {
+				found = ring.Spares.filter(function (one) {
+					return one.Text === text;
+				})[0] || null;
+
+				if (found)
+					ring.Spares.splice(ring.Spares.indexOf(found), 1);
+			}
+
+			if (found) {
+				delete found.Cell;
+				delete found.Ring;
+				delete found.Map;
+				delete found.Clip;
+				delete found.Spared;
+			}
+
+			return found;
+		}
+
+		/* The ground of the scene let go into the spares of the ring (it may be a cell of it next): by the text of its options, or its shape. */
+		function ringSpare (ground) {
+			if (!scene.Ring || !ground.Text && !ground.Form || ground.Field.Whole) return false;
+
+			ground.Spared = scene.Frames || 0;
+
+			scene.Ring.Spares.push(ground);
+
+			return true;
+		}
 
 		/* The water, over all else: it shows what was drawn before it, mirrored and through it. */
 		function drawSea (matrix, posted) {
@@ -11631,6 +11959,10 @@ Elemenx.Component('Scene', {
 			var air = groundAir(ground);
 			var fog = scene.Camera.Ortho || self.Graphics().Post ? 1e9 : field.Size * 0.9;
 
+			/* What grows on it from above, round the eye (canopyStep: once a frame, whatever is drawn of the far ground). */
+			if (!mirror)
+				canopyStep();
+
 			/* The stars first: the air, its sun and its moon come over them (not in a mirror: they keep to the view of the eye). */
 			if (!scene.Camera.Ortho && ground.StarLimit < 1 && !mirror) {
 				engine.CosmosNight(matrix, ground, ground.StarTurn, ground.GalaxyLight);
@@ -11676,18 +12008,39 @@ Elemenx.Component('Scene', {
 			if (!renderer.Ready(program) && program.Behind && renderer.Ready(gpu.LandOf(null, null)))
 				program = gpu.LandOf(null, null);
 
+			/* What grows on it far off, laid over it past the plants sown near the eye (canopyLaid). */
+			Object.assign(land, engine.CanopyValues());
+
+			/* Its own frame; within its outline on each side whose cell of the ring is drawn (else its margin past it). */
+			land.uTurn = 0;
+			land.uClip = new Array(24).fill(0);
+			land.uClips = 0;
+
+			if (scene.Ring && scene.Ring.Clip) {
+				scene.Ring.Clip.filter(function (side) {
+					return scene.Ring.Cells[side.To] && scene.Ring.Cells[side.To].Shown;
+				}).slice(0, 6).forEach(function (side, index) {
+					land.uClip.splice(index * 4, 4, side.Plane[0], side.Plane[1], side.Plane[2], 0);
+
+					land.uClips = index + 1;
+				});
+			}
+
 			if (renderer.Ready(program)) {
 				nodes.forEach(function (node) {
 					if (!nodeSeen(node, sees)) return;
 
 					land.uOffset = vectors.Subtract(node.Center, scene.Eye);
 					land.uCenter = node.Center;
+					land.uMorph = node.Morph || [0, 0];
 					/* Its depth in the tree of squares: the whole ground 0, each split one more. */
 					land.uLevel = engine.LevelColor('ground', Math.round(Math.log(field.Size / node.Size) / Math.LN2));
 
 					renderer.Draw(node.Mesh, program, land, {Cull: 'back'});
 				});
 			}
+
+			drawRing(land, sees, mirror);
 
 			/* The wire of the ground: the edges of its squares over them. */
 			if (wired() && !mirror) {
@@ -11708,6 +12061,59 @@ Elemenx.Component('Scene', {
 
 					delete ground.Nodes[key];
 				}
+			});
+		}
+
+		/*
+		 * The grounds of the ring round a location (engine.Ring), each with the land of its own materials, turned into the frame
+		 * of the scene (uTurn, its squares' middles by Map), within its outline (uClip). One whose program or squares are not
+		 * there yet is not drawn (Shown false: the ground of the scene keeps its margin on that side).
+		 */
+		function drawRing (land, sees, mirror) {
+			var textures = self.$Service('SceneTextures');
+			var materials = self.$Service('SceneMaterials');
+
+			(scene.Ring ? scene.Ring.Drawn : []).forEach(function (one) {
+				var cell = one.Cell;
+				var program = gpu.LandOf(null, cell.Field.Materials, true);
+				var textured = materials.Textured(cell.Field.Materials || []);
+				var tiles = textures.Array(renderer, textured, tileSizes(textured, scene.Eye[1]));
+				var values = Object.assign({}, land);
+
+				if (!mirror)
+					cell.Shown = false;
+
+				/* As the ground of the scene: the land of no materials till its own is made behind. */
+				if (!renderer.Ready(program) && program.Behind && renderer.Ready(gpu.LandOf(null, null)))
+					program = gpu.LandOf(null, null);
+
+				if (!renderer.Ready(program) || !one.Nodes.length) return;
+
+				if (!mirror)
+					cell.Shown = true;
+
+				values.uTurn = cell.Map.Turn;
+				values.uClip = cell.Clip.concat(new Array(24).fill(0)).slice(0, 24);
+				values.uClips = Math.min(6, cell.Clip.length / 4);
+
+				if (tiles) {
+					values.uLandColor = tiles.Color;
+					values.uLandSurface = tiles.Surface;
+				}
+
+				/* Each seen as a square of its size round where its middle is in the frame of the scene. */
+				one.Nodes.forEach(function (node) {
+					var at = cell.Map.Point(node.Center[0], node.Center[2]);
+					var center = [at[0], node.Center[1], at[1]];
+					if (!nodeSeen({Center: center, Size: node.Size * 1.01, Span: node.Span}, sees)) return;
+
+					values.uOffset = vectors.Subtract(center, scene.Eye);
+					values.uCenter = node.Center;
+					values.uMorph = node.Morph || [0, 0];
+					values.uLevel = engine.LevelColor('ground', Math.round(Math.log(cell.Field.Size / node.Size) / Math.LN2));
+
+					renderer.Draw(node.Mesh, program, values, {Cull: 'back'});
+				});
 			});
 		}
 
@@ -12257,7 +12663,7 @@ Elemenx.Component('Scene', {
 		function nearGroundSource (names) {
 			var materials = self.$Service('SceneMaterials');
 			var land = materials.Land(names).replace('precision highp sampler2DArray;\n' + self.$Service('SceneTextures').Chunk(true) + '\n', '').replace('\tlandSlope = landSteeper(place);\n', '');
-			var source = shaders.Ground.replace(materials.LandSlope + '\n' + materials.LandTexture, [materials.Helpers, 'vec4 vMaterials;', 'vec4 vMaterials2;', 'vec4 vMaterials3;', 'uniform sampler2D uLandsMap;', 'uniform vec4 uLandSlots[16];', 'uniform float uLandSnow[16];', 'uniform vec2 uCanopy;', 'uniform vec3 uLandCanopy[16];', land].join('\n'));
+			var source = shaders.Ground.replace(materials.LandSlope + '\n' + materials.LandTexture, [materials.Helpers, 'vec4 vMaterials;', 'vec4 vMaterials2;', 'vec4 vMaterials3;', 'uniform vec4 uLandSlots[16];', 'uniform float uLandSnow[16];', 'uniform vec2 uCanopy;', 'uniform vec3 uLandCanopy[16];', land].join('\n'));
 			var from = source.indexOf('\tif (uTextured > 0.5) {\n\t\tlandSlope = normalize(');
 			var end = '\t\talbedo = mix(albedo, laid / max(total, 1e-4), clamp(total, 0.0, 1.0));\n\t}\n';
 			var to = source.indexOf(end, from) + end.length;
@@ -13049,6 +13455,7 @@ Elemenx.Component('Scene', {
 		 */
 		function groundDraw (node, program, object, field, eye, matrix, own, light, laid) {
 			var colors = object.Look.Colors;
+			var canopyValues = engine.CanopyValues(field);
 
 			renderer.Draw(node.Mesh, program, Object.assign({
 				uViewProjection: matrix,
@@ -13068,7 +13475,7 @@ Elemenx.Component('Scene', {
 				uCloudsOn: 0,
 				/* Its water mirrors its own sky (uMirror of the far ground round a location: drawHorizon sets it). */
 				uMirror: [0, 0, 0, 0]
-			}, own, light, tiled(node), laid, weatherValues(object, scene.Baked[object.ID]), ringUnder(object, field.Radius)), {Cull: 'back'});
+			}, own, light, tiled(node), laid, canopyValues, weatherValues(object, scene.Baked[object.ID]), ringUnder(object, field.Radius)), {Cull: 'back'});
 		}
 
 		/*
@@ -13080,6 +13487,194 @@ Elemenx.Component('Scene', {
 		 * behind a ridge were drawn over its slopes before them (dark blotches, then stripes, all over its hills). The air of
 		 * the scene takes it as far as that, its own air the rest of the way.
 		 */
+		/*
+		 * What grows on the far ground, from above (SceneCanopy): a clipmap round the eye in a flat frame of the planet, of
+		 * what the planet is under it (PlanetInputs: its relief, its climate, its lands, worked out by the card), drawn again
+		 * where the eye moves (CanopyBudget texels a frame at most), laid over its ground (CanopyValues: canopyOver of the
+		 * Ground shader, canopyLaid of the land of a location) past CanopyFrom metres from the eye. Of a location: its frame;
+		 * over the surface of a planet (CanopyHigh km at most), coming down: a frame at the place the hero lands on (else under
+		 * the eye), made again when the eye is CanopyMoved km from its middle. Made again for another frame, let go with none;
+		 * engine.Canopy false: none. Regression: past the plants near, the ground of a wood from over it was its grass.
+		 */
+		engine.Canopy = true;
+		engine.CanopyBudget = 65536;
+		engine.CanopyFrom = [800, 1000];
+		engine.CanopyHigh = 60;
+		engine.CanopyMoved = 20;
+
+		/* The mean colors of the crowns of the lands of each planet (CanopyValues), made once for it. */
+		var canopyCrowns = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+		/* The frame of a surface coming down, of a direction of its body: east and north there, of no turn. */
+		function canopyFrame (middle) {
+			var east = Math.abs(middle[1]) > 0.9999 ? [0, 0, -1] : vectors.Normalize([middle[2], 0, -middle[0]]);
+
+			return {Middle: middle, X: east, North: vectors.Cross(middle, east)};
+		}
+
+		/*
+		 * Where nothing grows round the eye (SceneCanopy.Free of a part of the clipmap): the rivers, highways and settlements of
+		 * the planet near (CanopyWays km round the middle of the frame), and of a location the roads of its ground and of the
+		 * cells of its ring (8 m wide), made again as its ring is. Regression: the roads and villages of a location past the
+		 * plants near were under the crowns laid over it.
+		 */
+		engine.CanopyWays = 40;
+
+		/*
+		 * How much brighter what grows far off is laid, by each channel, to be as bright as the plants drawn near are in the
+		 * light of each shader (measured on the screen: the land of a location; the ground of a planet). Regression: the trees
+		 * near came into crowns far off of half their brightness, a seam of color where they gave way.
+		 */
+		engine.CanopyTint = {Land: [2.6, 1.5, 2.8], Ground: [1.63, 1.23, 1.72]};
+
+		function canopyShapes (made) {
+			var ring = scene.Ring;
+			var lines;
+
+			if (!made.Ways)
+				made.Ways = self.$Service('SceneCanopy').PlanetWays(made.Planet, {Middle: made.Frame.Middle, X: made.Frame.X, North: made.Frame.North, Radius: made.Radius}, engine.CanopyWays);
+
+			if (made.Shapes && made.Given === (ring && ring.Given) && made.Field === (scene.Ground && scene.Ground.Field)) return made.Shapes;
+
+			lines = made.Ways.Lines.slice();
+
+			if (made.Located && scene.Ground) {
+				(scene.Ground.Field.Roads || []).forEach(function (road) {
+					lines.push({Points: road, Half: 4});
+				});
+
+				(ring && ring.Drawn || []).forEach(function (one) {
+					var cell = one.Cell;
+					if (!cell.Shown || !cell.Map) return;
+
+					(cell.Field.Roads || []).forEach(function (road) {
+						lines.push({Points: road.map(function (point) {
+							return cell.Map.Point(point[0], point[1]);
+						}), Half: 4});
+					});
+				});
+			}
+
+			made.Given = ring && ring.Given;
+			made.Field = scene.Ground && scene.Ground.Field;
+			made.Shapes = {Lines: lines, Discs: made.Ways.Discs};
+
+			return made.Shapes;
+		}
+
+		/* What the planet is under a part of the clipmap and where nothing grows of it (Clipmap Inputs). */
+		function canopyInputs (level, rect, texel) {
+			var made = scene.Canopy;
+			var got = made.Inputs.Inputs(level, rect, texel);
+
+			got.Free = self.$Service('SceneCanopy').Free(renderer, rect, [Math.round(rect[2] / texel), Math.round(rect[3] / texel)], canopyShapes(made));
+
+			return got;
+		}
+
+		function canopyStep () {
+			var located = scene.Location && scene.Location.Frame && scene.Location.Planet ? scene.Location : null;
+			var surface = !located && scene.Surface && scene.Surface.Field && scene.Surface.Field.Planet && scene.Surface.Eye && scene.Surface.Altitude < engine.CanopyHigh ? scene.Surface : null;
+			var hero = scene.Hero ? scene.Objects[scene.Hero] : null;
+			var body = located ? scene.Objects[located.Body] : surface ? scene.Objects[surface.ID] : null;
+			var planet = located ? scene.Horizon && scene.Horizon.Field && scene.Horizon.Field.Planet : surface ? surface.Field.Planet : null;
+			var canopy = self.$Service('SceneCanopy');
+			var made = scene.Canopy;
+			var way = surface ? vectors.Normalize(surface.Eye) : null;
+			var frame = null;
+			var key = '';
+			var radius;
+			var inputs;
+			var eye;
+			var q;
+
+			if (engine.Canopy && body && planet && !renderer.Lost) {
+				if (located) {
+					frame = located.Frame;
+					key = 'location:' + located.ID + ':' + body.ID;
+				}
+				else if (made && made.Surface === body.ID && Math.acos(Math.min(1, vectors.Dot(way, made.Frame.Middle))) * radiusOf(body) < engine.CanopyMoved) {
+					frame = made.Frame;
+					key = made.Key;
+				}
+				else {
+					frame = canopyFrame(hero && hero.Landing && hero.Landing.Target ? vectors.Normalize(hero.Landing.Target) : way);
+					key = 'surface:' + body.ID + ':' + frame.Middle.map(function (value) {
+						return value.toFixed(6);
+					}).join(',');
+				}
+			}
+
+			if (made && made.Key !== key) {
+				made.Clipmap.Destroy();
+				made.Inputs.Destroy();
+
+				scene.Canopy = made = null;
+			}
+
+			if (!key) return;
+
+			radius = radiusOf(body) * 1000;
+
+			if (!made) {
+				inputs = canopy.PlanetInputs(renderer, planet, {Middle: frame.Middle, X: frame.X, North: frame.North, Radius: radius});
+
+				if (!inputs) return;
+
+				scene.Canopy = made = {Key: key, Surface: located ? null : body.ID, Inputs: inputs, Radius: radius, Frame: frame, Planet: planet, Located: !!located, Clipmap: canopy.Clipmap(renderer, {Lands: inputs.Lands, Finest: 1, Budget: engine.CanopyBudget, Inputs: canopyInputs, Ready: inputs.Ready})};
+			}
+
+			/* The eye in the frame: of a location its own place; over a surface the point of the frame under it. */
+			if (located) {
+				eye = [scene.Eye[0], scene.Eye[2]];
+			}
+			else {
+				q = vectors.Scale(way, radius / Math.max(1e-6, vectors.Dot(way, frame.Middle)));
+				eye = [vectors.Dot(q, frame.X), -vectors.Dot(q, frame.North)];
+			}
+
+			made.Eye = eye;
+
+			made.Clipmap.Update(eye[0], eye[1]);
+		}
+
+		/*
+		 * The values of the shaders of what grows laid over a ground (canopyOver, canopyLaid): of a planet (field) the mean colors
+		 * of the crowns of its lands, laid as thick as its woods past its clipmap; its clipmap round the eye, of none none.
+		 */
+		engine.CanopyValues = function (field) {
+			var made = scene.Canopy;
+			var planet = field && field.Planet;
+			var values = {uCanopyOn: 0, uCanopyMean: 0, uCanopyFrom: engine.CanopyFrom, uCanopyLandTint: engine.CanopyTint.Land, uCanopyGroundTint: engine.CanopyTint.Ground};
+			var crowns;
+
+			/* Of the ground of a planet: the mean color of the crowns of each of its lands (SceneBiomes.Layers), made once for it. */
+			if (engine.Canopy && planet && planet.Lands) {
+				crowns = canopyCrowns.get(planet);
+
+				if (!crowns) {
+					crowns = new Array(48).fill(0);
+
+					planet.Lands.slice(0, 16).forEach(function (land, index) {
+						var layers = self.$Service('SceneBiomes').Layers(land.Name);
+						var color = layers && (layers.Crowns.Color || layers.Under.Color);
+						if (color)
+							crowns.splice(index * 3, 3, color[0], color[1], color[2]);
+					});
+
+					canopyCrowns.set(planet, crowns);
+				}
+
+				values.uCanopyMean = 1;
+				values.uCanopyCrowns = crowns;
+			}
+
+			if (!made)
+				return values;
+
+			return Object.assign(made.Clipmap.Values(), values, {uCanopyOn: 1, uCanopyMiddle: made.Frame.Middle, uCanopyX: made.Frame.X, uCanopyNorth: made.Frame.North, uCanopyRadius: made.Radius, uCanopyEye: scene.Eye});
+		};
+
 		function drawHorizon (seen) {
 			var horizon = scene.Horizon;
 			var located = scene.Location;
@@ -13102,6 +13697,8 @@ Elemenx.Component('Scene', {
 			var depths;
 
 			if (!object || !frame || !object.Look || !scene.Ground) return;
+
+			canopyStep();
 
 			field = horizon.Field;
 
@@ -13796,6 +14393,10 @@ Elemenx.Component('Scene', {
 			var nodes = patches();
 			var plants = planted(nodes);
 			var reach = [engine.PlantsReach[0] * 1000, engine.PlantsReach[1] * 1000];
+
+			/* What grows on it from above, round the eye coming down (canopyStep). */
+			canopyStep();
+
 			var aired = airAround(object, surface.Altitude);
 			var thick = aired.High;
 			var shade = idle();
@@ -14067,6 +14668,10 @@ Elemenx.Component('Scene', {
 				if (scene.Ground) aimGround(elapsed);
 				else aim(elapsed);
 			}
+
+			/* A hero on foot or in a car over the outline of its location: into the cell beside (SceneLanding; a ship flying crosses in its own step). */
+			if (scene.Ground && engine.CrossStep)
+				engine.CrossStep(elapsed);
 
 			/* A cutscene sets what it moves first; then the camera that shows the world is placed. */
 			if (engine.CinemaStep)
@@ -15345,6 +15950,243 @@ Elemenx.Component('Scene', {
 		};
 
 		engine.Waiting = waiting;
+
+		/*
+		 * All that stands on a ground moved into another frame of it, as it is (a hero over the outline of a location into the
+		 * cell beside, its frame another): a point of the old frame at At (x, z) is at To in the new one, turned by turn (radians,
+		 * about up: a way [x, z] becomes [x c + z s, z c - x s], as Ry of Math.Rotation). What the scene keeps here (the objects,
+		 * their places, ways, headings, the specs over them, the paths they walk, the view), then each trait its own
+		 * (engine.Rebases: each function (map)). map: {At, To, Turn, Point([x, z]), Place([x, y, z]), Way([x, y, z]), Degrees(d),
+		 * Matrix(m), Quaternion(q)}. exact(x, z): where a point of the old frame is in the new one, the very point of the planet
+		 * (SceneLanding: by its direction); a point far from At is put there, not by the turn alone (over 3 km of a planet the
+		 * two differ by most of a metre). Regression: the frame of the cell beside took the flying ship and the view alone, all
+		 * the rest (the crew, cars, what was shot, the bodies of physics) stood where it had been in metres of the other.
+		 */
+		engine.Rebases = engine.Rebases || [];
+
+		engine.Rebase = function (at, to, turn, exact) {
+			var c = Math.cos(turn);
+			var s = Math.sin(turn);
+			var yaw = math.Rotation([0, 1, 0], turn);
+			var map = {
+				At: [at[0], at[1]],
+				To: [to[0], to[1]],
+				Turn: turn,
+				Point: function (point) {
+					var x = point[0] - at[0];
+					var z = point[1] - at[1];
+
+					return exact ? exact(point[0], point[1]) : [to[0] + x * c + z * s, to[1] + z * c - x * s];
+				},
+				Place: function (point) {
+					var flat = map.Point([point[0], point[2]]);
+
+					return [flat[0], point[1], flat[1]];
+				},
+				Way: function (way) {
+					return [way[0] * c + way[2] * s, way[1], way[2] * c - way[0] * s];
+				},
+				Degrees: function (degrees) {
+					return number(degrees, 0) + turn * 180 / Math.PI;
+				},
+				Matrix: function (matrix) {
+					var made = math.Multiply(yaw, matrix);
+
+					/* A matrix of a place keeps its own place (moved by Place). */
+					if (matrix.length === 16) {
+						made[12] = matrix[12];
+						made[13] = matrix[13];
+						made[14] = matrix[14];
+					}
+
+					return made;
+				},
+				/* [x, y, z, w], turned first by the turn about up (its quaternion times q). */
+				Quaternion: function (q) {
+					var y = Math.sin(turn / 2);
+					var w = Math.cos(turn / 2);
+
+					return [w * q[0] + y * q[2], w * q[1] + y * q[3], w * q[2] - y * q[0], w * q[3] - y * q[1]];
+				}
+			};
+
+			function into (point) {
+				var moved;
+
+				if (!point || point.length < 3) return;
+
+				moved = map.Place(point);
+				point[0] = moved[0];
+				point[2] = moved[2];
+			}
+
+			/* A list of points [x, z (, y)] in place. */
+			function points (list) {
+				(Array.isArray(list) ? list : []).forEach(function (point) {
+					var moved;
+
+					if (!Array.isArray(point) || point.length < 2 || !isFinite(point[0]) || !isFinite(point[1])) return;
+
+					moved = map.Point(point);
+					point[0] = moved[0];
+					point[1] = moved[1];
+				});
+			}
+
+			/* The values of an object (or the spec over it): its place, its facing, its patrol, the points of a way or an area it lays. */
+			function values (given) {
+				var moved;
+
+				if (!given) return;
+
+				if (given.X !== undefined || given.Y !== undefined) {
+					moved = map.Point([number(given.X, 0), number(given.Y, 0)]);
+					given.X = moved[0];
+					given.Y = moved[1];
+				}
+
+				if (given.Facing !== undefined && given.Facing !== '')
+					given.Facing = map.Degrees(given.Facing);
+
+				if (given.Yaw !== undefined && given.Yaw !== '')
+					given.Yaw = map.Degrees(given.Yaw);
+
+				if (Array.isArray(given.At) && given.At.length >= 3)
+					into(given.At);
+
+				points(given.Patrol);
+			}
+
+			/* The points a trait lays on the ground (a road, a barrier, a pipe, a trigger or a zone): absolute, moved too. */
+			function laid (traits) {
+				['Road', 'Barrier', 'Pipe', 'Trigger', 'Zone'].forEach(function (name) {
+					if (traits && traits[name] && Array.isArray(traits[name].Points))
+						points(traits[name].Points);
+				});
+			}
+
+			scene.Order.forEach(function (object) {
+				var override = scene.Overrides[object.ID];
+				var parent = object.Parent ? scene.Objects[object.Parent] : null;
+
+				if (object.Kind === 'ground' || object.Kind === 'sun') return;
+
+				/* Of another object (aboard a ship, on a turret; not a body of space): its place is of that one, its World made of it at the next frame. */
+				if (parent && parent.Kind !== 'ground' && !trait(parent, 'Body') && !trait(parent, 'Star')) return;
+
+				values(object.Values);
+
+				laid(object.Traits);
+
+				if (override) {
+					values(override.Values);
+
+					laid(override.Traits);
+				}
+
+				if (object.Heading)
+					object.Heading = map.Way(object.Heading);
+
+				if (object.Facing !== undefined && isFinite(object.Facing))
+					object.Facing += turn;
+
+				/* A car or a boat at rest keeps its place of the last step. */
+				if (object.Flight && object.Flight.At) {
+					object.Flight.At = map.Place(object.Flight.At);
+
+					if (object.Flight.Turn)
+						object.Flight.Turn = map.Matrix(object.Flight.Turn);
+				}
+
+				if (object.World && object.World.length >= 3)
+					object.World = map.Place(object.World);
+			});
+
+			Object.keys(scene.Ways || {}).forEach(function (id) {
+				(scene.Ways[id].Points || []).forEach(function (point) {
+					var moved = map.Point([point.X, point.Z]);
+
+					point.X = moved[0];
+					point.Z = moved[1];
+				});
+			});
+
+			(scene.Digs || []).forEach(function (dig) {
+				into(dig.At);
+			});
+
+			/* The view where it was, turned with it (Pan: a way from what is followed, turned). */
+			[scene.Eye, scene.Camera.Position, scene.Camera.Target, scene.Target, scene.From, scene.Ground && scene.Ground.Target].forEach(function (point) {
+				into(point);
+			});
+
+			if (scene.Pan && scene.Pan.length >= 3)
+				scene.Pan = map.Way(scene.Pan);
+
+			if (scene.SeatLook)
+				scene.SeatLook = map.Way(scene.SeatLook);
+
+			scene.Yaw = number(scene.Yaw, 0) + turn;
+
+			if (scene.Drag && scene.Drag.Yaw !== undefined)
+				scene.Drag.Yaw += turn;
+
+			if (scene.DeskYaw !== undefined && isFinite(scene.DeskYaw))
+				scene.DeskYaw += turn;
+
+			if (scene.Aim) {
+				Object.keys(scene.Aim.Past || {}).forEach(function (id) {
+					into(scene.Aim.Past[id]);
+				});
+
+				if (scene.Aim.Way)
+					scene.Aim.Way = map.Way(scene.Aim.Way);
+			}
+
+			/*
+			 * What flies and what was left of it (SceneWeapons, SceneMissiles, SceneDebris): its points (At, From, To, Point, Out),
+			 * its ways (Way, Velocity, Carried, Normal, Spin, Aim), its turn; what is told of another (Rel) is of that one.
+			 */
+			function things (list) {
+				(list || []).forEach(function (item) {
+					['At', 'From', 'To', 'Point', 'Out'].forEach(function (key) {
+						if (Array.isArray(item[key]) && item[key].length >= 3)
+							item[key] = map.Place(item[key]);
+					});
+
+					['Way', 'Velocity', 'Carried', 'Normal', 'Spin', 'Aim'].forEach(function (key) {
+						if (Array.isArray(item[key]) && item[key].length >= 3)
+							item[key] = map.Way(item[key]);
+					});
+
+					if (Array.isArray(item.Turn) && item.Turn.length === 16)
+						item.Turn = map.Matrix(item.Turn);
+				});
+			}
+
+			if (scene.Weapons) {
+				things(scene.Weapons.Marks);
+				things(scene.Weapons.Streaks);
+				things(scene.Weapons.Shots);
+				things(scene.Weapons.Tunnels);
+
+				scene.Weapons.MarksVersion = (scene.Weapons.MarksVersion || 0) + 1;
+			}
+
+			if (scene.Missiles)
+				things(scene.Missiles.Flares);
+
+			if (scene.Debris) {
+				things(scene.Debris.Pieces);
+				things(scene.Debris.Beams);
+			}
+
+			engine.Rebases.forEach(function (each) {
+				each(map);
+			});
+
+			return map;
+		};
 
 		/*
 		 * All the programs the scene may draw, asked of the card at once when it starts (and again when it is prepared once more:
@@ -18995,6 +19837,8 @@ Elemenx.Component('Scene', {
 				'uniform float uTiled;',
 				'uniform sampler2D uColorMap;',
 				'uniform sampler2D uReliefMap;',
+				/* The land of each texel of its picture (its index of the Lands of its planet, 255 none: a texture of a byte a texel). */
+				'uniform sampler2D uLandsMap;',
 				'uniform float uTexels;',
 				'uniform float uWoods;',
 				/* Where people live (uDwelt, PatchPicture Use: fields, houses, the kind of the settlement); uSquare: its corner (km of its face, the rest of 48), its size (km), its face; uSquareCell: the number of 48 km. */
@@ -19004,6 +19848,8 @@ Elemenx.Component('Scene', {
 				'uniform sampler2D uSnowMap;',
 				'uniform vec4 uSquare;',
 				'uniform vec2 uSquareCell;',
+				/* What grows laid over it far off (SceneCanopy: a clipmap round a location, canopyOver; uCanopyOn 0: none). */
+				this.$Service('SceneCanopy').OverGLSL(this.$Service('SceneCanopy').Levels),
 				/* The tiles of materials near (uTextured): metres in the plane at the anchor (uAnchor: the eye from it, km; uEast, uUp, uNorth its axes), uMetres the tile of each. */
 				'uniform float uTextured;',
 				'uniform vec3 uAnchor;',
@@ -19335,6 +20181,14 @@ Elemenx.Component('Scene', {
 				'uniform mat4 uViewProjection;',
 				'uniform vec3 uOffset;',
 				'uniform vec3 uCenter;',
+				/* A ground of the ring round a location (engine.Ring): its frame turned about up into that of the scene (radians; 0 its own). */
+				'uniform float uTurn;',
+				/*
+				 * The geomorph (CDLOD): how far the vertex is from the ground of the level over it (aLayer, Morphs of its mesh), and
+				 * over what distances from the eye it goes to it (uMorph [from, to]: none where to is not over from).
+				 */
+				'in float aLayer;',
+				'uniform vec2 uMorph;',
 				'out vec3 vWorld;',
 				'out vec3 vNormal;',
 				'out vec3 vColor;',
@@ -19348,10 +20202,17 @@ Elemenx.Component('Scene', {
 				'	vMaterials = aMaterials;',
 				'	vMaterials2 = aMaterials2;',
 				'	vMaterials3 = aMaterials3;',
-				'	vWorld = aPosition + uOffset;',
-				'	vNormal = aNormal;',
+				'	float turnC = cos(uTurn);',
+				'	float turnS = sin(uTurn);',
+				'	vec3 position = aPosition;',
+				'	vWorld = vec3(position.x * turnC + position.z * turnS, position.y, position.z * turnC - position.x * turnS) + uOffset;',
+				'	if (uMorph.y > uMorph.x) {',
+				'		position.y += aLayer * clamp((length(vWorld) - uMorph.x) / (uMorph.y - uMorph.x), 0.0, 1.0);',
+				'		vWorld.y = position.y + uOffset.y;',
+				'	}',
+				'	vNormal = vec3(aNormal.x * turnC + aNormal.z * turnS, aNormal.y, aNormal.z * turnC - aNormal.x * turnS);',
 				'	vColor = aColor;',
-				'	vPlace = aPosition + uCenter;',
+				'	vPlace = position + uCenter;',
 				'	gl_Position = uViewProjection * vec4(vWorld, 1.0);',
 				'}'
 			].join('\n'),
@@ -19383,6 +20244,8 @@ Elemenx.Component('Scene', {
 				graphics.Chunks.SkyLight,
 				ripples,
 				materials.Helpers,
+				/* What grows on it far off (SceneCanopy: a clipmap round the location, canopyLaid; uCanopyOn 0: none). */
+				this.$Service('SceneCanopy').OverGLSL(this.$Service('SceneCanopy').Levels),
 				/* What its ground is made of: nothing here; a ground puts the materials of its slots in this place (SceneMaterials.Land). */
 				'void landMaterials(vec3 place, float px, inout vec3 color, inout float height) {}',
 				/* What a material graph of Blueprints does to the ground: nothing here; a ground with a Blueprint puts its own in this place. */

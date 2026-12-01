@@ -9,7 +9,8 @@
  *   Patch, Clumps, Seed, Passability, Blocks, Reach, Grid, Area, Line, Rows, Spacing, Gap, Way, Fit, Gates ([{X, Z, Radius}]: a line is open there), Fixed, Biome (the
  *   land of a ground of lands by their climate it grows in), Under (floor or ceiling: on the floor or the roof of a cave under
  *   the ground of a volume, Under(field, place, ceiling), none under the sky), Source (of a graph, below), Parameters (of its graph)), Free
- *   ({Areas, Lines}: where the sketch keeps the ground free), Models ({name: {Size, Keys (the Key of SceneModels.Make of
+ *   ({Areas, Lines}: where the sketch keeps the ground free; Wild {Areas, Lines}: where what grows wild does not, a rule of
+ *   a land: Biome), Models ({name: {Size, Keys (the Key of SceneModels.Make of
  *   each of 16 variants)}}), Size (of a square, 48), and in the page Field (the field itself, not made again)}. It gives
  *   {Squares: [{X, Z, Lists ({key: {Places, Extra (Float32Array, four numbers a thing), Count, Reach}}), Center}], Blocked
  *   (the cells of 2 by 2 what was sown stops the way through), Things}.
@@ -166,27 +167,38 @@ Elemenx.Service('SceneSower', {
 			return square.X + size >= bounds.X0 && square.X <= bounds.X1 && square.Z + size >= bounds.Z0 && square.Z <= bounds.Z1;
 		}
 
-		return {Areas: (free.Areas || []).filter(function (points) {
-			return reaches(points, 0);
-		}), Lines: (free.Lines || []).filter(function (line) {
-			return reaches(line.Points, line.Reach);
-		})};
+		function kept (one) {
+			return {Areas: (one.Areas || []).filter(function (points) {
+				return reaches(points, 0);
+			}), Lines: (one.Lines || []).filter(function (line) {
+				return reaches(line.Points, line.Reach);
+			})};
+		}
+
+		return Object.assign(kept(free), {Wild: kept(free.Wild || {})});
 	},
 
 	/*
 	 * Nothing of any rule grows where the sketch keeps the ground free; the things of a line stand on its way all the same.
-	 * Radius: how far the thing reaches round its place (a large rock): none of it on a road.
+	 * Radius: how far the thing reaches round its place (a large rock): none of it on a road. What grows wild (a rule of a
+	 * land: Biome) none where its Wild keeps the ground free too (the fields of a settlement of a planet, its rivers and
+	 * highways: SceneCanopy.SiteWays), what a sketch places there all the same (its gardens, its orchards).
 	 */
 	Free: function (rule, x, z, keep, radius) {
 		var self = this;
+		var wild = keep.Wild;
 
 		if (rule.Line) return true;
 
-		return !keep.Areas.some(function (points) {
-			return self.Within(points, x, z);
-		}) && !keep.Lines.some(function (line) {
-			return self.Near(line.Points, x, z, line.Reach + (radius || 0));
-		});
+		function free (one) {
+			return !one.Areas.some(function (points) {
+				return self.Within(points, x, z);
+			}) && !one.Lines.some(function (line) {
+				return self.Near(line.Points, x, z, line.Reach + (radius || 0));
+			});
+		}
+
+		return free(keep) && !(rule.Biome && wild && !free(wild));
 	},
 
 	/* Where a building stands: the lowest of its corners, so no corner of it hangs over the ground. */

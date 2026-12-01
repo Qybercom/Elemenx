@@ -1,6 +1,0 @@
-orbit {"Land":true,"Told":true}
-shot transfer true [{"landing/phases":"transfer","vehicles/travel":""},["landing-phases-state-transfer"],["landing-phases-state-transfer"]]
-shot entry true [{"landing/phases":"entry","vehicles/travel":""},["landing-phases-state-entry"],["landing-phases-state-entry"]]
-shot approach true [{"landing/phases":"entry","vehicles/travel":""},["landing-phases-state-entry"],["landing-phases-state-entry"]]
-shot hover true [{"landing/phases":"hover","vehicles/travel":""},["landing-phases-state-hover"],["landing-phases-state-hover"]]
-ERRORS []

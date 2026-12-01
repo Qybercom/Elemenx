@@ -35,5 +35,5 @@ The commands of a ship, declared inside a Scene (the trait SceneBehaviour): what
 
 ## Tests
 
-- [gives the commands of a ship as data and on GameCommands, the buttons of the scene only with ShipButtons](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene-landing.test.js#L1191) — `tests/regression/library-scene-landing.test.js`
+- [gives the commands of a ship as data and on GameCommands, the buttons of the scene only with ShipButtons](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene-landing.test.js#L1515) — `tests/regression/library-scene-landing.test.js`
 - [preloads the globe of a planet into the store of the browser, and a scene of it takes it from there at once](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene-landing.test.js#L162) — `tests/regression/library-scene-landing.test.js`

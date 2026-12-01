@@ -15,7 +15,8 @@
  *   the workers of a pool with the options of the ground, WasmRun runs it in the
  *   page or in a worker), Chunk(x,
  *   z, size, resolution) (a geometry of a square of it, its positions relative to its middle, with Colors of its
- *   heights and slopes and a skirt under its edges so chunks of other sizes leave no gap) and Path(from, to, options)
+ *   heights and slopes and a skirt under its edges so chunks of other sizes leave no gap, and Morphs: how far each vertex is
+ *   from the ground of the square of the level over it, half as fine, for the geomorph of a Scene) and Path(from, to, options)
  *   (a way of points {X, Y, Z} round what cannot be walked, made straight where it can be; null when there is none;
  *   options Step, the finest it looks, MaxSlope, Swim). Palette gives it the colors of a biome; Roads ([[x, z]...]) set
  *   on a field are painted on it, and OnRoad(field, x, z, width) tells whether a point is on one. Sketch: a sketch over it
@@ -2668,7 +2669,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 	},
 
 	Mesh: function (field, cx, cz, extent, resolution) {
-		var geometry = {Positions: [], Normals: [], UVs: [], Colors: [], Materials: [], Indices: []};
+		var geometry = {Positions: [], Normals: [], UVs: [], Colors: [], Materials: [], Indices: [], Morphs: []};
 		var side = resolution + 1;
 		var step = extent / resolution;
 		var row;
@@ -2716,6 +2717,25 @@ Elemenx.Service('SceneTerrainGenerator', {
 			}
 		}
 
+		/*
+		 * How far each vertex is from the ground of the square of the level over it (half as fine, its vertices the even ones of
+		 * this): what it goes by to be that ground far off (the geomorph of the Scene, uMorph). An odd one between two even ones
+		 * is of the middle of them, along its row or its column, or along the diagonal its cell is cut by (from its corner up
+		 * the row and down the column).
+		 */
+		function heightAt (c, r) {
+			return geometry.Positions[(r * side + c) * 3 + 1];
+		}
+
+		for (row = 0; row <= resolution; row++) {
+			for (column = 0; column <= resolution; column++) {
+				var odd = [column % 2, row % 2];
+				var coarse = !odd[0] && !odd[1] ? heightAt(column, row) : odd[0] && !odd[1] ? (heightAt(column - 1, row) + heightAt(column + 1, row)) / 2 : !odd[0] ? (heightAt(column, row - 1) + heightAt(column, row + 1)) / 2 : (heightAt(column + 1, row - 1) + heightAt(column - 1, row + 1)) / 2;
+
+				geometry.Morphs.push(coarse - heightAt(column, row));
+			}
+		}
+
 		/* The skirt: each vertex of an edge again, lower, joined to it. */
 		base = geometry.Positions.length / 3;
 		edges = [];
@@ -2744,6 +2764,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 				geometry.UVs.push(geometry.UVs[index * 2], geometry.UVs[index * 2 + 1]);
 				geometry.Colors.push(geometry.Colors[index * 3], geometry.Colors[index * 3 + 1], geometry.Colors[index * 3 + 2]);
 				geometry.Materials.push.apply(geometry.Materials, geometry.Materials.slice(index * 12, index * 12 + 12));
+				geometry.Morphs.push(geometry.Morphs[index]);
 			});
 		});
 
@@ -4249,7 +4270,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 	/*
 	 * The carves of the volume a sketch draws (SketchTypes cave, hall and overhang), in the order of its layers and items:
 	 * a cave a line of passages under the ground (Width, Depth under it, 8; Rough, 0.5; Mouth 1: its ends come up to the
-	 * ground, 0: closed; a point [x, z, y] at that height), a hall a round hollow (At, Radius, Depth of its middle under the ground, 10), an overhang rock
+	 * ground, 0: closed; a point [x, z, y] at that height; Seed: of its walls, else of the seed and its ID), a hall a round hollow (At, Radius, Depth of its middle under the ground, 10), an overhang rock
 	 * jutting out of what is steep round a point (At, Radius, Amount, 6). height(x, z): the ground.
 	 */
 	SketchCarves: function (sketch, height, seed) {
@@ -4276,7 +4297,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 					radius = number(item.Width, sketched.cave.Width) / 2;
 					depth = number(item.Depth, sketched.cave.Depth);
 
-					carves.push({Type: 'passages', Seed: String(seed === undefined ? 'ground' : seed) + '-cave-' + id, Radius: radius, Rough: number(item.Rough, sketched.cave.Rough), Flat: self.Carves.Tunnel.Flat, Nodes: item.Points.map(function (point, n) {
+					carves.push({Type: 'passages', Seed: item.Seed !== undefined && item.Seed !== '' ? String(item.Seed) : String(seed === undefined ? 'ground' : seed) + '-cave-' + id, Radius: radius, Rough: number(item.Rough, sketched.cave.Rough), Flat: self.Carves.Tunnel.Flat, Nodes: item.Points.map(function (point, n) {
 						var mouth = number(item.Mouth, sketched.cave.Mouth) && (n === 0 || n === item.Points.length - 1);
 
 						/* A point [x, z, y]: its floor that high, whatever the ground over it. */
@@ -4427,7 +4448,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 		var made;
 
 		function typed (geometry) {
-			return {Positions: new Float32Array(geometry.Positions), Normals: new Float32Array(geometry.Normals), UVs: new Float32Array(geometry.UVs), Colors: new Float32Array(geometry.Colors || []), Materials: new Float32Array(geometry.Materials || []), Indices: new Uint32Array(geometry.Indices)};
+			return {Positions: new Float32Array(geometry.Positions), Normals: new Float32Array(geometry.Normals), UVs: new Float32Array(geometry.UVs), Colors: new Float32Array(geometry.Colors || []), Materials: new Float32Array(geometry.Materials || []), Indices: new Uint32Array(geometry.Indices), Morphs: geometry.Morphs ? new Float32Array(geometry.Morphs) : undefined};
 		}
 
 		/*

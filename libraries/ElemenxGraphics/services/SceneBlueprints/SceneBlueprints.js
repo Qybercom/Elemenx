@@ -76,7 +76,7 @@ Elemenx.Service('SceneBlueprints', {
 	},
 
 	$Provides: {
-		Blueprints: {Graphs: ['effect', 'water', 'sky', 'land', 'star', 'nebula', 'bake', 'weather', 'air', 'clouds', 'cosmos', 'ring', 'planet', 'ground'], Nodes: ['GroundPlace', 'GroundBase', 'GroundPicture', 'GroundIce', 'GroundMottle', 'GroundWoods', 'GroundFields', 'GroundCrowns', 'GroundSnow', 'GroundDunes', 'GroundRelief', 'GroundTiles', 'GroundRing', 'GroundLight', 'GroundWater', 'GroundClouds', 'GroundAir', 'GroundEnd', 'SunPlace', 'SunCells', 'SunSpots', 'SunBands', 'SunLimb', 'SunColor', 'SunBurn', 'StarSurface', 'CrownPlace', 'CrownCorona', 'CrownProminences', 'CrownFlare', 'StarCrown', 'BeamPlace', 'BeamGlow', 'StarBeam', 'PlanetPlace', 'PlanetSurface', 'PlanetRelief', 'PlanetGas', 'PlanetLight', 'PlanetHeat', 'PlanetClouds', 'RingShadow', 'PlanetShade', 'GlobeLights', 'PlanetMix', 'PlanetRim', 'PlanetHighlight', 'PlanetEnd', 'CloudShade', 'RingPlace', 'RingBands', 'RingGap', 'RingColor', 'RingLight', 'RingEnd', 'CosmosRay', 'CosmosGas', 'CosmosPlane', 'CosmosGlow', 'CosmosDust', 'CosmosBand', 'CosmosBursts', 'CosmosGalaxies', 'CosmosPillars', 'CosmosStars', 'CosmosBeacon', 'CosmosClusters', 'CosmosEnd', 'GalaxyTurn', 'GalaxyBend', 'GalaxyWave', 'GalaxyArm', 'ForecastStorms', 'ForecastFronts', 'ForecastHeaps', 'ForecastCirrus', 'ForecastRain', 'ForecastShroud', 'CloudCover', 'CloudGlobe', 'CloudShell', 'CloudLayer', 'CloudsEnd', 'AirHaze', 'AirFog', 'AirUnder', 'AirEnd', 'WeatherSeason', 'WeatherSnow', 'WeatherDissolve', 'WeatherPuddles', 'WeatherEnd', 'BakeLand', 'BakeRocky', 'BakeIcy', 'BakeLava', 'BakeGas', 'BakeKind', 'BakeIce', 'BakeClouds', 'BakeEnd', 'Star', 'Nebula', 'LandPoint', 'LandMaterial', 'LandGrain', 'LandPools', 'LandAlbedo', 'LandPaint', 'LandLight', 'LandCaustics', 'LandSheen', 'LandCompose', 'LandEnd', 'SkyRay', 'SkyDay', 'SkyAir', 'SkyDusk', 'SkyHalo', 'SkyPink', 'SkyWisps', 'SkyCover', 'SkyEclipse', 'SkyTowns', 'SkyAurora', 'SkyRainbow', 'SkyMoonHaze', 'SkyMoon', 'SkyCompose', 'SkyEnd', 'Place', 'View', 'Far', 'Flow', 'Sun', 'Waves', 'WaterNormal', 'Fresnel', 'Glints', 'Sky', 'Body', 'Foam', 'Under', 'Absorb', 'Below', 'Reflection', 'WaterFog', 'Water', 'Layer', 'Effect', 'Scene', 'Clouds', 'Occlusion', 'Air', 'Frames', 'Mirror', 'Rays', 'Exposure', 'Bokeh', 'Bloom', 'Picture', 'Shader']}
+		Blueprints: {Graphs: ['effect', 'water', 'sky', 'land', 'star', 'nebula', 'bake', 'weather', 'air', 'clouds', 'cosmos', 'ring', 'planet', 'ground'], Nodes: ['GroundPlace', 'GroundBase', 'GroundPicture', 'GroundIce', 'GroundMottle', 'GroundWoods', 'GroundFields', 'GroundCrowns', 'GroundSnow', 'GroundDunes', 'GroundRelief', 'GroundTiles', 'GroundCanopy', 'GroundRing', 'GroundLight', 'GroundWater', 'GroundClouds', 'GroundAir', 'GroundEnd', 'SunPlace', 'SunCells', 'SunSpots', 'SunBands', 'SunLimb', 'SunColor', 'SunBurn', 'StarSurface', 'CrownPlace', 'CrownCorona', 'CrownProminences', 'CrownFlare', 'StarCrown', 'BeamPlace', 'BeamGlow', 'StarBeam', 'PlanetPlace', 'PlanetSurface', 'PlanetRelief', 'PlanetGas', 'PlanetLight', 'PlanetHeat', 'PlanetClouds', 'RingShadow', 'PlanetShade', 'GlobeLights', 'PlanetMix', 'PlanetRim', 'PlanetHighlight', 'PlanetEnd', 'CloudShade', 'RingPlace', 'RingBands', 'RingGap', 'RingColor', 'RingLight', 'RingEnd', 'CosmosRay', 'CosmosGas', 'CosmosPlane', 'CosmosGlow', 'CosmosDust', 'CosmosBand', 'CosmosBursts', 'CosmosGalaxies', 'CosmosPillars', 'CosmosStars', 'CosmosBeacon', 'CosmosClusters', 'CosmosEnd', 'GalaxyTurn', 'GalaxyBend', 'GalaxyWave', 'GalaxyArm', 'ForecastStorms', 'ForecastFronts', 'ForecastHeaps', 'ForecastCirrus', 'ForecastRain', 'ForecastShroud', 'CloudCover', 'CloudGlobe', 'CloudShell', 'CloudLayer', 'CloudsEnd', 'AirHaze', 'AirFog', 'AirUnder', 'AirEnd', 'WeatherSeason', 'WeatherSnow', 'WeatherDissolve', 'WeatherPuddles', 'WeatherEnd', 'BakeLand', 'BakeRocky', 'BakeIcy', 'BakeLava', 'BakeGas', 'BakeKind', 'BakeIce', 'BakeClouds', 'BakeEnd', 'Star', 'Nebula', 'LandPoint', 'LandMaterial', 'LandGrain', 'LandPools', 'LandAlbedo', 'LandPaint', 'LandCanopy', 'LandLight', 'LandCaustics', 'LandSheen', 'LandCompose', 'LandEnd', 'SkyRay', 'SkyDay', 'SkyAir', 'SkyDusk', 'SkyHalo', 'SkyPink', 'SkyWisps', 'SkyCover', 'SkyEclipse', 'SkyTowns', 'SkyAurora', 'SkyRainbow', 'SkyMoonHaze', 'SkyMoon', 'SkyCompose', 'SkyEnd', 'Place', 'View', 'Far', 'Flow', 'Sun', 'Waves', 'WaterNormal', 'Fresnel', 'Glints', 'Sky', 'Body', 'Foam', 'Under', 'Absorb', 'Below', 'Reflection', 'WaterFog', 'Water', 'Layer', 'Effect', 'Scene', 'Clouds', 'Occlusion', 'Air', 'Frames', 'Mirror', 'Rays', 'Exposure', 'Bokeh', 'Bloom', 'Picture', 'Shader']}
 	},
 
 	$OnCreate: function () {
@@ -1476,7 +1476,8 @@ Elemenx.Service('SceneBlueprints', {
 	 * GroundMottle (its land mottled at kilometres to tens of metres), GroundWoods (stands of its woods: Wooded, Stands, Cover),
 	 * GroundFields (its fields and houses: Rise of its hedges), GroundCrowns (what grows near: Green, Crowns), GroundSnow,
 	 * GroundDunes, GroundRelief (its normal bent by its bumps and ridges: Normal, Smoothed before them), GroundTiles (the
-	 * tiles of materials near: groundLaid of the shader, the materials of a location for a ground near), GroundRing (the
+	 * tiles of materials near: groundLaid of the shader, the materials of a location for a ground near), GroundCanopy (what
+	 * grows on it far off laid over it: canopyOver of SceneCanopy, none on water, fields and houses), GroundRing (the
 	 * shadow of a ring, the alpha of the ring graph), GroundLight (Color, Rise, Light, Dusk, Around, Toward, Day: for its
 	 * lights at night), GroundWater, GlobeLights (of the planet graph too), GroundClouds (seen from over them), GroundAir,
 	 * GroundEnd. LibraryGround() the one of the library (blueprints/shader/ground).
@@ -1742,6 +1743,21 @@ Elemenx.Service('SceneBlueprints', {
 			line('groundLaid(' + name + 'albedo, ' + name + 'n, ' + inputs.Smoothed + ', ' + inputs.Near + ', ' + inputs.Foot + ', ' + inputs.Green + ', ' + inputs.Wooded + ', ' + inputs.Snow + ', ' + inputs.Water + ', ' + inputs.Cover + ', ' + inputs.Soft + ');');
 
 			return {Albedo: name + 'albedo', Normal: name + 'n'};
+		});
+
+		/*
+		 * What grows on it far off (SceneCanopy: the clipmap round a location, canopyOver), laid over it as much as it hides
+		 * the ground, by Strength; past the clipmap the crowns of the land of each texel (uLandsMap) where its woods stand
+		 * (Cover: Wooded of GroundWoods, its stands near, their mean far); none on its water nor on its fields and houses (its
+		 * use: uDwelt). Regression: of its cover alone, a range of a sixth of woods was a grey haze, no stands of trees.
+		 */
+		node('GroundCanopy', [number('Strength', 1)], [albedo, water, foot, pin('Sea', 'float', 'vLand.y'), pin('Cover', 'float', '0.0')], [out('Albedo', 'vec3')], function (context, name, inputs, value, line) {
+			line('vec3 ' + name + 'use = uDwelt > 0.5 ? texture(uUseMap, vPatch * (uTexels - 1.0) / uTexels + 0.5 / uTexels).rgb : vec3(0.0);');
+			line('float ' + name + 'open = ' + value('Strength') + ' * (1.0 - ' + inputs.Water + ') * (1.0 - step(0.5, ' + inputs.Sea + ')) * (1.0 - max(' + name + 'use.x, ' + name + 'use.y));');
+			line('int ' + name + 'land = uTiled > 0.5 ? int(texelFetch(uLandsMap, clamp(ivec2(vPatch * uTexels), ivec2(0), ivec2(int(uTexels + 0.5) - 1)), 0).r * 255.0 + 0.5) : 255;');
+			line('vec3 ' + name + 'albedo = canopyOver(' + inputs.Albedo + ', normalize(vDirection), ' + inputs.Foot + ' * 1000.0, length(vWorld) * 1000.0, ' + name + 'open, ' + inputs.Cover + ', ' + name + 'land);');
+
+			return {Albedo: name + 'albedo'};
 		});
 
 		/*
@@ -2766,7 +2782,8 @@ Elemenx.Service('SceneBlueprints', {
 	 * normal, its color of the heights and slopes), the sun, the air, the wet and the snow, the shadows and the light of
 	 * the sky and of the lamps. Its blocks are the parts of the land of the library, each its very GLSL: LandGrain (the
 	 * grain of the soil), LandPools (water in the hollows of what is level, its rings in the rain), LandAlbedo (darker
-	 * wet, white under snow), LandPaint (the Blueprint of the ground: its own surface, or nothing), LandLight (the sun with
+	 * wet, white under snow), LandPaint (the Blueprint of the ground: its own surface, or nothing), LandCanopy (what grows
+	 * far off laid over it: canopyLaid of SceneCanopy), LandLight (the sun with
 	 * its shadows, the sky, the light bounced and the lamps), LandSheen (wet ground shines) and LandCompose (the pools
 	 * mirror the sky, the haze of the distance, how much shows through where water stands); LandEnd is its end.
 	 * Scene.LibraryLand() is the land of the library made of them.
@@ -2886,6 +2903,21 @@ Elemenx.Service('SceneBlueprints', {
 			context.Lines.push('blueprintSurface(' + inputs.Place + ', ' + name + '_normal, ' + inputs.Place + '.xz, ' + name + '_albedo, ' + name + '_alpha, ' + name + '_rough, ' + name + '_metal, ' + name + '_glow, ' + name + '_normal);');
 
 			return {Albedo: name + '_albedo', Normal: name + '_normal', Glow: name + '_glow'};
+		});
+
+		/*
+		 * What grows on it far off laid over it (SceneCanopy: the clipmap round the location, canopyLaid), past the plants
+		 * sown near the eye; none on its water (Pool), under the sea, nor in a cave (vOpen).
+		 */
+		node('LandCanopy', [vec3('Albedo', 'vec3(0.5)'), float('Pool', '0.0')], [{Key: 'Albedo', Type: 'vec3'}], function (context) {
+			var name = 'l' + context.Index;
+			var inputs = context.Inputs;
+
+			context.Lines.push('vec3 ' + name + '_at = vWorld + uCanopyEye;');
+			context.Lines.push('float ' + name + '_open = (1.0 - ' + inputs.Pool + ') * step(0.0, ' + name + '_at.y) * clamp(vOpen, 0.0, 1.0);');
+			context.Lines.push('vec3 ' + name + '_albedo = canopyLaid(' + inputs.Albedo + ', ' + name + '_at.xz, max(length(dFdx(vWorld)), length(dFdy(vWorld))), length(vWorld), ' + name + '_open, 2.2, uCanopyLandTint);');
+
+			return {Albedo: name + '_albedo'};
 		});
 
 		/* The light on a point: the sun as its shadows let it, the sky over it, what the land bounces back, the lamps. */

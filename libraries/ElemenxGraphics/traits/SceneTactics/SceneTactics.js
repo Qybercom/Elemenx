@@ -48,6 +48,17 @@ Elemenx.Trait('SceneTactics', {
 		var Order = ['', 'helm', 'turret', 'radar', 'schematic', 'strategic'];
 		var tracks = {};
 
+		/* Into another frame of the ground (Scene: Rebase): each track where it was, its speed found again (a jump of kilometres is no speed). */
+		(engine.Rebases = engine.Rebases || []).push(function (map) {
+			Object.keys(tracks).forEach(function (id) {
+				tracks[id].At = map.Place(tracks[id].At);
+				tracks[id].Velocity = null;
+			});
+
+			if (scene.StrategyAt)
+				scene.StrategyAt = map.Place(scene.StrategyAt);
+		});
+
 		scene.Tactic = '';
 
 		function number (value, fallback) {
