@@ -988,8 +988,12 @@ Elemenx.Trait('SceneScatter', {
 				});
 			})) return;
 
+			/*
+			 * By how far each is as near() asks (apart). Regression: sorted by the sum of the sides (from the corner), the last
+			 * square could be past the reach with nearer ones before it, and they waited for ever.
+			 */
 			state.Waiting.sort(function (a, b) {
-				return Math.abs(b.X - eye[0]) + Math.abs(b.Z - eye[2]) - Math.abs(a.X - eye[0]) - Math.abs(a.Z - eye[2]);
+				return apart(b, eye) - apart(a, eye);
 			});
 
 			/* The nearest last: none farther than the reach asked. */
@@ -1769,7 +1773,8 @@ Elemenx.Trait('SceneScatter', {
 			mesh = renderer.Mesh(whole);
 			/* Of its pictures (a plant of SceneFlora): its simpler level, its leaves cut by their alpha, as near it is drawn. */
 			cut = textured(key) ? surfaces(key, 1).map(function (each) {
-				return {Mesh: renderer.Mesh(each.Geometry), Values: engine.Surface(each)};
+				/* Its leaves marked in the picture of its normals (alpha 0: the far picture lets the sun through them). */
+				return {Mesh: renderer.Mesh(each.Geometry), Values: Object.assign({}, engine.Surface(each), {uLeafy: each.Material.Alpha === 'MASK' && each.Material.DoubleSided ? 1 : 0})};
 			}) : null;
 
 			target.Begin();
@@ -2119,8 +2124,14 @@ Elemenx.Trait('SceneScatter', {
 		engine.ScatterPending = function (reach) {
 			var eye = scene.Eye || [0, 0, 0];
 
+			/*
+			 * Within reach and within what is sown at all (reachOf, as grow sows). Regression: the squares from SowReach to SowReach and
+			 * a square more were counted waiting and never sown; the loading of a location never came to its end.
+			 */
 			function near (square) {
-				return Math.hypot(square.X + size / 2 - eye[0], square.Z + size / 2 - eye[2]) < reach + size;
+				var far = apart(square, eye);
+
+				return far < reach + size && far <= reachOf();
 			}
 
 			return [].concat.apply([], state.Aloft).filter(near).length + state.Waiting.filter(near).length;
@@ -2642,8 +2653,14 @@ Elemenx.Trait('SceneScatter', {
 			var set = self.Graphics().ShadowScatter;
 			var coarse = scene.ShadowSlice === 'far' && set && (Number(set.Simpler) > 0 || Number(set.Least) > 0) ? set : null;
 
+			/*
+			 * As far as they are seen (canopyReach): faded out past it, they cast no shadow. Regression: the trees gone past a
+			 * kilometre still cast theirs on what grows far off laid there, a dark patch as far as the near map of the shadows went.
+			 */
+			var reach = engine.SownReach();
+
 			each(function (one) {
-				shadowStream(one, matrix, origin, [0, 0], coarse);
+				shadowStream(one, matrix, origin, reach, coarse);
 			});
 		};
 
@@ -2778,6 +2795,8 @@ Elemenx.Trait('SceneScatter', {
 					files.uFade = fadeOf(one.Level, textured(one.Key));
 					/* Its leaves flutter (a plant of its pictures); set at each draw, the program keeps what it was last given. */
 					files.uFlutter = textured(one.Key) && each.Material.Alpha === 'MASK' ? flutter(made.Sway) : 0;
+					/* Its leaves (cut by their picture, seen from both sides): the sun through them, as the simpler levels (uSoft). */
+					files.uLeafy = each.Material.Alpha === 'MASK' && each.Material.DoubleSided ? 0.9 : 0;
 					files.uFlutterTime = scene.Seconds % 1000;
 					files.uLevel = engine.LevelColor('near', one.Level);
 					files.uLod = lod * detail(one.Key);
@@ -2836,21 +2855,27 @@ Elemenx.Trait('SceneScatter', {
 		/*
 		 * How far what is sown of a location of a planet is drawn (uReach: metres from the eye it fades between): as far as
 		 * what grows far off is laid over its ground (engine.CanopyFrom), once the clipmap of it is drawn near the eye; else
-		 * all of it. Regression: the trees sown near ended in a ragged line of squares, the crowns far off under them.
+		 * all of it. Regression: the trees sown near ended in a ragged line of squares, the crowns far off under them. They
+		 * fade once it is laid whole (from CanopyFrom[1], over as many metres as it comes in): faded over the same metres,
+		 * the dark ground under the trees showed between them, a dark band where the plants gave way to it.
 		 */
 		function canopyReach () {
 			var made = scene.Canopy;
 			var levels = made && made.Located ? made.Clipmap.Levels : null;
+			var from = engine.CanopyFrom;
 
-			return levels && levels[Math.min(2, levels.length - 1)].Shown && engine.CanopyFrom ? engine.CanopyFrom : [0, 0];
+			return levels && levels[Math.min(2, levels.length - 1)].Shown && from ? [from[1], from[1] * 2 - from[0]] : [0, 0];
 		}
+
+		/* Where what is sown of a location fades (metres from the eye, [0, 0]: it does not): canopyReach. */
+		engine.SownReach = canopyReach;
 
 		engine.ScatterDraw = function (uniforms, matrix) {
 			var origin = vectors.Subtract([0, 0, 0], scene.Eye);
 			var ground = scene.Ground;
 			var dither = engine.PostStep ? engine.PostStep() : 0;
 			var lod = scene.Camera.Ortho ? 0 : lodScale();
-			var reach = canopyReach();
+			var reach = engine.SownReach();
 			var files;
 			var many;
 			var far;
@@ -3365,6 +3390,7 @@ Elemenx.Trait('SceneScatter', {
 				'uniform sampler2D uColorMap;',
 				'uniform vec4 uBaseColor;',
 				'uniform float uCutoff;',
+				'uniform float uLeafy;',
 				'layout(location = 0) out vec4 outColor;',
 				'layout(location = 1) out vec4 outNormal;',
 				'void main() {',
@@ -3375,7 +3401,7 @@ Elemenx.Trait('SceneScatter', {
 				 * Regression: kept linear and made linear once more, the far plants three times as dark as the same plants nearer.
 				 */
 				'	outColor = vec4(pow(min(base.rgb, vec3(1.0)), vec3(1.0 / 2.2)), 1.0);',
-				'	outNormal = vec4(normalize(vNormal) * 0.5 + 0.5, 1.0);',
+				'	outNormal = vec4(normalize(vNormal) * 0.5 + 0.5, 1.0 - uLeafy);',
 				'}'
 			].join('\n'),
 
@@ -3451,9 +3477,14 @@ Elemenx.Trait('SceneScatter', {
 				'	if (color.a < 0.5) discard;',
 				'	vec3 n = texture(uNormals, vUV).xyz * 2.0 - 1.0;',
 				'	n = normalize(vec3(vTurn.x * n.x + vTurn.y * n.z, n.y, vTurn.x * n.z - vTurn.y * n.x));',
-				'	float light = max(dot(n, uSun), 0.0) * sunShadow(vWorld, n);',
+				'	float shade = sunShadow(vWorld, n);',
+				'	float light = max(dot(n, uSun), 0.0) * shade;',
 				'	vec3 albedo = pow(color.rgb * vTint, vec3(2.2));',
-				'	outColor = vec4(pow(albedo * (uSunColor * light * 1.35 + aroundLight(vWorld, n, skyLight(n, 1.0, uSkyLight, uFloorLight, uSun, 1.25))), vec3(1.0 / 2.2)), 1.0);',
+				/* Its leaves (alpha 0 of the picture of its normals): the sun through them, as near (uLeafy of Pbr, uSoft of Solid). */
+				'	float leafy = (1.0 - texture(uNormals, vUV).a) * 0.9;',
+				'	vec3 v = normalize(-vWorld);',
+				'	float through = (pow(max(dot(v, -uSun), 0.0), 3.0) * 0.8 + max(-dot(n, uSun), 0.0) * 0.5 + (max(dot(n, uSun) + 0.6, 0.0) / 1.6 - max(dot(n, uSun), 0.0)) * 0.6) * shade * leafy;',
+				'	outColor = vec4(pow(albedo * (uSunColor * light * 1.35 + uSunColor * 1.15 * through * vec3(1.0, 1.05, 0.55) + aroundLight(vWorld, n, skyLight(n, 1.0, uSkyLight, uFloorLight, uSun, 1.25))), vec3(1.0 / 2.2)), 1.0);',
 				'}'
 			].join('\n'),
 

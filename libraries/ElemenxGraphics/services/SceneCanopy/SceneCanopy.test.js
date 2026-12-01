@@ -286,6 +286,93 @@ describe('Contract: SceneCanopy, a ground seen from above drawn by the card', fu
 	});
 
 	/*
+	 * Seen aslant: canopyGrows reads as canopyRead where the pixel is square; canopyShade gives crowns light and shade where
+	 * the levels are coarser than a crown and the pixel is not, 1 on the mean, none where a level shows them or the pixel is
+	 * big. Regression: past the second level the wood of a location was a flat band between its crowns near and its surface far.
+	 */
+	it('reads its levels aslant and shades crowns where its levels are coarser than a crown', async function () {
+		var side = 64;
+		var clipmap = canopy.Clipmap(renderer, {Lands: ['temperate'], Levels: 3, Side: side, Finest: 2, Step: 8, Budget: 1e9, Tile: 32});
+		var vertex = ['#version 300 es', 'in vec3 aPosition;', 'void main() { gl_Position = vec4(aPosition.xy, 0.0, 1.0); }'].join('\n');
+		var quad = renderer.Mesh({Positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], Indices: [0, 1, 2, 0, 2, 3]});
+		var out = renderer.Target(64, 2);
+		var program;
+		var got;
+		var finest;
+
+		clipmap.Update(0, 0);
+
+		finest = clipmap.Levels[0];
+
+		/* Row 0: canopyGrows and canopyRead at the same points (a square pixel of 2 m); row 1: canopyShade of uShade (texel, across, along), or canopyLeaves (uLeaves 1). */
+		program = renderer.Program(vertex, ['#version 300 es', 'precision highp float;', clipmap.GLSL(), 'uniform vec2 uFrom;', 'uniform vec3 uShade;', 'uniform float uLeaves;', 'layout(location = 0) out vec4 outValue;', 'void main() {', '\tvec2 at = uFrom + vec2(gl_FragCoord.x * 3.7, 11.0);', '\tif (gl_FragCoord.y < 1.0) {', '\t\tvec4 a = canopyGrows(at, 2.0, vec2(2.0, 0.0), vec2(0.0, 2.0));', '\t\tvec4 b = canopyRead(at, 2.0);', '\t\toutValue = vec4(sqrt(a.g), a.a, sqrt(b.g), b.a);', '\t\treturn;', '\t}', '\tcanopyTexel = uShade.x;', '\tcanopyAcross = uShade.y;', '\tcanopyAlong = uShade.z;', '\toutValue = vec4((uLeaves > 0.5 ? canopyLeaves(at * 0.37) : canopyShade(at * 7.3)) * 0.5, 0.0, 0.0, 1.0);', '}'].join('\n'));
+
+		async function draw (shade, leaves) {
+			out.Begin();
+
+			renderer.Draw(quad, program, Object.assign(clipmap.Values(), {uFrom: [finest.Wanted[0] * finest.Texel + 8, finest.Wanted[1] * finest.Texel + 8], uShade: shade, uLeaves: leaves ? 1 : 0}), {Depth: false, Cull: 'none'});
+
+			out.End();
+
+			return new Promise(function (done) {
+				out.Read(0, function (error, data) {
+					done(data);
+				});
+			});
+		}
+
+		function shades (data) {
+			var list = [];
+
+			for (var i = 0; i < 64; i++)
+				list.push(data[(64 + i) * 4] / 255 * 2);
+
+			return list;
+		}
+
+		got = await draw([8, 1, 1]);
+
+		for (var i = 0; i < 64; i++) {
+			expect(Math.abs(got[i * 4] - got[i * 4 + 2])).toBeLessThanOrEqual(2);
+			expect(Math.abs(got[i * 4 + 1] - got[i * 4 + 3])).toBeLessThanOrEqual(2);
+		}
+
+		/* Coarse levels, a pixel of a metre: crowns light and shade, round 1. */
+		var coarse = shades(got);
+		var mean = coarse.reduce(function (sum, value) {
+			return sum + value;
+		}, 0) / coarse.length;
+
+		expect(Math.max.apply(null, coarse) - Math.min.apply(null, coarse)).toBeGreaterThan(0.25);
+		expect(Math.abs(mean - 1)).toBeLessThan(0.08);
+
+		/* A level that shows crowns, or a pixel of 20 m across: none. */
+
+		for (var shade of [[2, 1, 1], [8, 20, 20], [8, 1, 60]]) {
+			shades(await draw(shade)).forEach(function (value) {
+				expect(Math.abs(value - 1)).toBeLessThan(0.01);
+			});
+		}
+
+		/* The leaves of a crown: tufts and gaps round 1 where a pixel is a quarter of a metre; none where it is 4 m. */
+		var leaves = shades(await draw([1, 0.25, 0.25], true));
+		var middle = leaves.reduce(function (sum, value) {
+			return sum + value;
+		}, 0) / leaves.length;
+
+		expect(Math.max.apply(null, leaves) - Math.min.apply(null, leaves)).toBeGreaterThan(0.3);
+		expect(Math.abs(middle - 1)).toBeLessThan(0.1);
+
+		shades(await draw([1, 4, 4], true)).forEach(function (value) {
+			expect(Math.abs(value - 1)).toBeLessThan(0.01);
+		});
+
+		out.Destroy();
+		quad.Destroy();
+		clipmap.Destroy();
+	});
+
+	/*
 	 * Where nothing grows (Free): a road and a village of a part hold the texels they cover, none round them; drawn with it,
 	 * no crowns there. Regression: the roads and villages of a location past the plants near were under the crowns.
 	 */

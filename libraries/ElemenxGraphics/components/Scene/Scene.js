@@ -13498,7 +13498,7 @@ Elemenx.Component('Scene', {
 		 */
 		engine.Canopy = true;
 		engine.CanopyBudget = 65536;
-		engine.CanopyFrom = [800, 1000];
+		engine.CanopyFrom = [600, 800];
 		engine.CanopyHigh = 60;
 		engine.CanopyMoved = 20;
 
@@ -13525,7 +13525,7 @@ Elemenx.Component('Scene', {
 		 * light of each shader (measured on the screen: the land of a location; the ground of a planet). Regression: the trees
 		 * near came into crowns far off of half their brightness, a seam of color where they gave way.
 		 */
-		engine.CanopyTint = {Land: [2.6, 1.5, 2.8], Ground: [1.63, 1.23, 1.72]};
+		engine.CanopyTint = {Land: [1.89, 0.93, 2.24], Ground: [1.59, 1.12, 2.03]};
 
 		function canopyShapes (made) {
 			var ring = scene.Ring;
@@ -19169,6 +19169,8 @@ Elemenx.Component('Scene', {
 				'uniform vec3 uSpecularColor;',
 				'uniform float uSpecularOn;',
 				'uniform float uSoftness;',
+				/* Leaves (what is sown, cut by its picture and seen from both sides): the sun through them, as uSoft of Solid. */
+				'uniform float uLeafy;',
 				'uniform float uMoving;',
 				'uniform float uGlass;',
 				'uniform vec4 uCut;',
@@ -19319,6 +19321,15 @@ Elemenx.Component('Scene', {
 				'		total += ((diffuse + specular) * (1.0 - uClearcoat * 0.04) + vec3(coat)) * uLightColors[i] * 3.14159265 * nl * shadow(vWorld, uLightPositions[i]) * (i == 0 ? lightShade : 1.0);',
 				'	}',
 				'	total += albedo * (1.0 - metallic) * localLight(vWorld, n);',
+				/*
+				 * The sun through leaves: toward it and on their side away from it. Regression: a wood of trees of files from over it
+				 * was half as bright as its grass, its leaves lit as a wall is.
+				 */
+				'	if (uLeafy > 0.0 && uLightCount > 0) {',
+				'		vec3 l = normalize(uLightPositions[0] - vWorld);',
+				'		float through = pow(max(dot(v, -l), 0.0), 3.0) * 0.8 + max(-dot(n, l), 0.0) * 0.5 + (max(dot(n, l) + 0.6, 0.0) / 1.6 - max(dot(n, l), 0.0)) * 0.6;',
+				'		total += albedo * uLightColors[0] * through * lightShade * uLeafy * vec3(1.0, 1.05, 0.55);',
+				'	}',
 				'	float occlusion = mix(1.0, texture(uOcclusionMap, vUV).r, uOcclusion);',
 				'	vec3 reflected = reflect(-v, n);',
 				'	vec3 skyAround = skyLight(n, 1.0, uSkyLight, uFloorLight, uSkySun, 1.25);',
@@ -19661,7 +19672,7 @@ Elemenx.Component('Scene', {
 				'	light = (max(light, vec3(0.0)) + localLight(vWorld, n)) * (1.0 - (vWet.x > 0.5 ? clamp(vWet.x - 1.0, 0.0, 1.0) : uWet) * 0.25);',
 				'	if (uSoft > 0.0 && uLightCount > 0) {',
 				'		vec3 l = normalize(uLightPositions[0] - vWorld);',
-				'		float through = pow(max(dot(v, -l), 0.0), 3.0) * 0.8 + max(-dot(n, l), 0.0) * 0.35;',
+				'		float through = pow(max(dot(v, -l), 0.0), 3.0) * 0.8 + max(-dot(n, l), 0.0) * 0.5 + (max(dot(n, l) + 0.6, 0.0) / 1.6 - max(dot(n, l), 0.0)) * 0.6;',
 				'		light += uLightColors[0] * through * lightShade * uSoft * vec3(1.0, 1.05, 0.55);',
 				'	}',
 				/* What it mirrors (MirrorCode): a little where it shines, as water where it is wet and looks up. */

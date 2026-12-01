@@ -343,6 +343,137 @@ describe('Regression: what is sown casts its shadow', function () {
 	}, 120000);
 
 	/*
+	 * The leaves of a plant of files (cut by their picture, seen from both sides) let the sun through (uLeafy), its bark not.
+	 * Regression: a wood of trees of files from over it was as dark as its grass, its leaves lit as a wall is.
+	 */
+	it('lets the sun through the leaves of a plant of files, not through its bark', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var renderer = engine.Renderer;
+		var draw = renderer.Draw;
+		var models = scene.$Service('SceneModels');
+		var name = scene.$Service('SceneFlora').Define('scatter-test-leafy', 'birch', {Variants: 1});
+		var leafy = [];
+		var now = performance.now() + 100;
+
+		await new Promise(function (done) {
+			models.Load(name, done);
+		});
+
+		scene.Add({Kind: 'forest', ID: 'leafy', Traits: {Scatter: {Shapes: [name], Density: 1.5, Cover: 1, Patch: 60, MaxSlope: 1}}});
+		scene.SetViewpoint({Target: [0, 1, 0], Yaw: 0.4, Pitch: 0.3, Distance: 45});
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			engine.Frame(now += 33);
+
+			return scene.Sown().Things > 20 && !scene.Sown().Waiting;
+		}, 60000);
+
+		renderer.Draw = function (mesh, program, uniforms) {
+			/* Drawn in the view (not baked into its far picture: uFade). */
+			if (uniforms && uniforms.uLeafy !== undefined && uniforms.uFlutterTime !== undefined && uniforms.uFade !== undefined)
+				leafy.push(uniforms.uCutoff > 0 ? 'leaf:' + uniforms.uLeafy : 'bark:' + uniforms.uLeafy);
+
+			return draw.apply(this, arguments);
+		};
+
+		try {
+			for (var i = 0; i < 3 || leafy.indexOf('leaf:0.9') < 0 && i < 300; i++) {
+				inner.Rest = 0;
+
+				engine.Frame(now += 33);
+
+				if (i >= 3)
+					await tick(30);
+			}
+		}
+		finally {
+			renderer.Draw = draw;
+		}
+
+		expect(leafy).toContain('leaf:0.9');
+		expect(leafy.filter(function (one) {
+			return one.indexOf('bark:') === 0 && one !== 'bark:0';
+		})).toEqual([]);
+	}, 120000);
+
+	/*
+	 * What is sown fades as far as it is seen (engine.SownReach), in the view and in the map of the shadows alike. Regression:
+	 * the trees gone past a kilometre still cast their shadows on what grows far off laid there, a dark patch.
+	 */
+	it('casts no shadow of what is sown past where it fades in the view', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var renderer = engine.Renderer;
+		var draw = renderer.Draw;
+		var shadow = engine.ScatterShadow;
+		var reachOf = engine.SownReach;
+		var models = scene.$Service('SceneModels');
+		var name = scene.$Service('SceneFlora').Define('scatter-test-reach', 'birch', {Variants: 1});
+		var where = '';
+		var reaches = {shadow: [], view: []};
+		var now = performance.now() + 100;
+
+		await new Promise(function (done) {
+			models.Load(name, done);
+		});
+
+		scene.Add({Kind: 'forest', ID: 'reached', Traits: {Scatter: {Shapes: [name], Density: 1.5, Cover: 1, Patch: 60, MaxSlope: 1}}});
+		scene.SetViewpoint({Target: [0, 1, 0], Yaw: 0.4, Pitch: 0.3, Distance: 45});
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			engine.Frame(now += 33);
+
+			return scene.Sown().Things > 20 && !scene.Sown().Waiting;
+		}, 60000);
+
+		engine.SownReach = function () {
+			return [30, 40];
+		};
+		engine.ScatterShadow = function () {
+			where = 'shadow';
+
+			shadow.apply(this, arguments);
+
+			where = '';
+		};
+		renderer.Draw = function (mesh, program, uniforms) {
+			if (uniforms && uniforms.uReach && uniforms.uFlutterTime !== undefined)
+				reaches[where || 'view'].push(uniforms.uReach.join(','));
+
+			return draw.apply(this, arguments);
+		};
+
+		try {
+			for (var i = 0; i < 3 || (!reaches.shadow.length || !reaches.view.length) && i < 300; i++) {
+				inner.Rest = 0;
+
+				engine.Frame(now += 33);
+
+				if (i >= 3)
+					await tick(30);
+			}
+		}
+		finally {
+			renderer.Draw = draw;
+			engine.ScatterShadow = shadow;
+			engine.SownReach = reachOf;
+		}
+
+		expect(reaches.shadow.length).toBeGreaterThan(0);
+		expect(reaches.view.length).toBeGreaterThan(0);
+		expect(reaches.shadow.concat(reaches.view).filter(function (one) {
+			return one !== '30,40';
+		})).toEqual([]);
+	}, 120000);
+
+	/*
 	 * Regression: buildings far away were pictures of 96 texels turned to the eye, pixelized and with no facades, and every
 	 * level came at the same metres for a bush and a tower. Now a level comes by the size on the screen, and a building past
 	 * its nearest is its simpler shape with its facades baked.

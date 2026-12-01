@@ -357,11 +357,17 @@ Elemenx.Service('SceneCanopy', {
 				 * of the cell's says, its middle moved within it; the nearest of the nine cells round it. x how much it hides of
 				 * the texel (its edge as wide as a texel), y its height there of its top (0 to 1, a dome).
 				 */
+				/*
+				 * canopyLit: how the dome of the highest crown there is lit (0 to 1) by a light from above and aside, set by
+				 * canopyCrowns. Regression: lit by its height alone, each crown was a flat island of light in the middle.
+				 */
+				'float canopyLit = 0.7;',
 				'vec2 canopyCrowns(vec2 at, float radius, float part, float foot, float seed) {',
 				'\tfloat cell = radius * 1.6;',
 				'\tvec2 base = floor(at / cell);',
 				'\tfloat hide = 0.0;',
 				'\tfloat top = 0.0;',
+				'\tcanopyLit = 0.7;',
 				'\tfor (int j = -1; j <= 1; j++) {',
 				'\t\tfor (int i = -1; i <= 1; i++) {',
 				'\t\t\tvec2 c = base + vec2(float(i), float(j));',
@@ -372,7 +378,9 @@ Elemenx.Service('SceneCanopy', {
 				'\t\t\tfloat d = length(at - middle);',
 				'\t\t\tfloat edge = max(foot * 0.75, r * 0.05);',
 				'\t\t\thide = max(hide, 1.0 - smoothstep(r - edge, r + edge, d));',
-				'\t\t\ttop = max(top, sqrt(max(0.0, 1.0 - d * d / (r * r))));',
+				'\t\t\tfloat dome = sqrt(max(0.0, 1.0 - d * d / (r * r)));',
+				'\t\t\tif (dome > top) canopyLit = clamp(dot(normalize(vec3((at - middle) / r, dome).xzy), normalize(vec3(-0.45, 0.8, 0.4))), 0.0, 1.0);',
+				'\t\t\ttop = max(top, dome);',
 				'\t\t}',
 				'\t}',
 				'\treturn vec2(hide, top);',
@@ -454,6 +462,7 @@ Elemenx.Service('SceneCanopy', {
 			/* Crowns seen one by one while one is over a texel and a half wide; farther their mean (how much they hide, a dome's mean height). */
 			'\tfloat seen = 1.0 - smoothstep(crownRadius * 0.35, crownRadius * 0.9, foot);',
 			'\tvec2 crown = seen > 0.0 ? canopyCrowns(at, crownRadius, parts.z, foot, 10.0 + float(l) * 8.0) : vec2(parts.z, 0.66);',
+			'\tfloat crownLit = seen > 0.0 ? canopyLit : 0.7;',
 			'\tfloat hides = mix(parts.z, crown.x, seen);',
 			'\tfloat dome = mix(0.66, crown.y, seen);',
 			'\tfloat seenUnder = 1.0 - smoothstep(underRadius * 0.35, underRadius * 0.9, foot);',
@@ -463,7 +472,8 @@ Elemenx.Service('SceneCanopy', {
 			'\tvec3 color = mix(ground, grass.rgb, parts.x);',
 			'\tcolor = mix(color, under.rgb * mix(0.85, 0.75 + 0.35 * bush.y, seenUnder), underHides);',
 			'\tcolor *= 1.0 - 0.45 * parts.z * (1.0 - hides);',
-			'\tvec3 leaves = crowns.rgb * mix(0.88, 0.7 + 0.4 * crown.y, seen);',
+			/* A crown lit on its side to the light, in shade on the other (canopyLit), as dark at its rim; the mean as before. */
+			'\tvec3 leaves = crowns.rgb * mix(0.88, (0.67 + 0.645 * crownLit) * (0.82 + 0.18 * crown.y), seen);',
 			'\tcolor = mix(color, leaves, hides);',
 			'\tshown = vec2(hides, crown.y);',
 			/*
@@ -593,6 +603,7 @@ Elemenx.Service('SceneCanopy', {
 		var levels = [];
 		var handle = gl.createTexture();
 		var mips = Math.floor(Math.log(side) / Math.LN2) + 1;
+		var aslant = gl.getExtension('EXT_texture_filter_anisotropic');
 		var drawn = false;
 		var made;
 		var i;
@@ -607,6 +618,11 @@ Elemenx.Service('SceneCanopy', {
 		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
 		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+
+		/* Seen aslant (canopyGrows): read along the pixel, up to 8 texels of its long side (where the card can). */
+		if (aslant)
+			gl.texParameterf(gl.TEXTURE_2D_ARRAY, aslant.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aslant.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
 
 		/* A level as a target Draw draws into: its layer of the array. */
@@ -786,15 +802,29 @@ Elemenx.Service('SceneCanopy', {
 	ReadGLSL: function (levels, out) {
 		var lines = ['precision highp sampler2DArray;', 'uniform sampler2DArray uCanopyMaps;', 'uniform vec4 uCanopyShown[' + levels + '];', 'uniform float uCanopyTexel[' + levels + '];', 'uniform float uCanopySide;'];
 
+		/*
+		 * canopyGrads: canopyDx, canopyDy (m a pixel across and down, of the place; canopyGrows set them) read the levels as
+		 * the card reads a texture seen aslant (its anisotropic filter), else by foot alone. Regression: past a ridge, the
+		 * crowns of the land of a location seen aslant were one flat band (the pixel long one way took the mipmap of its length).
+		 */
+		lines.push('bool canopyGrads = false;');
+		lines.push('vec2 canopyDx = vec2(0.0);');
+		lines.push('vec2 canopyDy = vec2(0.0);');
+		lines.push('float canopyAcross = 1e6;');
+		lines.push('float canopyAlong = 1e6;');
 		lines.push('vec4 canopyLevel(int k, vec2 at, float foot) {');
-		lines.push('\tvec4 got = textureLod(uCanopyMaps, vec3(at / (uCanopySide * uCanopyTexel[k]), float(k)), max(0.0, log2(max(foot, 1e-6) / uCanopyTexel[k])));');
+		lines.push('\tfloat size = uCanopySide * uCanopyTexel[k];');
+		lines.push('\tvec4 got = canopyGrads ? textureGrad(uCanopyMaps, vec3(at / size, float(k)), canopyDx / size, canopyDy / size) : textureLod(uCanopyMaps, vec3(at / size, float(k)), max(0.0, log2(max(foot, 1e-6) / uCanopyTexel[k])));');
 		lines.push('\treturn vec4(got.rgb * got.rgb, ' + (out === 3 ? 'got.a' : 'got.a * 64.0') + ');');
 		lines.push('}');
 		/* canopyShown: how much of the point the last canopyRead found in its levels (0 to 1: the rest none). */
 		lines.push('float canopyShown;');
+		/* canopyTexel: the texel (m) of the levels it read, as much as each was read. */
+		lines.push('float canopyTexel;');
 		lines.push('vec4 canopyRead(vec2 at, float foot) {');
 		lines.push('\tvec4 sum = vec4(0.0);');
 		lines.push('\tfloat total = 0.0;');
+		lines.push('\tcanopyTexel = 0.0;');
 		lines.push('\tfor (int k = 0; k < ' + levels + '; k++) {');
 		lines.push('\t\tvec4 s = uCanopyShown[k];');
 		lines.push('\t\tfloat t = uCanopyTexel[k];');
@@ -804,11 +834,63 @@ Elemenx.Service('SceneCanopy', {
 		lines.push('\t\tfloat w = (1.0 - total) * (k == ' + (out === 3 ? -1 : levels - 1) + ' ? 1.0 : smoothstep(0.0, 0.125, edge));');
 		lines.push('\t\tif (w <= 0.0) continue;');
 		lines.push('\t\tsum += canopyLevel(k, at, foot) * w;');
+		lines.push('\t\tcanopyTexel += t * w;');
 		lines.push('\t\ttotal += w;');
 		lines.push('\t\tif (total >= 0.999) break;');
 		lines.push('\t}');
 		lines.push('\tcanopyShown = total;');
+		lines.push('\tcanopyTexel = total > 0.0 ? canopyTexel / total : 0.0;');
 		lines.push(out === 3 ? '\treturn sum;' : '\treturn total > 0.0 ? sum / total : vec4(0.0);');
+		lines.push('}');
+		/*
+		 * canopyGrows(at, foot, dx, dy): canopyRead of a point seen aslant, dx and dy the derivatives of at (taken by the
+		 * caller before any branch of its pixels), a level by the short side of the pixel (no less than an eighth of its long one).
+		 */
+		lines.push('vec4 canopyGrows(vec2 at, float foot, vec2 dx, vec2 dy) {');
+		lines.push('\tcanopyDx = dx;');
+		lines.push('\tcanopyDy = dy;');
+		lines.push('\tfloat along = max(length(canopyDx), length(canopyDy));');
+		lines.push('\tfloat across = min(length(canopyDx), length(canopyDy));');
+		lines.push('\tcanopyGrads = true;');
+		lines.push('\tvec4 got = canopyRead(at, min(foot, max(across, along * 0.125)));');
+		lines.push('\tcanopyGrads = false;');
+		lines.push('\tcanopyAcross = across;');
+		lines.push('\tcanopyAlong = along;');
+		lines.push('\treturn got;');
+		lines.push('}');
+		/*
+		 * canopyShade(at): the light and shade of crowns where its levels are coarser than a crown (past 2 km of the eye: no
+		 * crown in a texel of 8 m) and a pixel is not: blobs of the size of crowns, 1 on the mean, coming in from a texel of 3 to
+		 * 7 m, softer as a pixel grows from 2 to 16 m across (6 to 48 along). Regression: past the second level the wood of a location was
+		 * a flat band between its crowns near and its surface far.
+		 */
+		lines.push('float canopyHash(vec2 p) {');
+		lines.push('\tvec3 q = fract(vec3(p.xyx) * 0.1031);');
+		lines.push('\tq += dot(q, q.yzx + 33.33);');
+		lines.push('\treturn fract((q.x + q.y) * q.z);');
+		lines.push('}');
+		lines.push('float canopyBlobs(vec2 p) {');
+		lines.push('\tvec2 i = floor(p);');
+		lines.push('\tvec2 f = fract(p);');
+		lines.push('\tf = f * f * (3.0 - 2.0 * f);');
+		lines.push('\treturn mix(mix(canopyHash(i), canopyHash(i + vec2(1.0, 0.0)), f.x), mix(canopyHash(i + vec2(0.0, 1.0)), canopyHash(i + vec2(1.0, 1.0)), f.x), f.y);');
+		lines.push('}');
+		lines.push('float canopyShade(vec2 at) {');
+		lines.push('\tfloat d = smoothstep(3.0, 7.0, canopyTexel) * (1.0 - smoothstep(2.0, 16.0, canopyAcross)) * (1.0 - smoothstep(6.0, 48.0, canopyAlong));');
+		lines.push('\tif (d <= 0.0) return 1.0;');
+		lines.push('\tfloat n = canopyBlobs(at / 5.0) * 0.65 + canopyBlobs(at / 2.3 + 17.0) * 0.35;');
+		lines.push('\treturn mix(1.0, mix(0.72, 1.28, smoothstep(0.25, 0.75, n)), d);');
+		lines.push('}');
+		/*
+		 * canopyLeaves(at): the leaves of a crown, its tufts lit and the gaps between them dark (of 1.2 and 0.5 m), 1 on the
+		 * mean, coming in as a pixel is less than 2 m across (6 along) and whole by 0.3 m. Regression: the crowns of a wood
+		 * past its plants were flat islands of one color each.
+		 */
+		lines.push('float canopyLeaves(vec2 at) {');
+		lines.push('\tfloat d = (1.0 - smoothstep(0.3, 2.0, canopyAcross)) * (1.0 - smoothstep(1.0, 6.0, canopyAlong));');
+		lines.push('\tif (d <= 0.0) return 1.0;');
+		lines.push('\tfloat n = canopyBlobs(at / 1.2 + 31.0) * 0.65 + canopyBlobs(at / 0.5 + 47.0) * 0.35;');
+		lines.push('\treturn mix(1.0, mix(0.8, 1.18, smoothstep(0.3, 0.72, n)), d);');
 		lines.push('}');
 
 		return lines.join('\n');
@@ -839,10 +921,12 @@ Elemenx.Service('SceneCanopy', {
 			'uniform vec3 uCanopyLandTint;',
 			'uniform vec3 uCanopyGroundTint;',
 			'vec3 canopyLaid(vec3 albedo, vec2 at, float foot, float far, float open, float power, vec3 tint) {',
+			'\tvec2 dx = dFdx(at);',
+			'\tvec2 dy = dFdy(at);',
 			'\tif (uCanopyOn < 0.5 || open <= 0.0) return albedo;',
-			'\tvec4 grows = canopyRead(at, foot);',
+			'\tvec4 grows = canopyGrows(at, foot, dx, dy);',
 			'\tfloat laid = open * smoothstep(uCanopyFrom.x, uCanopyFrom.y, far);',
-			'\tvec3 color = grows.a > 0.0 ? min(pow(grows.rgb / grows.a, vec3(power)) * tint, vec3(1.0)) : vec3(0.0);',
+			'\tvec3 color = grows.a > 0.0 ? min(pow(grows.rgb / grows.a * canopyShade(at) * canopyLeaves(at), vec3(power)) * tint, vec3(1.0)) : vec3(0.0);',
 			'\treturn albedo * (1.0 - grows.a * laid) + color * grows.a * laid;',
 			'}',
 			'uniform float uCanopyMean;',
@@ -850,19 +934,27 @@ Elemenx.Service('SceneCanopy', {
 			'vec3 canopyOver(vec3 albedo, vec3 way, float foot, float far, float open, float cover, int land) {',
 			'\tvec4 grows = vec4(0.0);',
 			'\tfloat shown = 0.0;',
+			'\tvec3 q = way * (uCanopyRadius / max(1e-6, dot(way, uCanopyMiddle)));',
+			'\tvec2 at = vec2(dot(q, uCanopyX), -dot(q, uCanopyNorth));',
+			'\tvec2 dx = dFdx(at);',
+			'\tvec2 dy = dFdy(at);',
 			'\tif (open <= 0.0) return albedo;',
+			'\tcanopyTexel = 0.0;',
 			'\tif (uCanopyOn > 0.5) {',
-			'\t\tvec3 q = way * (uCanopyRadius / max(1e-6, dot(way, uCanopyMiddle)));',
-			'\t\tgrows = canopyRead(vec2(dot(q, uCanopyX), -dot(q, uCanopyNorth)), foot);',
+			'\t\tgrows = canopyGrows(at, foot, dx, dy);',
 			'\t\tshown = canopyShown;',
 			'\t}',
+			/* The light and shade of crowns (canopyShade) past its levels too: their mean as of a level of 64 m. */
+			'\tcanopyAcross = min(length(dx), length(dy));',
+			'\tcanopyAlong = max(length(dx), length(dy));',
+			'\tcanopyTexel = canopyTexel * shown + 64.0 * (1.0 - shown);',
 			/* Past its levels: their mean, the crowns of its land as thick as its woods (cover), the shade in their gaps. */
 			'\tif (uCanopyMean > 0.5 && shown < 1.0 && land >= 0 && land < 16 && cover > 0.0) {',
 			'\t\tfloat a = clamp(cover, 0.0, 1.0);',
 			'\t\tgrows += vec4(uCanopyCrowns[land] * 0.88 * a, a + 0.45 * a * (1.0 - a) * (1.0 - a)) * (1.0 - shown);',
 			'\t}',
 			'\tfloat laid = open * smoothstep(uCanopyFrom.x, uCanopyFrom.y, far);',
-			'\tvec3 color = grows.a > 0.0 ? min(grows.rgb / grows.a * uCanopyGroundTint, vec3(1.0)) : vec3(0.0);',
+			'\tvec3 color = grows.a > 0.0 ? min(grows.rgb / grows.a * canopyShade(at) * canopyLeaves(at) * uCanopyGroundTint, vec3(1.0)) : vec3(0.0);',
 			'\treturn albedo * (1.0 - grows.a * laid) + color * grows.a * laid;',
 			'}'
 		].join('\n');

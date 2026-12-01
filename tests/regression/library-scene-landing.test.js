@@ -841,6 +841,44 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 
 		expect(inner.Canopy.Key).toBe('location:' + inner.Location.ID + ':terra');
 
+		/*
+		 * What is sown of a location of a planet goes as far as SowReach: asked of more, nothing past it waits. Regression: the
+		 * squares from SowReach to a square more were counted waiting and never sown, the loading never came to its end.
+		 */
+		engine.SowReach = 60;
+
+		for (i = 0; i < 1500 && engine.ScatterPending(1000) > 0; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+
+			await new Promise(function (done) {
+				setTimeout(done, 5);
+			});
+		}
+
+		expect(engine.ScatterPending(1000)).toBe(0);
+		expect(engine.ScatterProgress(1000).Done).toBe(engine.ScatterProgress(1000).Total);
+
+		engine.SowReach = 1000;
+
+		/*
+		 * What is sown fades once what grows far off is laid whole (past CanopyFrom[1], over as many metres as it comes in).
+		 * Regression: both over the same metres, the dark ground under the trees showed between them, a dark band.
+		 */
+		for (i = 0; i < 1500 && !inner.Canopy.Clipmap.Levels[2].Shown; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+
+			await new Promise(function (done) {
+				setTimeout(done, 5);
+			});
+		}
+
+		expect(engine.CanopyFrom).toEqual([600, 800]);
+		expect(engine.SownReach()).toEqual([engine.CanopyFrom[1], engine.CanopyFrom[1] * 2 - engine.CanopyFrom[0]]);
+
 		/* A hero on foot by the outline, toward the cell beside (+X). */
 		side = inner.Location.Place.Sides[0];
 		out = [(side[0] + side[2]) / 2, (side[1] + side[3]) / 2];
