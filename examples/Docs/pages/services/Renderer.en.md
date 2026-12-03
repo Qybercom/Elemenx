@@ -128,8 +128,8 @@ Create(canvas, options) returns a renderer, or null where there is no WebGL2 (op
 - [Renderer makes programs behind the page for who is patient, and sets in a program only what changed](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L5814) — `tests/regression/library-scene.test.js`
 - [Renderer sets the state of the context only where it changes, and only the uniforms a program has](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L5925) — `tests/regression/library-scene.test.js`
 - [is put by a Scene in place of SkyLight of the Renderer, a function of GLSL of the graph](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/sky-light.test.js#L74) — `tests/regression/sky-light.test.js`
-- [lets go of all its meshes with it, one let go twice taking no other off its list](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L21) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
-- [gives the contexts of renderers let go back only past MostContexts of the page, the oldest first](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L54) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
-- [gives the context of a renderer let go back ReleaseAfter later, though the page has room for it](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L104) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
+- [gives the card the very list of indices of the type it draws by, a list of another type copied](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L20) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
+- [lets go of all its meshes with it, one let go twice taking no other off its list](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L49) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
+- [gives the contexts of renderers let go back only past MostContexts of the page, the oldest first](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L82) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
 
-+81 more in the same files
++82 more in the same files

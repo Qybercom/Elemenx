@@ -222,6 +222,15 @@ Elemenx.Trait('ScenePhysics', {
 			var given = [];
 			var key;
 
+			if (state.Held)
+				return state.Held;
+
+			/* Once a frame (Regression: each ray of the view gathered them again, their text made to compare: 360 MB of garbage on the ground). */
+			if (state.Colliders && state.ColliderFrame === scene.Frames && state.ColliderVersion === scene.Version && scene.Frames !== undefined) return state.Colliders;
+
+			state.ColliderFrame = scene.Frames;
+			state.ColliderVersion = scene.Version;
+
 			/* The parts of models with the role collider: their outlines where they stand. */
 			scene.Roots.forEach(function (object) {
 				if (!engine.RoleColliders || object.Away || !object.Rig || !object.Rig.Made || !(object.Rig.Made.Colliders || []).length) return;
@@ -335,6 +344,24 @@ Elemenx.Trait('ScenePhysics', {
 
 		engine.Colliders = function () {
 			return colliders();
+		};
+
+		/*
+		 * run with the colliders taken once for all it asks of them (the steps of a ray of the eye): nothing of the scene
+		 * changes meanwhile. Regression: made out again for each step, a text of them all each time, hundreds of megabytes
+		 * a minute in the heap of the page.
+		 */
+		engine.CollidersHeld = function (run) {
+			var was = state.Held;
+
+			state.Held = was || colliders();
+
+			try {
+				return run();
+			}
+			finally {
+				state.Held = was;
+			}
 		};
 
 		/*

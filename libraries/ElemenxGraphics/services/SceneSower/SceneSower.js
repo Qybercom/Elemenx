@@ -81,11 +81,25 @@ Elemenx.Service('SceneSower', {
 
 	/* The field of the ground of a job, made once for its Key (in a worker, kept for the next jobs), with its roads painted. */
 	Ground: function (job) {
+		/*
+		 * The grounds of the last few keys (the ground of the scene and those of the cells round it, their jobs one after
+		 * another). Regression: one kept, each job of another made its own again.
+		 */
+		var grounds = this.Grounds = this.Grounds || [];
 		var made = this.Made = this.Made || {};
 		var field;
 		var kept;
+		var i;
 
 		if (made.Key === job.Key) return made;
+
+		for (i = 0; i < grounds.length; i++) {
+			if (grounds[i].Key === job.Key) {
+				this.Made = grounds[i];
+
+				return this.Made;
+			}
+		}
 
 		/* In the page the field of the ground is given as it is: it is not made again. */
 		field = job.Field || this.$Service('SceneTerrainGenerator').Field('Flat', job.Options);
@@ -99,6 +113,11 @@ Elemenx.Service('SceneSower', {
 			field = Object.assign(Object.create(field), {Roads: job.Roads});
 
 		this.Made = {Key: job.Key, Field: field, Kept: kept, Boxes: {}};
+
+		grounds.push(this.Made);
+
+		if (grounds.length > 12)
+			grounds.shift();
 
 		return this.Made;
 	},
@@ -323,9 +342,18 @@ Elemenx.Service('SceneSower', {
 		var pick;
 		var i;
 
-		ground.Lands = ground.Lands || {};
+		/*
+		 * Kept for places asked again, no more than 20 000 of them: begun again past that. Regression: kept for every place
+		 * ever sown of a ground, tens of megabytes in each worker, growing for as long as the ground was.
+		 */
+		if (!ground.Lands || ground.LandsCount >= 20000) {
+			ground.Lands = {};
+			ground.LandsCount = 0;
+		}
 
 		if (ground.Lands[key] !== undefined) return ground.Lands[key];
+
+		ground.LandsCount++;
 
 		lands = ground.Field.Biome(place[0], place[1]).List;
 		pick = this.$Service('Math').PlaceRandom(place[0], place[1], true);

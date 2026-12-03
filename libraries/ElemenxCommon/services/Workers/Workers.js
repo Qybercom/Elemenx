@@ -100,9 +100,17 @@ Elemenx.Service('Workers', {
 			+ '		one.$Shared = function (key) { return shared[key]; };\n'
 			+ '	});\n'
 			+ '};\n'
+			/*
+			 * The buffers of what a job made, given over with it: a list by its places, its numbers passed by at once. Regression:
+			 * the keys of each list taken as texts (a text a number), hundreds of megabytes of them in the heap of a worker.
+			 */
 			+ 'function moved (value, list) {\n'
-			+ '	if (value && value.buffer instanceof ArrayBuffer) { if (list.indexOf(value.buffer) === -1) list.push(value.buffer); return list; }\n'
-			+ '	if (value && typeof value === \'object\') Object.keys(value).forEach(function (key) { moved(value[key], list); });\n'
+			+ '	var key;\n'
+			+ '	var i;\n'
+			+ '	if (!value || typeof value !== \'object\') return list;\n'
+			+ '	if (value.buffer instanceof ArrayBuffer) { if (list.indexOf(value.buffer) === -1) list.push(value.buffer); return list; }\n'
+			+ '	if (Array.isArray(value)) { for (i = 0; i < value.length; i++) if (value[i] && typeof value[i] === \'object\') moved(value[i], list); return list; }\n'
+			+ '	for (key in value) if (Object.prototype.hasOwnProperty.call(value, key) && value[key] && typeof value[key] === \'object\') moved(value[key], list);\n'
 			+ '	return list;\n'
 			+ '}\n'
 			+ 'onmessage = function (event) {\n'

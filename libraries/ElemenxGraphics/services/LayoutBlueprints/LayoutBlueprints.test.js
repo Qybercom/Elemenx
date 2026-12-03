@@ -90,6 +90,57 @@ describe('LayoutBlueprints: layouts of graphs', function () {
 		expect(layouts.Walls(Object.assign({}, lots, {Item: Object.assign({}, item, {Walls: true})}), {Gate: 6}).Towers.length).toBe(16);
 	});
 
+	/*
+	 * Regression: each lot asked each way of the sketch nine distances to its whole line, two lists made at each piece of it:
+	 * the lots of the settlements of a landing, gigabytes of lists. A way far from the settlement is read once (its bounds)
+	 * and leaves its lots as they were; one through it keeps them off it still.
+	 */
+	it('reads a way far from a settlement once for its lots, and keeps them off a way through it', function () {
+		var item = {ID: 'ways', Type: 'settlement', Kind: 'town', Seed: 'ways', Points: ring(300)};
+		var kind = terrain.SettlementKinds.town;
+		var properties = {Start: 4, Gap: 3, Setback: 2, Spacing: 0.42, Step: 4, Skip: 12};
+		var reads = 0;
+		var far = [];
+		var through = {ID: 'through', Type: 'road', Width: 8, Points: [[-400, 37], [400, 37]]};
+		var i;
+
+		function lots (others) {
+			return layouts.Lots(layouts.Grid(layouts.Area(item, [item].concat(others), kind, sizes), {Middle: 1}), properties).Lots;
+		}
+
+		for (i = 0; i < 400; i++) {
+			(function (point) {
+				var one = [];
+
+				Object.defineProperty(one, 0, {get: function () {
+					reads++;
+
+					return point[0];
+				}});
+				Object.defineProperty(one, 1, {get: function () {
+					return point[1];
+				}});
+
+				far.push(one);
+			})([3000 + i * 10, -2000 + i * 3]);
+		}
+
+		var alone = lots([]);
+
+		reads = 0;
+
+		expect(lots([{ID: 'far', Type: 'road', Width: 10, Points: far}])).toEqual(alone);
+		expect(reads).toBeLessThanOrEqual(far.length * 2);
+
+		var crossed = lots([through]);
+
+		expect(crossed).not.toEqual(alone);
+
+		crossed.forEach(function (lot) {
+			expect(Math.abs(lot.Z - 37)).toBeGreaterThan(4);
+		});
+	});
+
 	it('lays the settlements of a ground of graphs of its own by them (layout/<name> of its Graphs)', function () {
 		var item = {ID: 'own', Type: 'settlement', Kind: 'village', Layout: 'grid', Points: ring(200)};
 		var graph = JSON.parse(JSON.stringify(Elemenx.Resources('Blueprints', 'ElemenxGraphics/layout/grid')));

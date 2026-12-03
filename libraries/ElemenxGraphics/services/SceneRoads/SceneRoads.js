@@ -54,12 +54,14 @@
  * - AssetOf(roads, options) is the same in a worker (Work(): the pool of its workers, made once, with the surfaces there are
  *   then): options {Ground (the options of the flat ground the piers of its bridges stand on, SceneTerrainGenerator.Flat, or
  *   the name a worker keeps them under by Share of Workers), Junctions}.
+ * - NetworkAsset(specs, options): the model of a network of roads given as specs (Network with no junctions of its own, then
+ *   Asset), on the ground of options {Ground} as AssetOf: the streets of a settlement beside a location, in a worker whole.
  * The same functions run in Node: they read no page.
  */
 Elemenx.Service('SceneRoads', {
 	$Meta: {
 		Description: 'The roads of a scene, of any kind: motorways, streets, country roads, race tracks, paths, runways and railways, their cross-sections, lines and models.',
-		Methods: ['Surface(name, surface)', 'Define(name, type)', 'Type(name)', 'Types()', 'Line(points, options)', 'Road(spec)', 'Grade(type)', 'Class(type)', 'Meeting(a, b)', 'Clearance(type)', 'InterchangeForm(a, b, ending)', 'InterchangeGraph(form, settings)', 'InterchangePlaces(form, settings)', 'Network(specs, junctions, options)', 'JunctionAt(junctions, x, z)', 'JunctionSurface(junction, x, z)', 'JunctionWalks(junction)', 'Near(road, x, z, hint)', 'Under(roads, x, z, hints)', 'BarrierHit(roads, x, z, fromX, fromZ, hints, size)', 'FreeBarrier(spec, options)', 'Sketch(roads, junctions)', 'Carves(roads, junctions)', 'TunnelGraph(roads, junctions)', 'TunnelLamps(road)', 'Asset(roads, options)', 'AssetOf(roads, options)', 'Work()']
+		Methods: ['Surface(name, surface)', 'Define(name, type)', 'Type(name)', 'Types()', 'Line(points, options)', 'Road(spec)', 'Grade(type)', 'Class(type)', 'Meeting(a, b)', 'Clearance(type)', 'InterchangeForm(a, b, ending)', 'InterchangeGraph(form, settings)', 'InterchangePlaces(form, settings)', 'Network(specs, junctions, options)', 'JunctionAt(junctions, x, z)', 'JunctionSurface(junction, x, z)', 'JunctionWalks(junction)', 'Near(road, x, z, hint)', 'Under(roads, x, z, hints)', 'BarrierHit(roads, x, z, fromX, fromZ, hints, size)', 'FreeBarrier(spec, options)', 'Sketch(roads, junctions)', 'Carves(roads, junctions)', 'TunnelGraph(roads, junctions)', 'TunnelLamps(road)', 'Asset(roads, options)', 'AssetOf(roads, options)', 'NetworkAsset(specs, options)', 'Work()']
 	},
 
 	$OnCreate: function () {
@@ -954,11 +956,14 @@ Elemenx.Service('SceneRoads', {
 		 * onto it under a hill. Regression: a road over a hill that a motorway went under in a tunnel got ramps down to it. The
 		 * places along the motorway of each form (metres from the crossing), and along the other road.
 		 */
+		/* Read of their graphs only when there is one to make (a worker making streets reads no resources). */
 		var places = {};
 
-		['diamond', 'roundabout', 'cloverleaf', 'stack', 'trumpet'].forEach(function (form) {
-			places[form] = self.InterchangePlaces(form, settings);
-		});
+		if (found.length) {
+			['diamond', 'roundabout', 'cloverleaf', 'stack', 'trumpet'].forEach(function (form) {
+				places[form] = self.InterchangePlaces(form, settings);
+			});
+		}
 
 		found = found.filter(function (one) {
 			var inTunnel = function (road, metres) {
@@ -3515,6 +3520,24 @@ Elemenx.Service('SceneRoads', {
 		var field = ground ? this.$Service('SceneTerrainGenerator').Field('Flat', ground) : null;
 
 		return this.Asset(roads, {Junctions: given.Junctions || [], Height: field ? function (x, z) {
+			return Math.max(0, field.Height(x, z));
+		} : null});
+	},
+
+	/*
+	 * The model of a network of roads given as specs (as Network takes them, with no junctions of their own), laid on a ground
+	 * (Ground: its options or the name they are shared under, as AssetOf): the streets of a settlement beside a location, made
+	 * in a worker whole.
+	 */
+	NetworkAsset: function (specs, options) {
+		var given = options || {};
+		var ground = typeof given.Ground === 'string' ? this.$Shared(given.Ground) : given.Ground;
+		var field = ground ? this.$Service('SceneTerrainGenerator').Field('Flat', ground) : null;
+		var network = this.Network(specs || [], [], {Height: field ? function (x, z) {
+			return field.Height(x, z);
+		} : null});
+
+		return this.Asset(network.Roads, {Junctions: network.Junctions, Height: field ? function (x, z) {
 			return Math.max(0, field.Height(x, z));
 		} : null});
 	},

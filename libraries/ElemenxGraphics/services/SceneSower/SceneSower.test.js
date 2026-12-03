@@ -57,6 +57,18 @@ describe('Contract: SceneSower, what a Scatter sows, in workers', function () {
 		sower = Elemenx.Service('SceneSower');
 	});
 
+	/* Regression: one ground kept, each job of another key (the ground of the scene and the cells round it) made its own again. */
+	it('keeps the grounds of the last keys asked, a job of a key asked before taking its ground as it was', function () {
+		var given = world();
+		var field = Elemenx.Service('SceneTerrainGenerator').Field('Flat', given.Options);
+		var first = sower.Ground(Object.assign({}, job(given, field), {Key: 'kept-a'}));
+		var other = sower.Ground(Object.assign({}, job(given, field), {Key: 'kept-b'}));
+
+		expect(other).not.toBe(first);
+		expect(sower.Ground(Object.assign({}, job(given, field), {Key: 'kept-a'}))).toBe(first);
+		expect(sower.Ground(Object.assign({}, job(given, field), {Key: 'kept-b'}))).toBe(other);
+	});
+
 	it('sows by the rules: the things of each model in their squares, none where the sketch keeps the ground free, the way stopped where they stand', function () {
 		var given = world();
 		var result = sower.Sow(job(given, Elemenx.Service('SceneTerrainGenerator').Field('Flat', given.Options)));
@@ -114,6 +126,32 @@ describe('Contract: SceneSower, what a Scatter sows, in workers', function () {
 	 * A tree stands on its roots: where the ground slopes it is a little into it, as far as its roots reach (a twentieth of
 	 * its size, 0.6 m at most), so none of them hangs over the ground below it; on level ground as it was, a fence too.
 	 */
+	/* The land of a place kept for its places asked again, no more than so many: the same land asked again, kept or not. */
+	it('keeps the lands of the places it sowed no more than twenty thousand, the same land of a place kept or not', function () {
+		var asked = 0;
+		var ground = {Field: {Biome: function (x, z) {
+			asked++;
+
+			return {List: x % 2 ? [{Name: 'forest', Weight: 1}] : [{Name: 'grassland', Weight: 0.5}, {Name: 'forest', Weight: 0.5}]};
+		}}};
+		var first = [];
+		var i;
+
+		for (i = 0; i < 50; i++)
+			first.push(sower.Land(ground, [i * 3.25, i * 1.5]));
+
+		expect(sower.Land(ground, [3.25, 1.5])).toBe(first[1]);
+		expect(asked).toBe(50);
+
+		for (i = 0; i < 45000; i++)
+			sower.Land(ground, [1000 + i * 0.5, 7]);
+
+		expect(Object.keys(ground.Lands).length).toBeLessThanOrEqual(20000);
+
+		for (i = 0; i < 50; i++)
+			expect(sower.Land(ground, [i * 3.25, i * 1.5])).toBe(first[i]);
+	});
+
 	it('sows a rule Under on the floor and the roof of a tunnel under a hill, none on the hill over it nor under the sky', function () {
 		var options = {Size: 400, Height: 40, Water: 0, Seed: 'hill', Scale: 90, Carves: [{Type: 'tunnel', Points: [[-60, 0, 3], [60, 0, 3]], Radius: 3, Flat: 0.5}]};
 		var field = Elemenx.Service('SceneTerrainGenerator').Field('Flat', options);

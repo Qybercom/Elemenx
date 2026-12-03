@@ -227,14 +227,13 @@ Elemenx.Service('Noise', {
 		'		mix(mix(n_slope(i, j, k + 1, fx, fy, fz - 1.0), n_slope(i + 1, j, k + 1, fx - 1.0, fy, fz - 1.0), u),',
 		'		mix(n_slope(i, j + 1, k + 1, fx, fy - 1.0, fz - 1.0), n_slope(i + 1, j + 1, k + 1, fx - 1.0, fy - 1.0, fz - 1.0), u), v), w), 0.0, 1.0);',
 		'}',
-		/* What a corner of the lattice (i, j, k) gives a point dx, dy, dz from it, of simplex noise: none past its reach. */
-		'float n_corner(int i, int j, int k, float dx, float dy, float dz) {',
-		'	float falloff = 0.6 - dx * dx - dy * dy - dz * dz;',
-		'	if (falloff <= 0.0) return 0.0;',
-		'	falloff = falloff * falloff;',
-		'	return falloff * falloff * n_gradient(n_hash(i, j, k), dx, dy, dz);',
-		'}',
-		/* Simplex noise of three dimensions: four corners of a tetrahedron each point; the two between by the order of the coordinates. */
+		/*
+		 * Simplex noise of three dimensions: four corners of a tetrahedron each point; the two between by the order of the
+		 * coordinates. What a corner of the lattice gives a point from it (none past its reach), its hash (n_hash) and its
+		 * gradient (n_gradient) here, in its loop, the very numbers. Regression: each corner, hash and gradient a function of its
+		 * own, js boxed each of their numbers (16 bytes) as they were called and as they came back: 8 to 20 kilobytes of a
+		 * point of a planet, gigabytes a minute in its workers.
+		 */
 		'float n_simplex(float x, float y, float z) {',
 		'	float F3 = 1.0 / 3.0; float G3 = 1.0 / 6.0;',
 		'	float s = (x + y + z) * F3;',
@@ -254,10 +253,28 @@ Elemenx.Service('Noise', {
 		'		else { a1 = 1; b0 = 1; b1 = 1; }',
 		'	}',
 		'	float total = 0.0;',
-		'	total += n_corner(i, j, k, x0, y0, z0);',
-		'	total += n_corner(i + a0, j + a1, k + a2, x0 - float(a0) + G3, y0 - float(a1) + G3, z0 - float(a2) + G3);',
-		'	total += n_corner(i + b0, j + b1, k + b2, x0 - float(b0) + 2.0 * G3, y0 - float(b1) + 2.0 * G3, z0 - float(b2) + 2.0 * G3);',
-		'	total += n_corner(i + 1, j + 1, k + 1, x0 - 1.0 + 3.0 * G3, y0 - 1.0 + 3.0 * G3, z0 - 1.0 + 3.0 * G3);',
+		'	for (int corner = 0; corner < 4; corner++) {',
+		'		int oi = corner == 0 ? 0 : corner == 1 ? a0 : corner == 2 ? b0 : 1;',
+		'		int oj = corner == 0 ? 0 : corner == 1 ? a1 : corner == 2 ? b1 : 1;',
+		'		int ok = corner == 0 ? 0 : corner == 1 ? a2 : corner == 2 ? b2 : 1;',
+		'		float dx = x0 - float(oi) + float(corner) * G3;',
+		'		float dy = y0 - float(oj) + float(corner) * G3;',
+		'		float dz = z0 - float(ok) + float(corner) * G3;',
+		'		float falloff = 0.6 - dx * dx - dy * dy - dz * dz;',
+		'		if (!(falloff <= 0.0)) {',
+		'			int a = (i + oi + 65536) * 1664525 + 1013904223;',
+		'			int b = (j + oj + 65536) * 1664525 + 1013904223;',
+		'			int c = (k + ok + 65536) * 1664525 + 1013904223;',
+		'			a += b * c; b += c * a; c += a * b;',
+		'			a = a ^ a >>> 16; b = b ^ b >>> 16; c = c ^ c >>> 16;',
+		'			a += b * c;',
+		'			int g = int(floor(float(a & 16777215) / 16777215.0 * 12.0)) % 12;',
+		'			float u = g < 8 ? dx : dy;',
+		'			float v = g < 4 ? dy : g == 12 || g == 14 ? dx : dz;',
+		'			falloff = falloff * falloff;',
+		'			total += falloff * falloff * (((g & 1) == 0 ? u : -u) + ((g & 2) == 0 ? v : -v));',
+		'		}',
+		'	}',
 		'	return clamp(total * 16.0 + 0.5, 0.0, 1.0);',
 		'}',
 		/* Worley (cellular): a point in each cell of the lattice; the distance to the nearest, to the next, the edge between them, or a number of its cell. */

@@ -3117,12 +3117,41 @@
 			if (handle)
 				return handle;
 
+			handle = newServiceHandle(name, application);
+			map[name] = handle;
+
+			return handle;
+		}
+
+		/*
+		 * The handle of a service (serviceHandle keeps it): its closures apart from the lookup and from what each read of it
+		 * asks, so neither makes a context of its own. Regression: a context made at each call to $Service, and at each read
+		 * of a method (the closure of a call put off captured what was read).
+		 */
+		function newServiceHandle (name, application) {
 			var queued = [];
 			var loading = false;
+			/*
+			 * The methods of its service bound to it, each kept while the service and the method are the same. Regression: a
+			 * function bound at each call through the handle, a ground of a planet made hundreds of megabytes of them.
+			 */
+			var bound = Object.create(null);
 
-			handle = new Proxy({}, {
+			/* A call of a service not yet loaded, put off until it is. */
+			function queue (property) {
+				return function () {
+					queued.push({
+						Property: property,
+						Arguments: Array.prototype.slice.call(arguments)
+					});
+				};
+			}
+
+			return new Proxy({}, {
 				get: function (object, property) {
 					var target;
+					var method;
+					var kept;
 
 					if (property === 'ElemenxServiceHandle') return true;
 					if (property === 'ElemenxDeferred') return !serviceRegistry[name];
@@ -3135,6 +3164,7 @@
 							var target = existingServiceTarget(name, application);
 
 							queued = [];
+							bound = Object.create(null);
 
 							if (!target) return;
 
@@ -3155,9 +3185,20 @@
 					target = serviceTarget(name, application);
 
 					if (target) {
-						if (typeof target[property] === 'function') return target[property].bind(target);
+						method = target[property];
 
-						return target[property];
+						if (typeof method !== 'function') return method;
+
+						kept = typeof property === 'string' && Object.prototype.hasOwnProperty.call(bound, property) ? bound[property] : null;
+
+						if (kept && kept.Target === target && kept.Method === method) return kept.Bound;
+
+						kept = {Target: target, Method: method, Bound: method.bind(target)};
+
+						if (typeof property === 'string')
+							bound[property] = kept;
+
+						return kept.Bound;
 					}
 
 					if (application && !destroyedServiceApplications.has(application) && Runtime.Discovery.Ready(application)) {
@@ -3194,12 +3235,7 @@
 							});
 						}
 
-						return function () {
-							queued.push({
-								Property: property,
-								Arguments: Array.prototype.slice.call(arguments)
-							});
-						};
+						return queue(property);
 					}
 
 					return undefined;
@@ -3214,10 +3250,6 @@
 					return true;
 				}
 			});
-
-			map[name] = handle;
-
-			return handle;
 		}
 
 		Elemenx.Service = function (name, definition) {

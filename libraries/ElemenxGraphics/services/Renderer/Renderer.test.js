@@ -14,6 +14,34 @@ describe('Contract: the Renderer, its textures and what it drew', function () {
 	});
 
 	/*
+	 * Regression: the indices of each mesh were copied into a list of their type even when given of it (a ground piece of a
+	 * worker): 190 MB of copies at a time on the ground. Of the type it is drawn by: as it is; else copied.
+	 */
+	it('gives the card the very list of indices of the type it draws by, a list of another type copied', function () {
+		var gl = renderer.GL;
+		var data = gl.bufferData;
+		var given = [];
+		var small = new Uint16Array([0, 1, 2]);
+		var wide = new Uint32Array([0, 1, 2]);
+
+		gl.bufferData = function (target, array) {
+			if (target === gl.ELEMENT_ARRAY_BUFFER)
+				given.push(array);
+
+			return data.apply(this, arguments);
+		};
+
+		renderer.Mesh({Positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], Indices: small}).Destroy();
+		renderer.Mesh({Positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], Indices: wide}).Destroy();
+
+		gl.bufferData = data;
+
+		expect(given[0]).toBe(small);
+		expect(given[1]).toBeInstanceOf(Uint16Array);
+		expect(Array.from(given[1])).toEqual([0, 1, 2]);
+	});
+
+	/*
 	 * Regression: each mesh and texture let go was spliced out of its list, the rest moved each time (a renderer letting go
 	 * of all of them moved them all again and again); and one let go twice spliced out the last of its list, another, which
 	 * then was never let go with its renderer: its buffers kept on the graphics card.

@@ -1052,7 +1052,8 @@ Elemenx.Service('Renderer', {
 				}
 
 				if (shape.Indices && shape.Indices.length) {
-					indices = count > 65535 ? new Uint32Array(shape.Indices) : new Uint16Array(shape.Indices);
+					/* A list of the very type it is drawn by given as it is (Regression: each was copied, 190 MB of copies at a time on the ground). */
+					indices = count > 65535 ? shape.Indices instanceof Uint32Array ? shape.Indices : new Uint32Array(shape.Indices) : shape.Indices instanceof Uint16Array ? shape.Indices : new Uint16Array(shape.Indices);
 
 					if (made.Index)
 						gl.deleteBuffer(made.Index);

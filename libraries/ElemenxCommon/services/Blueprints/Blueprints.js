@@ -67,7 +67,9 @@
  *   type): Item (its index within it), Count, Nearest; a Reduce of such a list of a known length (a Parameter of 64 items at
  *   most) unrolled, its graph once for each item (Inlined); an Item and a Count of a list known are numbers themselves, so
  *   wasm, which holds no list of its own, runs it. NumericCode(graph, values, types) makes it js as Code does ({Source, Run,
- *   Keys, Numeric}, made once; null when it is not of numbers), Wasm(numeric) wasm of it (batch:g_main).
+ *   Keys, Numeric}, made once; null when it is not of numbers; Run.Main the function of its inputs in their order,
+ *   Run.MainArray(A, L) the same reading its numbers of a Float64Array A and its lists of L, no object made for a number),
+ *   Wasm(numeric) wasm of it (batch:g_main).
  * - Check(graph) lists what is wrong ([{Block, Pin, Link, Message}]): a type not known or not for this graph, a link
  *   of pins not there or of kinds that do not go together, two links to one input, a circle of values, a graph with
  *   no end. Order(graph) gives the blocks so each one comes after what it reads.
@@ -4210,6 +4212,67 @@ Elemenx.Service('Blueprints', {
 		var source;
 		var fields;
 
+		/*
+		 * The js of a generator of numbers with g_main_array (A, L) beside g_main: the same body, its inputs of numbers read of A
+		 * (a Float64Array, by their order), those of lists (or of any other type) of L. Regression: a call of g_main with its
+		 * forty numbers (apply) made an object of each in the heap, the workers of a planet gigabytes of them a minute. The text
+		 * as it was when g_main is not found in it.
+		 */
+		function arrayMain (text, inputs) {
+			/* Its name as js has it (f_g_main), the key it is given by (g_main). */
+			var start = text.indexOf('function f_g_main(');
+			var open = start === -1 ? -1 : text.indexOf(') {', start);
+			var depth = 0;
+			var quote = null;
+			var end = -1;
+			var names;
+			var i;
+
+			if (open === -1) return text;
+
+			names = text.substring(start + 'function f_g_main('.length, open).split(',').map(function (name) {
+				return name.trim();
+			}).filter(Boolean);
+
+			if (names.length !== inputs.length) return text;
+
+			/* Its closing brace: the braces of its body counted, not those in a text. */
+			for (i = open + 2; i < text.length; i++) {
+				var c = text.charAt(i);
+
+				if (quote) {
+					if (c === '\\') i++;
+					else if (c === quote) quote = null;
+
+					continue;
+				}
+
+				if (c === '"' || c === '\'') {
+					quote = c;
+				}
+				else if (c === '{') {
+					depth++;
+				}
+				else if (c === '}' && --depth === 0) {
+					end = i;
+
+					break;
+				}
+			}
+
+			if (end === -1 || text.lastIndexOf('return {') < end) return text;
+
+			var reads = names.map(function (name, index) {
+				var type = inputs[index].Type;
+
+				return name + ' = ' + (type === 'float' || type === 'int' || type === 'bool' ? 'A[' + index + ']' : 'L[' + index + ']');
+			});
+			var made = 'function f_g_main_array(A, L) {' + (reads.length ? '\n\tvar ' + reads.join(', ') + ';' : '') + text.substring(open + 3, end + 1);
+			var exported = text.lastIndexOf('return {');
+
+			return text.substring(0, end + 1) + '\n' + made + text.substring(end + 1, exported) + 'return {"g_main_array": f_g_main_array, ' + text.substring(exported + 'return {'.length);
+		}
+
 		this.NumericMade = this.NumericMade || {};
 
 		if (this.NumericMade[key] !== undefined) return this.NumericMade[key];
@@ -4230,9 +4293,11 @@ Elemenx.Service('Blueprints', {
 			return JSON.stringify(key) + ': ' + (made.Keys.length === 1 ? 'r' : 'r[' + index + ']');
 		}).join(', ');
 
+		text = arrayMain(text, made.Inputs);
+
 		source = 'var m = (function () {\n' + text + '\n})();\nvar run = function (P, I) {\n\tvar r = m.g_main(' + made.Inputs.map(function (one) {
 			return 'I[' + JSON.stringify(one.Name) + ']';
-		}).join(', ') + ');\n\n\treturn {' + fields + '};\n};\n\nrun.Main = m.g_main;\n\nreturn run;';
+		}).join(', ') + ');\n\n\treturn {' + fields + '};\n};\n\nrun.Main = m.g_main;\nrun.MainArray = m.g_main_array || function (A, L) {\n\treturn m.g_main.apply(null, Array.prototype.map.call(A, function (value, index) {\n\t\treturn L && L[index] !== undefined ? L[index] : value;\n\t}));\n};\n\nreturn run;';
 
 		this.NumericMade[key] = {Source: source, Run: new Function('B', 'M', 'N', source)(), Keys: made.Keys, Numeric: made};
 

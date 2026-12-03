@@ -127,6 +127,8 @@ Elemenx.Service('ScenePlanet', {
 		var slots = {};
 		var outs = {};
 		var args = {};
+		/* The inputs of lists of each graph (the numbers are in args, a Float64Array of each). */
+		var lists = {};
 
 		this.ReliefNames.forEach(function (name) {
 			reliefs[name] = name === 'Upwind' ? self.UpwindOf(given) : self.ReliefOf(name.toLowerCase(), given[name + 'Graph'], given.ReliefSources && given.ReliefSources[name]);
@@ -622,11 +624,51 @@ Elemenx.Service('ScenePlanet', {
 			return [a[0] / length, a[1] / length, a[2] / length];
 		}
 
-		/* The east and the north of a point, unit vectors in its tangent plane. */
-		function frame (p) {
-			var east = Math.abs(p[1]) > 0.9999 ? [0, 0, -1] : normalize(cross([0, 1, 0], p));
+		/* What a is crossed with b, put in out (the numbers of cross). */
+		function crossInto (a, b, out) {
+			var x = a[1] * b[2] - a[2] * b[1];
+			var y = a[2] * b[0] - a[0] * b[2];
+			var z = a[0] * b[1] - a[1] * b[0];
 
-			return {East: east, North: normalize(cross(p, east))};
+			out[0] = x;
+			out[1] = y;
+			out[2] = z;
+
+			return out;
+		}
+
+		/* a of length 1, put in out (the numbers of normalize). */
+		function normalizeInto (a, out) {
+			var length = Math.sqrt(dot(a, a)) || 1;
+
+			out[0] = a[0] / length;
+			out[1] = a[1] / length;
+			out[2] = a[2] / length;
+
+			return out;
+		}
+
+		var up = [0, 1, 0];
+		var crossed = [0, 0, 0];
+		var axes = {East: [0, 0, 0], North: [0, 0, 0]};
+
+		/*
+		 * The east and the north of a point, unit vectors in its tangent plane: the same object each time, read at once.
+		 * Regression: two objects and four lists a point, the heap of a worker grew of them in a landing.
+		 */
+		function frame (p) {
+			if (Math.abs(p[1]) > 0.9999) {
+				axes.East[0] = 0;
+				axes.East[1] = 0;
+				axes.East[2] = -1;
+			}
+			else {
+				normalizeInto(crossInto(up, p, crossed), axes.East);
+			}
+
+			normalizeInto(crossInto(p, axes.East, crossed), axes.North);
+
+			return axes;
 		}
 
 		/* Of each graph: where each input of it is in its list (one past it: an input it has not), its numbers of the planet set once. */
@@ -646,9 +688,12 @@ Elemenx.Service('ScenePlanet', {
 				at[key] = index === -1 ? inputs.length : index;
 			});
 
-			args[name] = inputs.map(function () {
-				return 0;
-			}).concat([0]);
+			/*
+			 * Its numbers in a Float64Array read by MainArray, its lists apart. Regression: a list of numbers given by apply made an
+			 * object of each number at each call, the workers of a planet gigabytes of them a minute.
+			 */
+			args[name] = new Float64Array(inputs.length + 1);
+			lists[name] = [];
 
 			Object.keys(fixed).forEach(function (key) {
 				args[name][at[key]] = fixed[key];
@@ -666,6 +711,20 @@ Elemenx.Service('ScenePlanet', {
 			return typeof made === 'number' ? made : made[outs[name][key]];
 		}
 
+		/* The inputs of a graph as one list: its numbers, its lists in their places. */
+		function merged (name) {
+			return Array.prototype.map.call(args[name], function (value, index) {
+				return lists[name][index] !== undefined ? lists[name][index] : value;
+			});
+		}
+
+		/* A graph run on its inputs as they are now: of its numbers read in place (MainArray), else given as a list. */
+		function call (name) {
+			var graph = reliefs[name];
+
+			return graph.MainArray ? graph.MainArray(args[name], lists[name]) : graph.Main.apply(null, merged(name));
+		}
+
 		/*
 		 * The tectonic plates (blueprints/planet/plate, or PlateGraph: its own): their middles over the globe as a spiral
 		 * spreads them, moved by the numbers of the seed (Blueprints.Chain); each its way, and under an ocean or not.
@@ -680,22 +739,22 @@ Elemenx.Service('ScenePlanet', {
 		}
 
 		/* Their middles and motions by threes, what the graph of the plate of a point (blueprints/planet/tectonic) reads. */
-		args.Tectonic[slots.Tectonic.Middles] = [];
-		args.Tectonic[slots.Tectonic.Motions] = [];
+		lists.Tectonic[slots.Tectonic.Middles] = [];
+		lists.Tectonic[slots.Tectonic.Motions] = [];
 
 		plates.forEach(function (one) {
-			Array.prototype.push.apply(args.Tectonic[slots.Tectonic.Middles], one.Middle);
-			Array.prototype.push.apply(args.Tectonic[slots.Tectonic.Motions], one.Motion);
+			Array.prototype.push.apply(lists.Tectonic[slots.Tectonic.Middles], one.Middle);
+			Array.prototype.push.apply(lists.Tectonic[slots.Tectonic.Motions], one.Motion);
 		});
 
 		/* What the walk up the wind reads (blueprints/planet/upwind): the plates, under an ocean or not, and the land and the sea drawn, packed. */
-		args.Upwind[slots.Upwind.Middles] = args.Tectonic[slots.Tectonic.Middles];
-		args.Upwind[slots.Upwind.Oceans] = plates.map(function (one) {
+		lists.Upwind[slots.Upwind.Middles] = lists.Tectonic[slots.Tectonic.Middles];
+		lists.Upwind[slots.Upwind.Oceans] = plates.map(function (one) {
 			return one.Oceanic ? 1 : 0;
 		});
-		args.Upwind[slots.Upwind.Lands] = drawn.Land;
-		args.Edit[slots.Edit.Edits] = brushes;
-		args.Upwind[slots.Upwind.Seas] = drawn.Sea;
+		lists.Upwind[slots.Upwind.Lands] = drawn.Land;
+		lists.Edit[slots.Edit.Edits] = brushes;
+		lists.Upwind[slots.Upwind.Seas] = drawn.Sea;
 
 		/*
 		 * The plate of a point (blueprints/planet/tectonic, or TectonicGraph: its borders bent by a noise), the next one, and
@@ -710,7 +769,7 @@ Elemenx.Service('ScenePlanet', {
 			list[at.PX] = p[0];
 			list[at.PY] = p[1];
 			list[at.PZ] = p[2];
-			made = reliefs.Tectonic.Main.apply(null, list);
+			made = call('Tectonic');
 			one = plates[result('Tectonic', made, 'ID')];
 
 			return {ID: one.ID, Oceanic: one.Oceanic, Other: plates[result('Tectonic', made, 'Other')], Boundary: result('Tectonic', made, 'Boundary'), Push: result('Tectonic', made, 'Push')};
@@ -739,7 +798,7 @@ Elemenx.Service('ScenePlanet', {
 			list[at.WLand] = painted;
 			list[at.WSea] = drowned;
 
-			return reliefs.Land.Main.apply(null, list);
+			return call('Land');
 		}
 
 		/* The level of its sea: what leaves Ocean of a spread of its points under it, before anything is drawn. */
@@ -814,8 +873,45 @@ Elemenx.Service('ScenePlanet', {
 		}
 
 		/*
+		 * The last tile asked of each layer at each level, told by numbers (no name made); one not there for a second only
+		 * (its tile may come later). Regression: two texts made a point and a level, and the heap of a worker grew hundreds of
+		 * megabytes of them in a landing.
+		 */
+		var tiles = {};
+		/* What stored and stored4 tell of a layer, one object of each layer used again: read at once by whoever asks. */
+		var told = {};
+
+		function tileOf (layer, face, level, x, y) {
+			var of = tiles[layer] || (tiles[layer] = []);
+			var last = of[level] || (of[level] = {Face: -1, X: -1, Y: -1, Values: null, At: 0});
+			var now;
+
+			if (last.Face === face && last.X === x && last.Y === y) {
+				if (last.Values)
+					return last.Values;
+
+				now = Date.now();
+
+				if (now - last.At < 1000) return null;
+			}
+
+			last.Face = face;
+			last.X = x;
+			last.Y = y;
+			last.Values = data.Tile(self.TileName(layer, face, level, x, y)) || null;
+			last.At = now || Date.now();
+
+			return last.Values;
+		}
+
+		function outOf (layer) {
+			return told[layer] || (told[layer] = {Value: 0, Level: 0, Texel: 0, Values: [0, 0, 0, 0]});
+		}
+
+		/*
 		 * What a layer of the data of the planet keeps at a point, of its finest tile there: {Value (read between its four
-		 * samples, or of the nearest of them: nearest), Level, Texel (km)}; null with no tile.
+		 * samples, or of the nearest of them: nearest), Level, Texel (km)}; null with no tile. The same object for a layer each
+		 * time: read at once.
 		 */
 		function stored (layer, p, nearest) {
 			var info = data.Manifest.Layers[layer];
@@ -831,6 +927,7 @@ Elemenx.Service('ScenePlanet', {
 			var j;
 			var fx;
 			var fy;
+			var out;
 			var values;
 
 			if (!info)
@@ -842,22 +939,30 @@ Elemenx.Service('ScenePlanet', {
 				v = place[2] * count;
 				x = Math.min(count - 1, Math.floor(u));
 				y = Math.min(count - 1, Math.floor(v));
-				values = data.Tile(self.TileName(layer, place[0], level, x, y));
+				values = tileOf(layer, place[0], level, x, y);
 
 				if (!values) continue;
 
 				u = (u - x) * (size - 1);
 				v = (v - y) * (size - 1);
 
-				if (nearest)
-					return {Value: values[Math.round(v) * size + Math.round(u)], Level: level, Texel: Math.PI / 2 * radius / (count * (size - 1))};
+				out = outOf(layer);
+				out.Level = level;
+				out.Texel = Math.PI / 2 * radius / (count * (size - 1));
+
+				if (nearest) {
+					out.Value = values[Math.round(v) * size + Math.round(u)];
+
+					return out;
+				}
 
 				i = Math.min(size - 2, Math.floor(u));
 				j = Math.min(size - 2, Math.floor(v));
 				fx = u - i;
 				fy = v - j;
+				out.Value = (values[j * size + i] * (1 - fx) + values[j * size + i + 1] * fx) * (1 - fy) + (values[(j + 1) * size + i] * (1 - fx) + values[(j + 1) * size + i + 1] * fx) * fy;
 
-				return {Value: (values[j * size + i] * (1 - fx) + values[j * size + i + 1] * fx) * (1 - fy) + (values[(j + 1) * size + i] * (1 - fx) + values[(j + 1) * size + i + 1] * fx) * fy, Level: level, Texel: Math.PI / 2 * radius / (count * (size - 1))};
+				return out;
 			}
 
 			return null;
@@ -894,19 +999,19 @@ Elemenx.Service('ScenePlanet', {
 				v = place[2] * count;
 				x = Math.min(count - 1, Math.floor(u));
 				y = Math.min(count - 1, Math.floor(v));
-				values = data.Tile(self.TileName(layer, place[0], level, x, y));
+				values = tileOf(layer, place[0], level, x, y);
 
 				if (!values) continue;
 
 				u = (u - x) * (size - 1);
 				v = (v - y) * (size - 1);
-				out = [0, 0, 0, 0];
+				out = outOf(layer);
 
 				if (nearest) {
 					i = (Math.round(v) * size + Math.round(u)) * 4;
 
 					for (c = 0; c < 4; c++)
-						out[c] = values[i + c];
+						out.Values[c] = values[i + c];
 				}
 				else {
 					i = Math.min(size - 2, Math.floor(u));
@@ -915,10 +1020,12 @@ Elemenx.Service('ScenePlanet', {
 					fy = v - j;
 
 					for (c = 0; c < 4; c++)
-						out[c] = (values[(j * size + i) * 4 + c] * (1 - fx) + values[(j * size + i + 1) * 4 + c] * fx) * (1 - fy) + (values[((j + 1) * size + i) * 4 + c] * (1 - fx) + values[((j + 1) * size + i + 1) * 4 + c] * fx) * fy;
+						out.Values[c] = (values[(j * size + i) * 4 + c] * (1 - fx) + values[(j * size + i + 1) * 4 + c] * fx) * (1 - fy) + (values[((j + 1) * size + i) * 4 + c] * (1 - fx) + values[((j + 1) * size + i + 1) * 4 + c] * fx) * fy;
 				}
 
-				return {Values: out, Texel: Math.PI / 2 * radius / (count * (size - 1))};
+				out.Texel = Math.PI / 2 * radius / (count * (size - 1));
+
+				return out;
 			}
 
 			return null;
@@ -955,16 +1062,22 @@ Elemenx.Service('ScenePlanet', {
 			list[at.Small] = finest === undefined ? 0 : finest;
 
 			/* Over the sea: the mountains, rifts and rivers painted, and the east and the north of the point. */
+			/* Its east and its north as numbers, as normalize and cross made them (no lists a point: the heap of a worker grew of them). */
 			if (land > 0) {
-				var east = normalize(Math.abs(p[1]) > 0.999 ? [1, 0, 0] : [p[2], 0, -p[0]]);
-				var north = cross(p, east);
+				var polar = Math.abs(p[1]) > 0.999;
+				var ex = polar ? 1 : p[2];
+				var ez = polar ? 0 : -p[0];
+				var length = Math.sqrt(ex * ex + ez * ez) || 1;
 
-				list[at.EX] = east[0];
-				list[at.EY] = east[1];
-				list[at.EZ] = east[2];
-				list[at.NX] = north[0];
-				list[at.NY] = north[1];
-				list[at.NZ] = north[2];
+				ex = ex / length;
+				ez = ez / length;
+
+				list[at.EX] = ex;
+				list[at.EY] = 0;
+				list[at.EZ] = ez;
+				list[at.NX] = p[1] * ez - p[2] * 0;
+				list[at.NY] = p[2] * ex - p[0] * ez;
+				list[at.NZ] = p[0] * 0 - p[1] * ex;
 				/*
 				 * A range: its height along its line (the graph lifts its crests and spurs by the folds of the ground); a rift: its
 				 * depth; a river: its valley down to near the sea where it goes (Geometry.Strokes, of resources/planet/paint).
@@ -974,7 +1087,7 @@ Elemenx.Service('ScenePlanet', {
 				list[at.PaintRiver] = self.$Service('Geometry').Strokes(drawn.River, p[0], p[1], p[2]);
 			}
 
-			height = reliefs.Relief.Main.apply(null, list);
+			height = call('Relief');
 
 			if (land > 0)
 				height = Math.max(1, carved(p, height));
@@ -1151,7 +1264,7 @@ Elemenx.Service('ScenePlanet', {
 			list[at.PY] = p[1];
 			list[at.PZ] = p[2];
 			list[at.Height] = height;
-			list[at.Softs] = edits.map(function (edit) {
+			lists.Edit[at.Softs] = edits.map(function (edit) {
 				if (edit.Type !== 'smooth' || !(self.$Service('Geometry').EditWeight(brushes, edit.At, p[0], p[1], p[2]) > 0)) return 0;
 
 				smoothing = true;
@@ -1164,7 +1277,7 @@ Elemenx.Service('ScenePlanet', {
 				}
 			});
 
-			return result('Edit', reliefs.Edit.Main.apply(null, list), 'Height');
+			return result('Edit', call('Edit'), 'Height');
 		}
 
 		/*
@@ -1229,9 +1342,9 @@ Elemenx.Service('ScenePlanet', {
 			list[at.PY] = p[1];
 			list[at.PZ] = p[2];
 			list[at.Height] = height;
-			list[at.Rivers] = packed;
+			lists.Valley[at.Rivers] = packed;
 
-			return result('Valley', reliefs.Valley.Main.apply(null, list), 'Height');
+			return result('Valley', call('Valley'), 'Height');
 		}
 
 		/* The height of a point of a baked location there, its own past the edge of it. */
@@ -1340,7 +1453,7 @@ Elemenx.Service('ScenePlanet', {
 				list[at.PZ] = p[2];
 				list[at.Latitude] = latitude;
 				list[at.Band] = band;
-				made = reliefs.Wind.Main.apply(null, list);
+				made = call('Wind');
 				wind = [result('Wind', made, 'East'), result('Wind', made, 'North')];
 
 				/*
@@ -1363,7 +1476,7 @@ Elemenx.Service('ScenePlanet', {
 				list[at.WindNorth] = wind[1];
 				list[at.Land] = land;
 				list[at.Level] = level;
-				upwind = result('Upwind', reliefs.Upwind.Main.apply(null, list), 'Upwind');
+				upwind = result('Upwind', call('Upwind'), 'Upwind');
 
 				/* Its climate (blueprints/planet/climate): warm at the equator, cold at the poles and up high; wet at the equator and at 50-60 degrees. */
 				list = args.Climate;
@@ -1377,7 +1490,7 @@ Elemenx.Service('ScenePlanet', {
 				list[at.Upwind] = upwind;
 				list[at.PaintTemperature] = drawnClimate(p, 'Temperature');
 				list[at.PaintMoisture] = drawnClimate(p, 'Moisture');
-				made = reliefs.Climate.Main.apply(null, list);
+				made = call('Climate');
 				celsius = result('Climate', made, 'Celsius');
 				moisture = result('Climate', made, 'Moisture');
 			}
@@ -1447,7 +1560,7 @@ Elemenx.Service('ScenePlanet', {
 						graph = self.$Service('Blueprints').Fill(JSON.parse(JSON.stringify(self.$Service('Blueprints').Read(graph))), {Rough: typeof given.RoughGraph === 'string' ? given.RoughGraph : 'ElemenxGraphics/planet/rough'});
 
 					graphs[name] = graph;
-					made[name] = {Inputs: reliefs[name].Inputs.slice(), Values: args[name].slice(0, reliefs[name].Inputs.length)};
+					made[name] = {Inputs: reliefs[name].Inputs.slice(), Values: merged(name).slice(0, reliefs[name].Inputs.length)};
 				});
 
 				return {
@@ -2619,7 +2732,9 @@ Elemenx.Service('ScenePlanet', {
 		this.ReliefMade = this.ReliefMade || {};
 
 		if (!this.ReliefMade[made.Source])
-			this.ReliefMade[made.Source] = {Main: new Function('B', 'M', 'N', made.Source)().Main, Inputs: made.Inputs, Keys: made.Keys};
+			this.ReliefMade[made.Source] = (function (run) {
+				return {Main: run.Main, MainArray: run.MainArray, Inputs: made.Inputs, Keys: made.Keys};
+			})(new Function('B', 'M', 'N', made.Source)());
 
 		return this.ReliefMade[made.Source];
 	},

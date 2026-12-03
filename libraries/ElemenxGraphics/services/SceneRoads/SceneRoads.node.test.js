@@ -391,6 +391,35 @@ describe('Regression: SceneRoads at one level where they meet', function () {
 		expect(inside).toBe(0);
 	});
 
+	/* NetworkAsset: the model of roads given as specs, their junctions found, as Network and Asset make them one by one. */
+	it('makes the model of a network of specs at once, its junctions found, as Network and Asset make it', function () {
+		var roads = made();
+		var specs = [{ID: 'a', Type: 'street', Points: [[-100, 0], [100, 0]]}, {ID: 'b', Type: 'country', Points: [[0, -100], [0, 100]]}];
+		var network = roads.Network(specs, []);
+		var asset = roads.NetworkAsset(specs, {});
+
+		expect(network.Junctions.length).toBe(1);
+		expect(asset).toEqual(roads.Asset(network.Roads, {Junctions: network.Junctions}));
+		expect(asset.Meshes[0].length).toBeGreaterThan(0);
+		expect(roads.NetworkAsset([], {}).Meshes[0].length).toBe(0);
+
+		/* Streets meet at junctions, no interchange: its graphs are not read (a worker has no resources). Regression: made in a worker, it broke on Elemenx. */
+		var read = 0;
+		var places = roads.InterchangePlaces;
+
+		roads.InterchangePlaces = function () {
+			read++;
+
+			return places.apply(this, arguments);
+		};
+
+		roads.NetworkAsset(specs, {});
+
+		roads.InterchangePlaces = places;
+
+		expect(read).toBe(0);
+	});
+
 	/* The ground of a junction was levelled by a piece from one side of it to the other: twice its radius out along X. */
 	it('levels the ground of a junction as a disc of its radius, not a piece across it', function () {
 		var roads = made();

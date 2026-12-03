@@ -745,6 +745,49 @@ describe('Contract: the galaxy of a Scene (Setting galaxy): its glow, its stars 
 		engine.DrawReady = draw;
 	});
 
+	/*
+	 * Away from its map a while, the pictures of it let go (its plane, its rays); shown again, made again. Regression: kept
+	 * all the time on a planet, a hundred megabytes of the card and more.
+	 */
+	it('lets go the pictures of its map once it is not shown a while, and makes them again when it is', async function () {
+		var made = await mount({Seed: 'contract'});
+		var scene = made.Scene;
+		var state = scene.Engine().Galaxy;
+
+		baked(scene);
+
+		frames(scene, 2);
+
+		expect(state.PlaneA).toBeTruthy();
+		expect(state.Light).toBeTruthy();
+
+		scene.Setting = 'space';
+
+		frames(scene, 2);
+
+		expect(state.PlaneA).toBeTruthy();
+
+		state.Away = 21;
+
+		frames(scene, 1);
+
+		expect(state.PlaneA).toBe(null);
+		expect(state.PlaneB).toBe(null);
+		expect(state.Light).toBe(null);
+		expect(state.Volume).toBe(null);
+
+		scene.Setting = 'galaxy';
+
+		baked(scene);
+
+		frames(scene, 2);
+
+		expect(state.PlaneRow).toBe(state.PlaneSize);
+		expect(state.PlaneA).toBeTruthy();
+		expect(state.Light).toBeTruthy();
+		expect(state.Away).toBe(0);
+	});
+
 	/* Regression: its rows were counted while the card was still making the program of its plane, and its plane stayed empty. */
 	it('makes the rows of its plane only once their program is made', async function () {
 		var made = await mount({Seed: 'contract'});

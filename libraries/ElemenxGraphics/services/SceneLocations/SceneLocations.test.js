@@ -285,6 +285,67 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 	 * A highway of the planet through a location: a road of its sketch from where it comes in to where it leaves, at the very
 	 * point of the planet where the location beside takes it on; its road (Roads) along the ground between them.
 	 */
+	/*
+	 * A river of the planet whose level is far over the ground (the level of its grid with a basin filled to where it spills):
+	 * in a location its water no higher than the ground of the planet there, its bed cut under it, each level of its own point
+	 * (the same in the location beside). Regression: its water a kilometre over its dry bed, never cut.
+	 */
+	it('lays a river of its planet in its bed though the planet tells it far over the ground, the same level in the location beside', function () {
+		var planet = {Seed: 'basin', Radius: 6371, LocationSize: 4, Ocean: 0.3};
+		var id = locations.At(planet, 30, 40);
+		var place = locations.Location(planet, id).Place;
+		var east = locations.Location(planet, id).Sides[0].To;
+		var there = locations.Location(planet, east).Place;
+		var a = planets.Direction(place.Latitude, place.Longitude);
+		var b = planets.Direction(there.Latitude, there.Longitude);
+		var from = planets.Unit([a[0] * 2 - b[0], a[1] * 2 - b[1], a[2] * 2 - b[2]]);
+		var to = planets.Unit([b[0] * 2 - a[0], b[1] * 2 - a[1], b[2] * 2 - a[2]]);
+		var told = Object.assign({}, planet, {Rivers: [{Points: [from, to], Flow: [4000, 4000], Level: [9000, 8990]}]});
+		var terrain = Elemenx.Service('SceneTerrainGenerator');
+		var site = terrain.Site({Options: told, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn});
+		var other = terrain.Site({Options: told, Latitude: there.Latitude, Longitude: there.Longitude, Turn: there.Turn});
+		var mine = locations.Streams(told, place).Layers[0].Items[0];
+		var theirs = locations.Streams(told, there).Layers[0].Items[0];
+		var field = terrain.Flat({Size: 400, Sketch: {Layers: [{ID: 'rivers', Items: [mine]}]}});
+		var shared = 0;
+
+		expect(mine.Downhill).toBe(false);
+
+		mine.Points.forEach(function (point) {
+			var ground = site.Planet.Elevation(site.Direction(point[0], point[1]));
+
+			expect(point[2]).toBeLessThan(8000);
+			/* Its place kept to a decimetre: the ground there to some millimetres. */
+			expect(point[2]).toBeCloseTo(Math.min(9000, ground), 1);
+		});
+
+		/* The same point of the planet in both: the same level. */
+		mine.Points.forEach(function (point) {
+			var p = site.Direction(point[0], point[1]);
+
+			theirs.Points.forEach(function (one) {
+				if (Math.acos(Math.min(1, planets.Dot(p, other.Direction(one[0], one[1])))) * 6371000 < 0.5) {
+					shared++;
+
+					expect(one[2]).toBeCloseTo(point[2], 6);
+				}
+			});
+		});
+
+		expect(shared).toBeGreaterThan(3);
+
+		/* Downhill false: its water at its levels as they are, eased by those beside; else each no higher than those before it. */
+		function waterOf (downhill) {
+			var item = {ID: 'r', Type: 'river', Points: [[0, 0, 10], [50, 0, 10], [100, 0, 30], [150, 0, 30], [200, 0, 10]], Width: 8, Depth: 2, Downhill: downhill};
+
+			return terrain.Flat({Size: 400, Sketch: {Layers: [{ID: 'rivers', Items: [item]}]}}).Sketch.Waters()[0].Levels;
+		}
+
+		expect(waterOf(false)[2]).toBeGreaterThan(waterOf(false)[1]);
+		expect(waterOf(undefined)[2]).toBe(waterOf(undefined)[1]);
+		expect(field.Sketch.Waters()[0].Levels.length).toBe(mine.Points.length);
+	});
+
 	it('has the highways of its planet as roads of its sketch, meeting those of the location beside at their border', function () {
 		var planet = {Seed: 'trunks', Radius: 6371, LocationSize: 4, Ocean: 0.3};
 		var id = locations.At(planet, 30, 40);

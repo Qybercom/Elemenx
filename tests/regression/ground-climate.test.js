@@ -90,6 +90,10 @@ describe('Regression: the climate of a ground, one graph called by the relief an
 
 		expect(terrain.Work().Inline()).toBe(false);
 		expect(Array.from(worker.Colors)).toEqual(Array.from(page.Colors));
+
+		/* Indices of 16 bits for a piece of fewer than 65536 points: the renderer takes them as they are (Regression: copied each time). */
+		expect(worker.Indices).toBeInstanceOf(Uint16Array);
+		expect(Array.from(worker.Indices)).toEqual(Array.from(page.Indices));
 	}, 60000);
 
 	it('calls a graph of numbers of another, filled as the graph that calls it is (Inlined)', function () {

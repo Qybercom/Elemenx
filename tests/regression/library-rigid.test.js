@@ -231,6 +231,43 @@ describe('Contract: Scene trait Rigid, solid things of a ground that fall and ar
 		expect(scene.Engine().ColliderHit(11.3, 0, null, 0.4)).not.toBe(null);
 		expect(scene.Engine().ColliderHit(10, 0, wall.Top + 2, 0)).toBe(null);
 
+		/*
+		 * Held for the steps of a ray of the eye: made out once, the same list for all of them; let go, what changed is seen.
+		 * Regression: made out again for each step, a text of them all each time, hundreds of megabytes a minute.
+		 */
+		{
+			var stringify = JSON.stringify;
+			var texts = 0;
+			var held;
+
+			JSON.stringify = function () {
+				texts++;
+
+				return stringify.apply(JSON, arguments);
+			};
+
+			try {
+				held = scene.Engine().CollidersHeld(function () {
+					var first = scene.Engine().Colliders();
+
+					for (var k = 0; k < 50; k++)
+						scene.Engine().ColliderHit(10.6, 0, null, 0);
+
+					expect(scene.Engine().Colliders()).toBe(first);
+
+					return first;
+				});
+			}
+			finally {
+				JSON.stringify = stringify;
+			}
+
+			expect(texts).toBeLessThanOrEqual(1);
+			expect(held.map(function (one) {
+				return one.ID;
+			})).toContain('wall');
+		}
+
 		/* An area of the sketch of the ground. */
 		scene.Change('land', {World: Elemenx.Service('SceneWorld').Library({Size: 200, Height: 6, Water: 0, Seed: 'test', Sketch: {Layers: [{ID: 'walls', Items: [{ID: 'pen', Type: 'collider', Points: [[30, 30], [34, 30], [34, 34], [30, 34]], Height: 2}]}]}})});
 

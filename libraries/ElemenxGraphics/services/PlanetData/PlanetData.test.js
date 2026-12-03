@@ -302,6 +302,42 @@ describe('Contract: PlanetData, a planet as data: tiles of its layers over a cub
 		expect(edited.Elevation(planets.TileDirection(0, 0.75, 0.75))).toBe(own.Elevation(planets.TileDirection(0, 0.75, 0.75)));
 	});
 
+	/*
+	 * Points near each other read the same tiles with no name of a tile made again; a layer's answer one object. Regression:
+	 * two texts made a point and a level, hundreds of megabytes of them in the heap of a worker in a landing.
+	 */
+	it('reads the tiles of points near each other with no name of a tile made again', function () {
+		var made;
+		var name = planets.TileName;
+		var names = 0;
+		var finest = Math.PI / 2 * 1200 / (2 * 8);
+		var heights = [];
+		var i;
+
+		planets.UseData('format-names', baked);
+
+		made = planets.Make({Data: 'format-names'});
+		planets.TileName = function () {
+			names++;
+
+			return name.apply(this, arguments);
+		};
+
+		try {
+			for (i = 0; i < 200; i++)
+				heights.push(made.Elevation(planets.TileDirection(1, 0.5 + 2 / 16 + i * 1e-5, 0.5 + 3 / 16), finest));
+		}
+		finally {
+			planets.TileName = name;
+		}
+
+		expect(names).toBeLessThan(10);
+		expect(heights[0]).toBe(baked.Tiles['Height/1/1/1-1'][3 * 9 + 2]);
+		expect(heights.every(function (one) {
+			return Math.abs(one - heights[0]) < 50;
+		})).toBe(true);
+	});
+
 	/* The climate and the plates of a planet as layers of four bytes a sample (rgba8): read of its tiles as coarse as they are. */
 	it('bakes its climate and its plates as tiles, and a planet of data reads them, of data alone its plates too', function () {
 		var own = planets.Make(options);

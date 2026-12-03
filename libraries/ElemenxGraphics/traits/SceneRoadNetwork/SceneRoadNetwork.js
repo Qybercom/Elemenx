@@ -219,7 +219,7 @@ Elemenx.Trait('SceneRoadNetwork', {
 				pool.Run('SceneRoads', 'AssetOf', [[road], {Ground: 'roads-ground', Junctions: held}], function (error, asset) {
 					models.Define(name, {URL: name, Asset: error ? roads.Asset([road], {Height: ground, Junctions: held}) : asset, Fit: false, Type: 'prop'});
 
-					scene.StillLists = null;
+					engine.StillLater();
 				});
 			});
 
@@ -302,6 +302,138 @@ Elemenx.Trait('SceneRoadNetwork', {
 
 			return state.Sketch;
 		};
+
+		/*
+		 * The streets of the settlements of the cells of the ring round a location (Scene: Ring) within RingReach of the eye: of
+		 * those the ground of the scene has none (its own it draws itself, over its outline too), each by the first cell that
+		 * has it. The model of a settlement's streets is made in a worker on the ground of its cell (SceneRoads.NetworkAsset), and
+		 * drawn in the frame of the scene by the Map of its cell: [{ID, Shape, World, Turn}] (Turn: a matrix), Key what they are.
+		 * Regression: past the outline of a location a town was bare ground, no street in it.
+		 */
+		engine.RingStreets = function () {
+			var ring = scene.Ring;
+			var field = scene.Ground && scene.Ground.Field;
+			var own = {};
+			var drawn = [];
+
+			if (!ring || !field || engine.RingTowns === false) return {Key: '', Streets: drawn};
+
+			itemsOf(field.Options && field.Options.Sketch).forEach(function (item) {
+				if (item.Type === 'settlement')
+					own[item.ID] = true;
+			});
+
+			(ring.Drawn || []).forEach(function (one) {
+				var cell = one.Cell;
+				var eye;
+				var made;
+
+				if (!cell.Shown || !cell.Map || !cell.Field.Border || cell.Field.Whole) return;
+
+				eye = cell.Map.Back(scene.Eye[0], scene.Eye[2]);
+
+				if (cell.Field.Border.Distance(eye[0], eye[1]) > (engine.RingReach || 1000)) return;
+
+				made = ringStreetsOf(cell);
+
+				made.forEach(function (street) {
+					var at = cell.Map.Point(0, 0);
+
+					if (own[street.Settlement] || !models.Has(street.Shape)) return;
+
+					own[street.Settlement] = true;
+
+					drawn.push({ID: street.Shape, Shape: street.Shape, World: [at[0], 0, at[1]], Turn: self.$Service('Math').Rotation([0, 1, 0], cell.Map.Turn), Values: {}, Size: 1});
+				});
+			});
+
+			return {Key: drawn.map(function (street) {
+				return street.Shape + '@' + street.World.join(',') + ':' + street.Turn.join(',');
+			}).join('|'), Streets: drawn};
+		};
+
+		/* The items of the layers of a sketch that are seen. */
+		function itemsOf (sketch) {
+			var items = [];
+
+			(sketch && sketch.Layers || []).forEach(function (layer) {
+				if (layer.Visible !== false && layer.Visible !== 'false')
+					items = items.concat(layer.Items || []);
+			});
+
+			return items;
+		}
+
+		/*
+		 * The streets of the settlements of a cell of the ring, a model of each asked of a worker once (an empty one till it
+		 * comes): [{Settlement, Shape}], kept with the cell while its sketch is the same.
+		 */
+		function ringStreetsOf (cell) {
+			var sketch = cell.Field.Options && cell.Field.Options.Sketch || null;
+			var pool;
+			var name;
+			var shared = false;
+			var made = [];
+
+			if (cell.Streets && cell.Streets.Of === sketch) return cell.Streets.Made;
+
+			name = 'roads-ring:' + random.Hash(JSON.stringify(sketch));
+
+			itemsOf(sketch).forEach(function (item) {
+				var specs = [];
+				var shape;
+
+				if (item.Type !== 'settlement' || item.Visible === false || item.Roads === false || item.Roads === 'false' || !item.Points || item.Points.length < 3) return;
+
+				(cell.Field.Sketch && cell.Field.Sketch.Settlements ? cell.Field.Sketch.Settlements() : []).forEach(function (plan) {
+					if (plan.ID !== item.ID) return;
+
+					plan.Streets.forEach(function (street, index) {
+						if (street.Points && street.Points.length > 1)
+							specs.push({ID: 'street-' + item.ID + '-' + index, Type: street.Road || streetTypes[item.Kind] || 'street', Width: Number(street.Width) || 0, Points: street.Points, Closed: !!street.Closed});
+					});
+				});
+
+				if (!specs.length) return;
+
+				shape = 'ring-streets:' + item.ID + ':' + name;
+
+				made.push({Settlement: item.ID, Shape: shape});
+
+				if (models.Has(shape)) return;
+
+				models.Define(shape, {URL: shape, Asset: roads.Asset([]), Fit: false, Type: 'prop'});
+
+				pool = pool || roads.Work();
+
+				if (pool.Inline()) {
+					models.Define(shape, {URL: shape, Asset: roads.NetworkAsset(specs, {Ground: cell.Field.Options}), Fit: false, Type: 'prop'});
+
+					return;
+				}
+
+				if (!shared) {
+					shared = true;
+
+					terrain.ShareGround(pool, cell.Field.Options);
+
+					pool.Share(name, cell.Field.Options);
+				}
+
+				pool.Run('SceneRoads', 'NetworkAsset', [specs, {Ground: name}], function (error, asset) {
+					if (error && window.console)
+						window.console.warn('Elemenx Scene: the streets of ' + item.ID + ' are made here, not in a worker: ' + (error.message || error));
+
+					models.Define(shape, {URL: shape, Asset: error || !asset ? roads.NetworkAsset(specs, {Ground: cell.Field.Options}) : asset, Fit: false, Type: 'prop'});
+
+					engine.StillLater();
+				});
+			});
+
+			cell.Streets = {Of: sketch, Name: name, Made: made};
+
+			return made;
+		}
 
 		engine.Roads = function () {
 			return state.Made;

@@ -315,11 +315,17 @@ Elemenx.Service('SceneCanopy', {
 
 	/* The program of the lands named, made once for a renderer. */
 	Program: function (renderer, names) {
-		var source = this.Source(names);
 		var kept = this.Programs = this.Programs || (typeof WeakMap === 'function' ? new WeakMap() : null);
 		var mine = kept.get(renderer) || {};
+		var source;
 
 		kept.set(renderer, mine);
+
+		/* Its source made only for a program not made yet. Regression: made again for each tile baked (gigabytes of text). */
+		if (mine[this.Parts(names).Key])
+			return mine[this.Parts(names).Key];
+
+		source = this.Source(names);
 
 		if (!mine[source.Key])
 			mine[source.Key] = renderer.Program(this.$Service('Renderer').Shaders.Quad, [

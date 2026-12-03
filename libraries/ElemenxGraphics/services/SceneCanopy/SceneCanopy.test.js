@@ -113,6 +113,30 @@ describe('Contract: SceneCanopy, a ground seen from above drawn by the card', fu
 		expect(any[2]).toBeGreaterThan(side * side * 0.1);
 	});
 
+	/* Its program of lands made once: drawn again, no source of it made again. Regression: made for each tile baked, gigabytes of text. */
+	it('makes the source of the program of its lands once, not for each drawing', function () {
+		var lands = ['temperate', 'rainforest'];
+		var source = canopy.Source;
+		var made = 0;
+		var first = canopy.Program(renderer, lands);
+
+		canopy.Source = function () {
+			made++;
+
+			return source.apply(this, arguments);
+		};
+
+		try {
+			expect(canopy.Program(renderer, lands)).toBe(first);
+			expect(canopy.Program(renderer, lands.slice())).toBe(first);
+		}
+		finally {
+			canopy.Source = source;
+		}
+
+		expect(made).toBe(0);
+	});
+
 	/*
 	 * A rainforest from above is its crowns, high, of the green of their leaves; a steppe its grass, nothing standing. Drawn
 	 * coarse, a texel is the mean of the same drawn fine: crowns too small to be seen their mean, not another color.

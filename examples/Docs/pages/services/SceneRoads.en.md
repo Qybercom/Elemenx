@@ -19,6 +19,7 @@ SceneRoads: the roads of a scene, of any kind, and what they are made of: motorw
 - Sketch(roads): the lines a ground is made level under ({Type: road, Points, Width, Shoulder}).
 - Asset(roads): the roads as a model of SceneModels (Define(name, {URL: name, Asset, Fit: false})): their strips, the sides of what is raised, the markings, the rails and sleepers.
 - AssetOf(roads, options) is the same in a worker (Work(): the pool of its workers, made once, with the surfaces there are then): options {Ground (the options of the flat ground the piers of its bridges stand on, SceneTerrainGenerator.Flat, or the name a worker keeps them under by Share of Workers), Junctions}.
+- NetworkAsset(specs, options): the model of a network of roads given as specs (Network with no junctions of its own, then Asset), on the ground of options {Ground} as AssetOf: the streets of a settlement beside a location, in a worker whole.
 
 The same functions run in Node: they read no page.
 
@@ -43,6 +44,7 @@ The same functions run in Node: they read no page.
 - `TunnelGraph(roads, junctions)`
 - `Asset(roads, options)`
 - `AssetOf(roads, options)`
+- `NetworkAsset(specs, options)`
 - `Work()`
 
 ## Tests
@@ -60,4 +62,4 @@ The same functions run in Node: they read no page.
 - [has barriers only where asked, of their kinds, sides and stretches, and they stop what drives into them from either side](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/scene-roads.test.js#L233) — `tests/regression/scene-roads.test.js`
 - [finds the junctions of a network where roads cross or end on one another, brings the roads to one level there and stops their paint](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/scene-roads.test.js#L261) — `tests/regression/scene-roads.test.js`
 
-+55 more in the same files
++56 more in the same files

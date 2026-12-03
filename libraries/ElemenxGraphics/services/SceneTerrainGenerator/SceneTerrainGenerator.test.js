@@ -64,6 +64,44 @@ describe('Contract: the plan of a settlement of a sketch: its streets, its lots 
 		});
 	}
 
+	/*
+	 * Regression: laid out again for each ground made of the same sketch (the cells round a location, each job of a worker),
+	 * gigabytes of garbage a minute. The same settlement among the same things near it: the very plan; another near it, another.
+	 */
+	it('makes the plan of the same settlement among the same things once, and again when what is near it is other', function () {
+		var outline = square(380, 380, 620, 620);
+		var first = plan({Kind: 'village', Points: outline});
+		var road = {ID: 'road', Type: 'road', Points: [[380, 500], [620, 500]], Width: 8};
+		var far = {ID: 'far', Type: 'road', Points: [[5000, 5000], [5200, 5000]], Width: 8};
+
+		expect(plan({Kind: 'village', Points: outline})).toBe(first);
+		expect(plan({Kind: 'village', Points: outline}, [far])).toBe(first);
+		expect(plan({Kind: 'village', Points: outline}, [road])).not.toBe(first);
+	});
+
+	/* Regression: each job of a worker wrote its options out (a sketch is a megabyte) to find the field of them. */
+	it('finds the field of the very options asked for again without writing them out', function () {
+		var options = {Size: 300, Height: 20, Seed: 'field-of-options'};
+		var field = terrain.Field('Flat', options);
+		var stringify = JSON.stringify;
+		var written = 0;
+
+		JSON.stringify = function () {
+			written++;
+
+			return stringify.apply(JSON, arguments);
+		};
+
+		try {
+			expect(terrain.Field('Flat', options)).toBe(field);
+		}
+		finally {
+			JSON.stringify = stringify;
+		}
+
+		expect(written).toBe(0);
+	});
+
 	it('lays a city of the grid layout on a grid along its longest side, none of its streets on its edge, its lots wholly inside, off the streets and each other, facing their street', function () {
 		var outline = square(0, -120, 160, 30);
 		var city = plan({Kind: 'city', Layout: 'grid', Points: outline});
@@ -713,6 +751,99 @@ describe('Contract: the zones of a ground and where things may grow on it', func
 		expect(terrain.BiomeOf(six, 0.2, 0.25, 0.8).List[0].Name).toBe('desert');
 
 		expect(Elemenx.Service('SceneBiomes').Check(['temperate', 'taiga', 'tundra', 'desert', 'savanna', 'swamp', 'rainforest', 'semidesert', 'steppe'], field).Gap).toBe(0);
+	});
+
+	/*
+	 * Regression: BiomeOf made lists, objects and closures of each point (forEach), two kilobytes of each texel of the picture
+	 * of a square; of loops now, it must give the very lands and weights it gave.
+	 */
+	it('gives the very lands and weights of a point it gave before it was made of loops', function () {
+		var nine = terrain.Biomes({Biomes: ['temperate', 'taiga', 'tundra', 'desert', 'savanna', 'swamp', 'rainforest', 'semidesert', 'steppe']});
+		var h;
+		var m;
+		var t;
+
+		function before (list, height, moisture, temperature) {
+			var soft = {Height: 0.03, Moisture: 0.04, Temperature: 0.04};
+			var values = {Height: height, Moisture: moisture, Temperature: temperature};
+			var found = [];
+			var nearest = null;
+			var reach = -Infinity;
+
+			function depth (range, key) {
+				var low = range && range[0] !== null && range[0] !== undefined ? Number(range[0]) : -Infinity;
+				var high = range && range[1] !== null && range[1] !== undefined ? Number(range[1]) : Infinity;
+
+				return Math.min(values[key] - low, high - values[key]) / soft[key];
+			}
+
+			list.forEach(function (biome) {
+				var weight = 0;
+				var near = -Infinity;
+
+				biome.Climate.forEach(function (envelope) {
+					var deepest = Infinity;
+					var part = 1;
+
+					['Height', 'Moisture', 'Temperature'].forEach(function (key) {
+						var d = depth(envelope[key], key);
+
+						deepest = Math.min(deepest, d);
+						part *= Math.max(0, Math.min(1, d + 0.5));
+					});
+
+					weight = Math.max(weight, part);
+					near = Math.max(near, deepest);
+				});
+
+				if (weight > 0)
+					found.push({Name: biome.Name, Ground: biome.Ground, Weight: weight});
+
+				if (near > reach) {
+					reach = near;
+					nearest = biome;
+				}
+			});
+
+			if (!found.length)
+				return {List: nearest ? [{Name: nearest.Name, Ground: nearest.Ground, Weight: 1}] : [], Gap: true};
+
+			list.forEach(function (biome) {
+				var over = biome.Over;
+				var holds = found.filter(function (one) {
+					return one.Name === biome.Name;
+				})[0];
+				if (!holds || !Array.isArray(over)) return;
+
+				found.forEach(function (one) {
+					if (over.indexOf(one.Name) >= 0)
+						one.Weight *= 1 - Math.min(1, holds.Weight);
+				});
+			});
+
+			found = found.filter(function (one) {
+				return one.Weight > 1e-6;
+			});
+
+			var sum = found.reduce(function (total, one) {
+				return total + one.Weight;
+			}, 0);
+
+			found.forEach(function (biome) {
+				biome.Weight /= sum;
+			});
+
+			return {List: found.sort(function (a, b) {
+				return b.Weight - a.Weight;
+			}), Gap: false};
+		}
+
+		for (h = -0.2; h <= 1.2; h += 0.0731) {
+			for (m = -0.05; m <= 1.05; m += 0.0317) {
+				for (t = -0.05; t <= 1.05; t += 0.0293)
+					expect(terrain.BiomeOf(nine, h, m, t)).toEqual(before(nine, h, m, t));
+			}
+		}
 	});
 
 	it('tells where lands by their climate leave heights and climates of a ground bare, and lands it never has', function () {

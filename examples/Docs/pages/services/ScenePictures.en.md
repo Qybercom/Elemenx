@@ -14,3 +14,7 @@ ScenePictures: the ground of a planet worked out by the card, as ScenePlanet wor
 - `Heights(renderer, field, square, callback)`
 - `Ready(renderer, planet)`
 - `Picture(renderer, field, square, callback, keep, given)`
+
+## Tests
+
+- [asks a planet what its shader is once, one a shader does not do too](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ground-pictures.test.js#L56) — `tests/regression/ground-pictures.test.js`

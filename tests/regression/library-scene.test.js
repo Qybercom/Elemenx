@@ -2456,7 +2456,7 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		expect(ground).toMatch(/(d\d+_)tilt \*= smoothstep\(0\.0003, 0\.0012, \w+\);/);
 		expect(space.Shaders(graphics).GroundVertex).toContain('uniform vec4 uEdges;');
 		expect(space.Shaders(graphics).GroundVertex).toContain('vec3 position = aPosition + (coarser > 2.5 ? aMaterials3.xyz');
-		expect(gameSceneSource).toContain('node.Edges[edge] = Math.min(3, place[4] - level);');
+		expect(gameSceneSource).toContain('node.Edges[edge] = Math.min(3, at[4] - level);');
 
 		/* Regression: black specks along every wood near (its crowns 6 m over the ground at an edge of a pixel and a half). */
 		expect(ground).not.toMatch(/wooded \* [0-9.]+ \* \(1\.0 - smoothstep\(0\.03/);
@@ -6035,7 +6035,8 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		var here = field.Chunk(10, -20, 50, 8);
 
 		expect(piece.Positions).toBeInstanceOf(Float32Array);
-		expect(piece.Indices).toBeInstanceOf(Uint32Array);
+		/* Of fewer than 65536 points, its indices of 16 bits (the card takes them as they come). */
+		expect(piece.Indices).toBeInstanceOf(Uint16Array);
 		expect(Array.from(piece.Positions)).toEqual(Array.from(new Float32Array(here.Positions)));
 		expect(Array.from(piece.Colors)).toEqual(Array.from(new Float32Array(here.Colors)));
 		expect(Array.from(piece.Indices)).toEqual(here.Indices);

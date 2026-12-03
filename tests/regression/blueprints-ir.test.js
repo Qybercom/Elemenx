@@ -245,6 +245,8 @@ describe('Contract: a generator of numbers as a typed function of the IR, for js
 		expect(made.Numeric.Returns).toBe('vec3');
 		/* Made once for the same graph and values. */
 		expect(blueprints.NumericCode(relief, {Ridges: 0.6})).toBe(made);
+		/* Of its own body read of the array (Regression: Main given forty numbers by apply made an object of each). */
+		expect(made.Source).toContain('function f_g_main_array(A, L)');
 
 		for (i = 0; i < 200; i++)
 			input.push(i * 37.3 - 3000, i * -21.7 + 900);
@@ -255,6 +257,8 @@ describe('Contract: a generator of numbers as a typed function of the IR, for js
 			var told = code.Run({Ridges: 0.6}, {X: input[i * 2], Z: input[i * 2 + 1]});
 
 			expect(made.Run({}, {X: input[i * 2], Z: input[i * 2 + 1]})).toEqual(told);
+			/* Its inputs of numbers read of a Float64Array in their order (MainArray): the very results, no object a number. */
+			expect(made.Run.MainArray(new Float64Array([input[i * 2], input[i * 2 + 1], 0]), [])).toEqual(made.Run.Main(input[i * 2], input[i * 2 + 1]));
 			expect([output[i * 3], output[i * 3 + 1], output[i * 3 + 2]]).toEqual([told.Height, told.Moisture, told.Temperature]);
 		}
 

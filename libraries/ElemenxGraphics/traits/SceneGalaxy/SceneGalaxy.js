@@ -1238,6 +1238,24 @@ Elemenx.Trait('SceneGalaxy', {
 			return {Name: 'galaxy', Done: state.PlaneSize ? Math.min(state.PlaneRow, state.PlaneSize) : 0, Total: state.PlaneSize || 1};
 		});
 
+		/* The pictures of its map let go (rest): its plane, its light along the rays and what it adds up; made again when shown. */
+		function rest () {
+			['PlaneA', 'PlaneB', 'Fresh', 'Coarse', 'AddA', 'AddB', 'Light', 'Front', 'Meter'].forEach(function (name) {
+				if (!state[name]) return;
+
+				state[name].Destroy();
+
+				state[name] = null;
+			});
+
+			state.Volume = null;
+			state.PlaneKey = null;
+			state.PlaneRow = 0;
+			state.PlaneSize = 0;
+			state.Drawn = '';
+			state.Fine = 0;
+		}
+
 		engine.GalaxyFrame = function (elapsed) {
 			var view;
 			var programsOf;
@@ -1456,6 +1474,15 @@ Elemenx.Trait('SceneGalaxy', {
 				else if (state.Labels) {
 					state.Labels.hidden = true;
 				}
+
+				/*
+				 * Away from the galaxy 20 seconds: the pictures of its map let go, made again when it is shown again. Regression:
+				 * kept all the time on a planet, a hundred megabytes of the card and more.
+				 */
+				state.Away = self.Setting === 'galaxy' ? 0 : (state.Away || 0) + elapsed;
+
+				if (state.Away > 20)
+					rest();
 
 				/* Into a system: its view comes from far as the scene shows it. */
 				if (into && self.Setting !== 'galaxy') {

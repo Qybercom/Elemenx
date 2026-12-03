@@ -73,6 +73,51 @@ describe('Contract: Workers, the work of the Services off the main thread', func
 		pool.Destroy();
 	});
 
+	/*
+	 * What a job made comes back whole, its typed lists moved (each buffer once), deep in lists and records alike; a long list
+	 * of numbers walked by its places. Regression: the keys of each list taken as texts, hundreds of megabytes in a worker.
+	 */
+	it('gives back what a job made with its typed lists moved, a long list of numbers walked by its places', async function () {
+		var name = unique('Moved');
+		var pool;
+		var made;
+
+		Elemenx.Service(name, {
+			Make: function (count) {
+				var shared = new Float32Array([1, 2, 3, 4]);
+				var numbers = [];
+				var i;
+
+				for (i = 0; i < count; i++)
+					numbers.push(i * 0.5);
+
+				return {Numbers: numbers, Parts: [{Positions: new Float32Array([5, 6]), Indices: new Uint32Array([7])}, {Half: shared.subarray(2), Whole: shared}], Deep: {More: [[new Float64Array([8])]]}, Text: 'done'};
+			},
+			Source: function (names) {
+				return this.$Service('Workers').Source(this, names);
+			}
+		});
+
+		pool = workers.Pool(name, {[name]: ['Make']}, 1);
+
+		expect(pool.Inline()).toBe(false);
+
+		made = await run(pool, name, 'Make', [200000]);
+
+		expect(made.Numbers.length).toBe(200000);
+		expect(made.Numbers[199999]).toBe(99999.5);
+		expect(Array.from(made.Parts[0].Positions)).toEqual([5, 6]);
+		expect(Array.from(made.Parts[0].Indices)).toEqual([7]);
+		expect(Array.from(made.Parts[1].Whole)).toEqual([1, 2, 3, 4]);
+		expect(Array.from(made.Parts[1].Half)).toEqual([3, 4]);
+		expect(made.Parts[1].Half.buffer).toBe(made.Parts[1].Whole.buffer);
+		expect(Array.from(made.Deep.More[0][0])).toEqual([8]);
+		expect(made.Text).toBe('done');
+		expect(source).not.toMatch(/Object\.keys\(value\)\.forEach\(function \(key\) \{ moved/);
+
+		pool.Destroy();
+	});
+
 	/* A worker of Share made later gets what was shared before it; once all are made the pool keeps nothing of it. */
 	it('sends a worker of Share made later what was shared before it, and keeps none of it once all are made', async function () {
 		var name = service();

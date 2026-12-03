@@ -71,7 +71,7 @@ Elemenx.Service('ScenePictures', {
 		var self = this;
 		var shaders = this.$Service('BlueprintShaders');
 		var chunks = this.$Service('Renderer').Chunks;
-		var described = planet.Shader ? planet.Shader() : null;
+		var described;
 		var made;
 		var relief = [];
 		var climate = [];
@@ -82,7 +82,15 @@ Elemenx.Service('ScenePictures', {
 
 		if (this.Sources && this.Sources.has(planet)) return this.Sources.get(planet);
 
-		if (!described || !described.Supported) return null;
+		/* Asked of the planet only when not made yet (Regression: its graphs read and copied again at each ask, 700 MB of garbage on the ground). */
+		described = planet.Shader ? planet.Shader() : null;
+
+		if (!described || !described.Supported) {
+			if (this.Sources)
+				this.Sources.set(planet, null);
+
+			return null;
+		}
 
 		try {
 			['Tectonic', 'Land', 'Relief', 'Valley', 'Wind', 'Upwind', 'Climate'].forEach(function (name) {

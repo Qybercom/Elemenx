@@ -866,7 +866,9 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		 * What is sown fades once what grows far off is laid whole (past CanopyFrom[1], over as many metres as it comes in).
 		 * Regression: both over the same metres, the dark ground under the trees showed between them, a dark band.
 		 */
-		for (i = 0; i < 1500 && !inner.Canopy.Clipmap.Levels[2].Shown; i++) {
+		var canopySince = Date.now();
+
+		for (i = 0; Date.now() - canopySince < 90000 && !inner.Canopy.Clipmap.Levels[2].Shown; i++) {
 			inner.Rest = 0;
 
 			engine.Frame(now += 100);
@@ -930,6 +932,174 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 
 		/* The ground of the scene kept within its outline on the sides whose cells are drawn. */
 		expect(inner.Ring.Clip.length).toBe(4);
+
+		/*
+		 * The rivers of a cell of the ring have their water, in the frame of the scene, within its outline (each once), and its
+		 * land casts its shadows (the sun held high). Regression: past the outline a river was a dry bed and ended at a line,
+		 * a hill past the outline cast no shadow over it.
+		 */
+		var had = cell.Field.Sketch;
+		var sketch = had || (cell.Field.Sketch = {});
+		var waters = sketch.Waters;
+		var draw = engine.Renderer.Draw;
+		var drawn = [];
+		var bed = [[-100, 30], [300, 30]];
+
+		sketch.Waters = function () {
+			return [{Kind: 'river', Points: bed, Levels: [2, 1], Width: 12, Flow: 1}];
+		};
+		/* Its waters made again of the sketch (kept by its text). */
+		cell.WaterKey = null;
+		inner.Location.Lit = 1e12;
+		inner.Ground.Sun = [0.3, 0.9, 0.3];
+		engine.Renderer.Draw = function (mesh, program, uniforms) {
+			drawn.push({Mesh: mesh, Uniforms: Object.assign({}, uniforms)});
+
+			return draw.apply(this, arguments);
+		};
+		inner.Rest = 0;
+
+		engine.Frame(now += 100);
+
+		engine.Renderer.Draw = draw;
+
+		/* Its sketch as it was (a field of none: none again). */
+		if (!had) cell.Field.Sketch = had;
+		else if (waters) sketch.Waters = waters;
+		else delete sketch.Waters;
+
+		cell.WaterKey = null;
+
+		var river = drawn.filter(function (one) {
+			return one.Mesh === cell.WaterMesh && one.Uniforms.uFlow === 1;
+		});
+		var middle = cell.Map.Point(0, 0);
+
+		expect(cell.WaterMap).toBe(cell.Map);
+		expect(river.length).toBeGreaterThan(0);
+		expect(river[0].Uniforms.uClips).toBe(cell.SceneClip.length / 4);
+		expect(river[0].Uniforms.uClip.slice(0, cell.SceneClip.length)).toEqual(cell.SceneClip);
+
+		/* Its outline in the frame of the scene: its middle within each side, that of the scene past one of them. */
+		for (i = 0; i < cell.SceneClip.length; i += 4) {
+			expect(cell.SceneClip[i] * middle[0] + cell.SceneClip[i + 1] * middle[1] + cell.SceneClip[i + 2]).toBeGreaterThan(0);
+		}
+
+		expect(cell.SceneClip.some(function (value, index) {
+			return index % 4 === 2 && value < 0;
+		})).toBe(true);
+
+		var shadows = drawn.filter(function (one) {
+			return one.Uniforms.uMorph && one.Uniforms.uClips !== undefined && one.Uniforms.uSun === undefined && one.Uniforms.uLandColor === undefined;
+		});
+
+		expect(shadows.some(function (one) {
+			return Object.keys(inner.Ring.Cells).some(function (id) {
+				return inner.Ring.Cells[id].Map.Turn === one.Uniforms.uTurn && inner.Ring.Cells[id].Map.Turn !== 0;
+			});
+		})).toBe(true);
+
+		/*
+		 * The settlements of a cell of the ring (a village laid in its middle, of none of the ground of the scene): its houses
+		 * are rules its plants are sown by, its streets a model of their own drawn by the Map of its cell, its lots not sown
+		 * boxes of the colours of their houses (seen from afar), the windows of a lit one glowing. RingReach 0: nothing sown
+		 * meanwhile. Regression: past the outline of a location a town was bare ground.
+		 */
+		var field;
+		var reach = engine.RingReach;
+		var models = Elemenx.Service('SceneModels');
+		var town = {ID: 'settlement-ring-test', Type: 'settlement', Kind: 'village', Lit: 1, Points: [[-90, -90], [90, -90], [90, 90], [-90, 90]]};
+		var houses;
+		var streets;
+
+		/* The village laid in the cell beside (again in a new one: the ring is made again as more of the planet is laid, its highways). */
+		function lay () {
+			cell = inner.Ring.Cells[east];
+			field = cell.Field;
+			cell.Field = Elemenx.Service('SceneTerrainGenerator').Flat(Object.assign({}, field.Options, {Sketch: {Layers: (field.Options.Sketch && field.Options.Sketch.Layers || []).concat([{ID: 'test-town', Name: 'Test', Items: [town]}])}}));
+			cell.Field.Laid = true;
+			cell.Plants = null;
+		}
+
+		engine.RingReach = 0;
+
+		lay();
+
+		since = Date.now();
+
+		for (i = 0; Date.now() - since < 60000 && !(houses && houses.length && models.Has(houses[0].Shape) && streets && Object.keys(inner.StillLists || {}).some(function (name) {
+			return name.indexOf(streets.Shape) >= 0;
+		})); i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+
+			if (inner.Ring.Cells[east] && !inner.Ring.Cells[east].Field.Laid)
+				lay();
+
+			houses = engine.RingSilhouettes().filter(function (one) {
+				return one.Shape === 'ring-houses:' + cell.Cell;
+			});
+			streets = engine.RingStreets().Streets.filter(function (one) {
+				return one.Shape.indexOf('ring-streets:' + town.ID + ':') === 0;
+			})[0];
+
+			await new Promise(function (done) {
+				setTimeout(done, 20);
+			});
+		}
+
+		expect(cell.Plants.Data.Rules.some(function (rule) {
+			return (rule.Fixed || []).some(function (one) {
+				return String(one.Model).indexOf('settle-') === 0;
+			});
+		})).toBe(true);
+		expect(cell.Lots.List.length).toBeGreaterThan(0);
+		expect(houses.length).toBe(1);
+
+		/* In the frame of the scene: a lot of the cell where its Map puts it. */
+		var lot = cell.Lots.List[0];
+		var turned = Elemenx.Service('Math').Apply(houses[0].Turn, [lot.X, 0, lot.Z]);
+		var placed = cell.Map.Point(lot.X, lot.Z);
+
+		expect(turned[0] + houses[0].World[0]).toBeCloseTo(placed[0], 1);
+		expect(turned[2] + houses[0].World[2]).toBeCloseTo(placed[1], 1);
+
+		var asset = models.Recipes[houses[0].Shape].Asset;
+
+		expect(asset.Meshes[0].length).toBeGreaterThan(1);
+		expect(asset.Materials.some(function (material) {
+			return material.Emissive[0] > 1;
+		})).toBe(true);
+		expect(streets).toBeTruthy();
+		expect(streets.Turn).toEqual(houses[0].Turn);
+		expect(Object.keys(inner.StillLists).some(function (name) {
+			return name.indexOf(streets.Shape) >= 0;
+		})).toBe(true);
+		expect(Object.keys(inner.StillLists).some(function (name) {
+			return name.indexOf(houses[0].Shape) >= 0;
+		})).toBe(true);
+
+		/* Far from it (past RingKeep): what it sowed let go. */
+		cell.Plants.Asked = {'0:0': true};
+
+		var keep = engine.RingKeep;
+
+		engine.RingKeep = -1e9;
+		inner.Rest = 0;
+
+		engine.Frame(now += 100);
+
+		engine.RingKeep = keep;
+
+		expect(Object.keys(cell.Plants.Asked).length).toBe(0);
+		expect(cell.Plants.Epoch).toBeGreaterThan(0);
+
+		cell.Field = field;
+		cell.Plants = null;
+		cell.Lots = null;
+		cell.Streets = null;
+		engine.RingReach = reach;
 
 		squares = Object.keys(cell.Nodes).length;
 		left = inner.Ground;

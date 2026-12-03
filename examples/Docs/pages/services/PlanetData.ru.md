@@ -54,7 +54,7 @@ data — {Manifest, Tiles: {имя: Int16Array или Uint8Array}, Vectors: {Riv
 - [opens a planet of the network: a folder of its files, or its one file](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L180) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
 - [keeps planets in the browser, lists them and lets them go](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L229) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
 - [makes a planet of its data: as coarse as its tiles, their heights; finer, its own relief and the edits of it](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L268) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
-- [bakes its climate and its plates as tiles, and a planet of data reads them, of data alone its plates too](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L306) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
-- [bakes its rivers, settlements and highways, keeps them in its file, and a planet of data has them](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L348) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
+- [reads the tiles of points near each other with no name of a tile made again](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L309) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
+- [bakes its climate and its plates as tiles, and a planet of data reads them, of data alone its plates too](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js#L342) — `libraries/ElemenxGraphics/services/PlanetData/PlanetData.test.js`
 
-+7 ещё в тех же файлах
++8 ещё в тех же файлах

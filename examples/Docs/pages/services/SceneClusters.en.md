@@ -16,6 +16,7 @@ SceneClusters: a level of detail of clusters, the way Nanite makes one, for a la
 ## Tests
 
 - [draws a tower near at its finest and far coarser, by its clusters](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/scene-clusters.test.js#L48) — `tests/regression/scene-clusters.test.js`
+- [keeps the mesh of its clusters as what stands still is gathered again, and lets go of it when it is gone](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/scene-clusters.test.js#L108) — `tests/regression/scene-clusters.test.js`
 - [draws a model as fine as the screen needs, part by part, with no crack where its levels meet](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneClusters/SceneClusters.test.js#L49) — `libraries/ElemenxGraphics/services/SceneClusters/SceneClusters.test.js`
 - [chooses by where a model stands and how large it is](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneClusters/SceneClusters.test.js#L74) — `libraries/ElemenxGraphics/services/SceneClusters/SceneClusters.test.js`
 - [builds in a worker as in the page](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneClusters/SceneClusters.test.js#L82) — `libraries/ElemenxGraphics/services/SceneClusters/SceneClusters.test.js`

@@ -55,7 +55,7 @@ Elemenx.Trait('SceneScatter', {
 		var shaders = this.Grassed(this.Winded(this.ScatterShaders(graphics)));
 		var size = 48;
 		var steps = [[62, 74], [140, 165], [270, 310]];
-		var state = {Sown: Math.random().toString(36).slice(2, 8), Generation: 0, Running: 0, Flying: 0, Aloft: [], Kept: {}, Houses: [], Settled: '', Surfaces: {}, Facades: {}, Buildings: {}, Key: '', Squares: [], Waiting: [], Streams: {}, Meshes: {}, Baked: {}, Blocked: {}, Things: 0, Moved: true, Eye: null, Look: null, Grass: null, Field: null, Programs: null, Edits: {}, Places: {}, Tiles: {}, Chosen: [], Shapes: {}, Geometries: {}, Making: 0, Heights: {}, Sizes: {}, Simpler: {}};
+		var state = {Sown: Math.random().toString(36).slice(2, 8), Generation: 0, Running: 0, Flying: 0, Aloft: [], Kept: {}, Houses: [], Settled: '', Surfaces: {}, Facades: {}, Buildings: {}, Key: '', Squares: [], Waiting: [], Streams: {}, Meshes: {}, Baked: {}, Blocked: {}, Things: 0, Moved: true, Eye: null, Look: null, Grass: null, Field: null, Programs: null, Edits: {}, Places: {}, Tiles: {}, Chosen: [], Shapes: {}, Geometries: {}, Making: 0, Heights: {}, Sizes: {}, Simpler: {}, Looks: {}};
 
 		/*
 		 * The proxies of tiles (SceneProxies), as Voxy draws a far land: a tile is a square of 48 m times 2, 4, 8... of the
@@ -355,7 +355,7 @@ Elemenx.Trait('SceneScatter', {
 
 			made = sketchOf(sketch);
 
-			settlements(made);
+			settlements(made, field);
 
 			pipes.forEach(function (line) {
 				made.Lines.push(line);
@@ -423,10 +423,9 @@ Elemenx.Trait('SceneScatter', {
 		/*
 		 * The settlements of the sketch (their plans, laid out by Terrain): their buildings, models of Buildings of the class and the
 		 * size of each lot, four of each size; their walls, a piece every 6 metres but where a gate is; their gates and towers; the
-		 * wheat of their fields; and the walls of towns drawn on their own.
+		 * wheat of their fields; and the walls of towns drawn on their own. Of a ground (field): of the scene, or of a cell of the ring.
 		 */
-		function settlements (made) {
-			var field = scene.Ground && scene.Ground.Field;
+		function settlements (made, field) {
 			var plans = field && field.Sketch && field.Sketch.Settlements ? field.Sketch.Settlements() : [];
 			var buildings = self.$Service('SceneBuildingGenerator');
 			var sketch = field && field.Options && field.Options.Sketch;
@@ -468,6 +467,8 @@ Elemenx.Trait('SceneScatter', {
 				});
 			});
 
+			made.Lots = [];
+
 			plans.forEach(function (plan, index) {
 				var id = 'settlement-' + index;
 				var gates = plan.Gates;
@@ -475,8 +476,21 @@ Elemenx.Trait('SceneScatter', {
 				made.Rules.push({ID: id, Passability: 0, Fixed: plan.Lots.map(function (lot, number) {
 					var variant = number % 4;
 					var name = 'settle-' + lot.Class + '-' + Math.round(lot.Width) + 'x' + Math.round(lot.Depth) + '-' + Math.round((lit[plan.ID] || 0) * 10) + '-' + variant;
-					if (!library.Has(name))
-						buildings.Define(name, Object.assign(buildings.Random({Class: lot.Class}, name), {Width: lot.Width, Depth: lot.Depth, Lit: lit[plan.ID] || 0}));
+					var spec;
+					var look;
+
+					if (!library.Has(name) || !state.Looks[name]) {
+						spec = Object.assign(buildings.Random({Class: lot.Class}, name), {Width: lot.Width, Depth: lot.Depth, Lit: lit[plan.ID] || 0});
+
+						if (!library.Has(name))
+							buildings.Define(name, spec);
+
+						/* How it looks from afar (its silhouette, RingSilhouettes): its walls, its roof, its height, whether its windows are lit. */
+						look = buildings.Parameters(spec);
+						state.Looks[name] = {Height: look.Floors * look.FloorHeight, Roof: Math.max(0, look.Height - look.Floors * look.FloorHeight), Wall: (look.WallColors[0] || look.Wall || [0.8, 0.77, 0.7]).slice(0, 3), RoofColor: (look.RoofColors[0] || look.RoofColor).slice(0, 3), Lit: look.Lit};
+					}
+
+					made.Lots.push({X: lot.X, Z: lot.Z, Turn: lot.Turn || 0, Width: lot.Width, Depth: lot.Depth, Look: state.Looks[name]});
 
 					return {X: lot.X, Z: lot.Z, Turn: lot.Turn, Model: name, Size: library.Info(name).Size, Width: lot.Width, Depth: lot.Depth};
 				})});
@@ -2128,13 +2142,30 @@ Elemenx.Trait('SceneScatter', {
 			 * Within reach and within what is sown at all (reachOf, as grow sows). Regression: the squares from SowReach to SowReach and
 			 * a square more were counted waiting and never sown; the loading of a location never came to its end.
 			 */
-			function near (square) {
-				var far = apart(square, eye);
+			var most = Math.min(reach + size, reachOf());
+			var inner = reach + size;
+			var count = 0;
+			var i;
+			var j;
 
-				return far < reach + size && far <= reachOf();
+			/* Counted, no list made (Regression: two lists of thousands of squares made a frame, 600 MB of garbage on the ground). */
+			function near (square) {
+				var dx = square.X + size / 2 - eye[0];
+				var dz = square.Z + size / 2 - eye[2];
+				var far = dx * dx + dz * dz;
+
+				return far < inner * inner && far <= most * most ? 1 : 0;
 			}
 
-			return [].concat.apply([], state.Aloft).filter(near).length + state.Waiting.filter(near).length;
+			for (i = 0; i < state.Aloft.length; i++) {
+				for (j = 0; j < state.Aloft[i].length; j++)
+					count += near(state.Aloft[i][j]);
+			}
+
+			for (i = 0; i < state.Waiting.length; i++)
+				count += near(state.Waiting[i]);
+
+			return count;
 		};
 
 		/* How much of what grows within reach (metres) of the eye is sown: {Done, Total} squares (the loading of the scene). */
@@ -2158,6 +2189,182 @@ Elemenx.Trait('SceneScatter', {
 		 * Regression: past the outline of a location the ground was bare.
 		 */
 		engine.RingReach = 1000;
+		engine.RingKeep = 1500;
+
+		/* The settlements of the cells of the ring (their houses, streets, silhouettes): false, none of them. */
+		engine.RingTowns = true;
+
+		/*
+		 * The houses of the settlements of the cells of the ring seen from afar: a box of each lot whose square is not sown (past
+		 * RingReach, or not yet), its walls and its roof of the colours of its house, as tall as it is, its windows lit as its
+		 * settlement is (a band of them on each floor, glowing as the windows of its house). One model of a cell
+		 * (ring-houses:<cell>), made again as its squares are sown or let go (a second at most), drawn in the frame of the scene
+		 * by its Map: [{ID, Shape, World, Turn}]. The heights of its lots asked of its ground a few hundred a frame.
+		 * Regression: past a kilometre a town beside a location was bare ground.
+		 */
+		engine.RingSilhouettes = function () {
+			var ring = scene.Ring;
+			var drawn = [];
+			var asked = 0;
+
+			if (!ring || !scene.Ground || engine.RingTowns === false) return drawn;
+
+			(ring.Drawn || []).forEach(function (one) {
+				var cell = one.Cell;
+				var lots = cell.Lots;
+				var sown = cell.Plants ? cell.Plants.Squares : {};
+				var half;
+				var left = [];
+				var sign;
+				var at;
+
+				if (!cell.Shown || !cell.Map || !lots || !lots.List.length || !cell.Field.Border) return;
+
+				while (lots.Heights.length < lots.List.length && asked < 300) {
+					var lot = lots.List[lots.Heights.length];
+
+					lots.Heights.push(cell.Field.Height(lot.X, lot.Z));
+
+					asked++;
+				}
+
+				if (lots.Heights.length < lots.List.length) return;
+
+				half = cell.Field.Size / 2;
+
+				lots.List.forEach(function (lot, index) {
+					var key = (-half + Math.floor((lot.X + half) / size) * size) + ':' + (-half + Math.floor((lot.Z + half) / size) * size);
+					if (!sown[key] && cell.Field.Border.Distance(lot.X, lot.Z) <= 0)
+						left.push(index);
+				});
+
+				sign = left.length + ':' + left.reduce(function (sum, index) {
+					return (sum * 31 + index) % 1000000007;
+				}, 7);
+
+				if (sign !== lots.Sign && (!lots.Made || Date.now() - lots.Made > 1000)) {
+					lots.Sign = sign;
+					lots.Made = Date.now();
+					lots.Shape = 'ring-houses:' + cell.Cell;
+
+					library.Define(lots.Shape, {URL: lots.Shape, Asset: silhouettes(lots, left), Fit: false, Type: 'prop'});
+				}
+
+				if (!lots.Shape) return;
+
+				at = cell.Map.Point(0, 0);
+
+				drawn.push({ID: lots.Shape, Shape: lots.Shape, World: [at[0], 0, at[1]], Turn: self.$Service('Math').Rotation([0, 1, 0], cell.Map.Turn), Values: {}, Size: 1});
+			});
+
+			return drawn;
+		};
+
+		/* The model of the silhouettes of lots (those of their list at the indices given): boxes of walls, roofs and windows. */
+		function silhouettes (lots, indices) {
+			/* A part of each colour (a material of its own), the windows one glowing. */
+			var parts = {};
+			var meshes = [];
+			var materials = [];
+
+			/* A quad of four corners, its normal, of the part of its colour (glow: of the windows). */
+			function quad (corners, normal, color, glow) {
+				var key = glow ? 'glow' : color.map(function (one) {
+					return Math.round(one * 100);
+				}).join(',');
+				var part = parts[key] = parts[key] || {Positions: [], Normals: [], Indices: [], Color: glow ? [0.16, 0.14, 0.1] : color, Glow: glow ? [2.2, 1.9, 1.3] : [0, 0, 0]};
+				var base = part.Positions.length / 3;
+
+				corners.forEach(function (corner) {
+					part.Positions.push(corner[0], corner[1], corner[2]);
+					part.Normals.push(normal[0], normal[1], normal[2]);
+				});
+
+				part.Indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+			}
+
+			indices.forEach(function (index) {
+				var lot = lots.List[index];
+				var look = lot.Look;
+				var c = Math.cos(lot.Turn);
+				var s = Math.sin(lot.Turn);
+				var w = lot.Width / 2;
+				var d = lot.Depth / 2;
+				var low = lots.Heights[index] - 0.5;
+				var top = lots.Heights[index] + look.Height;
+				var peak = top + look.Roof * 0.6;
+				var floors = Math.max(1, Math.round(look.Height / 3));
+				/* Lit as its house is: of its settlement's Lit, by chance of its place. */
+				var lit = look.Lit > 0 && ((Math.abs(Math.sin(lot.X * 12.9898 + lot.Z * 78.233)) * 43758.5453) % 1) < look.Lit;
+				var corners = [[-w, -d], [w, -d], [w, d], [-w, d]].map(function (corner) {
+					return [lot.X + c * corner[0] + s * corner[1], lot.Z + c * corner[1] - s * corner[0]];
+				});
+				var f;
+				var i;
+
+				for (i = 0; i < 4; i++) {
+					var a = corners[i];
+					var b = corners[(i + 1) % 4];
+					var length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+					/* Outward: away from its middle. */
+					var normal = [(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
+					if (normal[0] * ((a[0] + b[0]) / 2 - lot.X) + normal[2] * ((a[1] + b[1]) / 2 - lot.Z) < 0)
+						normal = [-normal[0], 0, -normal[2]];
+
+					quad([[a[0], low, a[1]], [b[0], low, b[1]], [b[0], top, b[1]], [a[0], top, a[1]]], normal, look.Wall);
+
+					/* A band of windows on each floor, a fifth in from each corner, a little out of the wall. */
+					for (f = 0; lit && f < floors; f++) {
+						var y = lots.Heights[index] + f * 3 + 1.1;
+						var ax = a[0] + (b[0] - a[0]) * 0.2 + normal[0] * 0.05;
+						var az = a[1] + (b[1] - a[1]) * 0.2 + normal[2] * 0.05;
+						var bx = b[0] - (b[0] - a[0]) * 0.2 + normal[0] * 0.05;
+						var bz = b[1] - (b[1] - a[1]) * 0.2 + normal[2] * 0.05;
+
+						if (y + 0.9 > top) break;
+
+						quad([[ax, y, az], [bx, y, bz], [bx, y + 0.9, bz], [ax, y + 0.9, az]], normal, null, true);
+					}
+				}
+
+				/* Its roof: a low pyramid over its top, of the colour of its roof. */
+				var middle = [lot.X, peak, lot.Z];
+
+				for (i = 0; i < 4; i++) {
+					var p = corners[i];
+					var q = corners[(i + 1) % 4];
+					var e1 = [q[0] - p[0], 0, q[1] - p[1]];
+					var e2 = [middle[0] - p[0], peak - top, middle[2] - p[1]];
+					var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+					var long = Math.hypot(n[0], n[1], n[2]) || 1;
+
+					if (n[1] < 0)
+						n = [-n[0], -n[1], -n[2]];
+
+					quad([[p[0], top, p[1]], [q[0], top, q[1]], middle, middle], [n[0] / long, n[1] / long, n[2] / long], look.RoofColor);
+				}
+			});
+
+			Object.keys(parts).forEach(function (key) {
+				var part = parts[key];
+
+				materials.push({Name: 'silhouette-' + key, Pattern: '', BaseColor: part.Color.concat([1]), Metallic: 0, Roughness: key === 'glow' ? 0.4 : 0.85, Emissive: part.Glow, Clearcoat: 0, CoatRoughness: 0, Transmission: 0, ColorMap: null, MetalMap: null, NormalMap: null, OcclusionMap: null, EmissiveMap: null, Alpha: 'OPAQUE', Cutoff: 0.5, DoubleSided: true, Unlit: false, Specular: 1, SpecularColor: [1, 1, 1], SpecularMap: null});
+				meshes.push({Geometry: {Positions: new Float32Array(part.Positions), Normals: new Float32Array(part.Normals), UVs: new Float32Array(part.Positions.length / 3 * 2), Colors: null, Joints: null, Weights: null, Indices: part.Indices}, Material: materials.length - 1});
+			});
+
+			return {Nodes: [{Name: 'houses', Parent: -1, Children: [], Translation: [0, 0, 0], Rotation: [0, 0, 0, 1], Scale: [1, 1, 1], Mesh: 0, Skin: -1}], Meshes: [meshes], Lights: [], Materials: materials, Images: [], Skins: [], Animations: [], Scene: [0]};
+		}
+
+		/* What a cell of the ring sowed, let go: its squares, and the answers of its jobs still on their way (Epoch). */
+		function ringFree (plants) {
+			if (!Object.keys(plants.Asked).length) return;
+
+			plants.Squares = {};
+			plants.Asked = {};
+			plants.Drawn = {};
+			plants.Blocked = [];
+			plants.Epoch = (plants.Epoch || 0) + 1;
+		}
 
 		/*
 		 * What a cell of the ring sows by: its rules, what is free of them, the models; looked at again at each generation of the
@@ -2173,6 +2380,14 @@ Elemenx.Trait('SceneScatter', {
 			if (plants && plants.Generation === state.Generation) return plants;
 
 			made = sketchOf(cell.Field.Options && cell.Field.Options.Sketch || null);
+
+			/* Its settlements too: their houses, walls and wheat (Regression: past the outline a town was bare ground); none with RingTowns false. */
+			if (engine.RingTowns !== false)
+				settlements(made, cell.Field);
+
+			if (!cell.Lots || JSON.stringify(cell.Lots.List) !== JSON.stringify(made.Lots))
+				cell.Lots = {List: made.Lots, Heights: [], Sign: null};
+
 			given = lands(cell.Field).concat(made.Rules).map(function (rule) {
 				return rule.Shapes && engine.PlantShape ? Object.assign({}, rule, {Shapes: [].concat(rule.Shapes).map(engine.PlantShape)}) : rule;
 			});
@@ -2213,8 +2428,18 @@ Elemenx.Trait('SceneScatter', {
 
 			/* What each cell drawn sows by, at once (what a ground left had sown drawn by it from this frame). */
 			(ring.Drawn || []).forEach(function (one) {
-				if (one.Cell.Shown && one.Cell.Field.Border && !one.Cell.Field.Whole)
-					ringPlants(one.Cell);
+				var cell = one.Cell;
+				var eye;
+
+				if (!cell.Shown || !cell.Field.Border || cell.Field.Whole) return;
+
+				ringPlants(cell);
+
+				/* Past RingKeep of its outline, what it sowed let go (sown again on coming back): memory of the cells far away. */
+				eye = cell.Map.Back(scene.Eye[0], scene.Eye[2]);
+
+				if (cell.Field.Border.Distance(eye[0], eye[1]) > engine.RingKeep)
+					ringFree(cell.Plants);
 			});
 
 			/* The ground of the scene first: while its jobs are many, none (its waiting far past its reach are not of them). */
@@ -2280,7 +2505,7 @@ Elemenx.Trait('SceneScatter', {
 				state.RingRunning = (state.RingRunning || 0) + 1;
 
 				/* Its counts given back once: as it comes, or as it is let go unsent (stale: no answer then). */
-				var job = {Done: false};
+				var job = {Done: false, Epoch: plants.Epoch};
 
 				function over () {
 					if (job.Done) return;
@@ -2293,7 +2518,7 @@ Elemenx.Trait('SceneScatter', {
 				pool.Run('SceneSower', 'Sow', [{Context: plants.Name, Squares: placed(wanted)}], function (error, result) {
 					over();
 
-					if (error || !result || cell.Plants !== plants) return;
+					if (error || !result || cell.Plants !== plants || plants.Epoch !== job.Epoch) return;
 
 					result.Squares.forEach(function (square) {
 						plants.Squares[square.X + ':' + square.Z] = square;
@@ -2302,7 +2527,7 @@ Elemenx.Trait('SceneScatter', {
 					plants.Blocked = plants.Blocked.concat(result.Blocked);
 					state.Fresh = true;
 				}, {Order: wanted[0].Near + 400, Stale: function () {
-					var gone = !!cell.Gone || cell.Plants !== plants || scene.Ring !== ring;
+					var gone = !!cell.Gone || cell.Plants !== plants || scene.Ring !== ring || plants.Epoch !== job.Epoch;
 					if (gone)
 						over();
 

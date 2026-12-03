@@ -41,7 +41,7 @@ RoadWay, пути Path по земле (Way) и под ней (WayUnder) и Pass
 
 Высоту земли тела (Sphere) над радиусом считает граф blueprints/body/elevation: суша графа запекания, горы, холмы и мелкие неровности над морем. Тела «в кратерах» отмечены в resources/planet/surface-types.json (Cratered). Климат отдельной земли (не на планете) — один граф blueprints/ground/climate: его вызывает библиотечный граф рельефа (блок Call), а земля со своим шумом высот (Noise) считает его от высоты своего шума (GroundClimate).
 
-Эскиз над землёй. Sketched(sketch, base, seed) — его предметы, готовые к расчёту: Height(x, z, h) (высота после них), Look(x, z) (цвет и материал), Waters() (реки и озёра), Items, Within(x0, z0, x1, z1) — рамка точек, которые спросят дальше (квадрат земли со сдвигами для нормалей): точка в ней перебирает только предметы, чьи рамки её касаются, любая другая — все; Within(null) снова все. Квадрат земли (Mesh) задаёт её сам через Prefetch: высоты те же бит в бит, а квадрат Showcase строится за 27 мс вместо 34 (квадрат 47 м касаются около 2 предметов из 119).
+Эскиз над землёй. Sketched(sketch, base, seed) — его предметы, готовые к расчёту: Height(x, z, h) (высота после них), Look(x, z) (цвет и материал), Waters() (реки и озёра; уровень реки по её пути не поднимается вниз по течению, а с Downhill false — уровень каждой точки как задан, сглаженный соседними), Items, Within(x0, z0, x1, z1) — рамка точек, которые спросят дальше (квадрат земли со сдвигами для нормалей): точка в ней перебирает только предметы, чьи рамки её касаются, любая другая — все; Within(null) снова все. Квадрат земли (Mesh) задаёт её сам через Prefetch: высоты те же бит в бит, а квадрат Showcase строится за 27 мс вместо 34 (квадрат 47 м касаются около 2 предметов из 119).
 
 ## Методы
 
@@ -106,7 +106,7 @@ RoadWay, пути Path по земле (Way) и под ней (WayUnder) и Pass
 
 - [gives its ground to land on as the Sphere of SceneTerrainGenerator does: its heights, squares with its colors, the same in a worker](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/ScenePlanet/ScenePlanet.test.js#L260) — `libraries/ElemenxGraphics/services/ScenePlanet/ScenePlanet.test.js`
 - [makes the very results of its Code, its parameters fixed, in js and in wasm](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/blueprints-ir.test.js#L234) — `tests/regression/blueprints-ir.test.js`
-- [makes another function of the same blocks with other values of its parameters](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/blueprints-ir.test.js#L294) — `tests/regression/blueprints-ir.test.js`
+- [makes another function of the same blocks with other values of its parameters](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/blueprints-ir.test.js#L298) — `tests/regression/blueprints-ir.test.js`
 - [makes the buildings of a town of their own shapes, each as tall as its Size, its wings within its width and depth](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/buildings.test.js#L120) — `tests/regression/buildings.test.js`
 - [makes a graph of numbers of Blueprints a function of a shader: the relief of a ground as near as floats hold it](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-glsl.test.js#L209) — `tests/regression/compilers-glsl.test.js`
 - [gives each ground the very climate it had, of one graph](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ground-climate.test.js#L59) — `tests/regression/ground-climate.test.js`
@@ -117,4 +117,4 @@ RoadWay, пути Path по земле (Way) и под ней (WayUnder) и Pass
 - [asks first for the squares of a cave under a mountain the eye is in, before the low ground round the mountain](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ground-lod.test.js#L146) — `tests/regression/ground-lod.test.js`
 - [asks for as many squares a frame as the workers take, however long the walk over them took](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ground-lod.test.js#L198) — `tests/regression/ground-lod.test.js`
 
-+79 ещё в тех же файлах
++82 ещё в тех же файлах

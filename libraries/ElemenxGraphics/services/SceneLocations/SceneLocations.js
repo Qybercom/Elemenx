@@ -52,7 +52,8 @@ Elemenx.Service('SceneLocations', {
 
 	/*
 	 * The rivers of the planet (Rivers of ScenePlanet) through a location as a sketch of its ground: each a line of the type
-	 * river along their way there (metres of the location, its level the level of the river), as wide as it drains; undefined
+	 * river along their way there (metres of the location, its level the level of the river, no higher than the ground of
+	 * the planet there; Downhill false: each level as it is, the same in every location), as wide as it drains; undefined
 	 * with none.
 	 */
 	Streams: function (planet, place) {
@@ -78,7 +79,7 @@ Elemenx.Service('SceneLocations', {
 
 			function close () {
 				if (run.length > 1)
-					items.push({ID: 'river-' + number + '-' + items.length, Type: 'river', Points: run, Width: Math.max.apply(null, widths), Depth: 1.5, Bank: 8});
+					items.push({ID: 'river-' + number + '-' + items.length, Type: 'river', Points: run, Width: Math.max.apply(null, widths), Depth: 1.5, Bank: 8, Downhill: false});
 
 				run = [];
 				widths = [];
@@ -98,7 +99,13 @@ Elemenx.Service('SceneLocations', {
 
 				at = site.Local(made.Direction);
 
-				run.push([Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10, made.Level]);
+				/*
+				 * Its level no higher than the ground of the planet there: the level of the river of the planet is that of its
+				 * grid with its hollows filled (a basin full to where it spills), far over the ground in a basin of mountains.
+				 * Not made to go down only (Downhill false): each point of its own, the same in every location it crosses.
+				 * Regression: a river through a basin had its water a kilometre over its bed, its bed dry, never cut.
+				 */
+				run.push([Math.round(at[0] * 10) / 10, Math.round(at[1] * 10) / 10, Math.min(made.Level, site.Planet.Elevation(made.Direction))]);
 				widths.push(Math.round(planets.RiverWidth(made.Flow) * 1000));
 			}
 

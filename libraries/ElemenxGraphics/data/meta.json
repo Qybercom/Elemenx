@@ -3434,6 +3434,7 @@
 				"TunnelLamps(road)",
 				"Asset(roads, options)",
 				"AssetOf(roads, options)",
+				"NetworkAsset(specs, options)",
 				"Work()"
 			],
 			"Sample": {}

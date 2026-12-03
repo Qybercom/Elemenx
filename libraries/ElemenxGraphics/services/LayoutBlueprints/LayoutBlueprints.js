@@ -257,26 +257,49 @@ Elemenx.Service('LayoutBlueprints', {
 			return within;
 		}
 
-		/* The point of a line nearest to x, z: [x, z, distance]. */
+		/*
+		 * The point of a line nearest to x, z: [x, z, distance]. Of numbers alone along it (one list given back). Regression:
+		 * two lists made at each of its pieces, the lots of the settlements of a landing gigabytes of them.
+		 */
 		function nearest (line, x, z) {
-			var best = [x, z, Infinity];
+			var bx = x;
+			var bz = z;
+			var best = Infinity;
 			var a;
 
 			for (a = 0; a + 1 < line.length; a++) {
 				var dx = line[a + 1][0] - line[a][0];
 				var dz = line[a + 1][1] - line[a][1];
 				var t = Math.max(0, Math.min(1, ((x - line[a][0]) * dx + (z - line[a][1]) * dz) / (dx * dx + dz * dz || 1)));
-				var p = [line[a][0] + dx * t, line[a][1] + dz * t];
-				var d = Math.hypot(p[0] - x, p[1] - z);
-				if (d < best[2])
-					best = [p[0], p[1], d];
+				var px = line[a][0] + dx * t;
+				var pz = line[a][1] + dz * t;
+				var d = Math.hypot(px - x, pz - z);
+
+				if (d < best) {
+					bx = px;
+					bz = pz;
+					best = d;
+				}
+			}
+
+			return [bx, bz, best];
+		}
+
+		/* How far a point is from a line: as nearest tells it, no list made. */
+		function distance (line, x, z) {
+			var best = Infinity;
+			var a;
+
+			for (a = 0; a + 1 < line.length; a++) {
+				var dx = line[a + 1][0] - line[a][0];
+				var dz = line[a + 1][1] - line[a][1];
+				var t = Math.max(0, Math.min(1, ((x - line[a][0]) * dx + (z - line[a][1]) * dz) / (dx * dx + dz * dz || 1)));
+				var d = Math.hypot(line[a][0] + dx * t - x, line[a][1] + dz * t - z);
+				if (d < best)
+					best = d;
 			}
 
 			return best;
-		}
-
-		function distance (line, x, z) {
-			return nearest(line, x, z)[2];
 		}
 
 		/* How far a point is from the edge of the settlement. */
@@ -932,11 +955,24 @@ Elemenx.Service('LayoutBlueprints', {
 		var lines = plan.Streets.map(function (one) {
 			return one.Closed ? one.Points.concat([one.Points[0]]) : one.Points;
 		});
-		var boxes = lines.map(function (line) {
+		function bounds (line) {
 			return line.reduce(function (box, point) {
 				return [Math.min(box[0], point[0]), Math.min(box[1], point[1]), Math.max(box[2], point[0]), Math.max(box[3], point[1])];
 			}, [Infinity, Infinity, -Infinity, -Infinity]);
+		}
+
+		var boxes = lines.map(bounds);
+		/*
+		 * The bounds of the other ways too: a lot farther from them than its room and half its diagonal (a metre more) is off
+		 * the way at every point of it, no distance to the line asked. Regression: each lot asked each way of the sketch nine
+		 * distances to its whole line, roads of hundreds of points across the planet.
+		 */
+		var wayBoxes = ways.map(function (other) {
+			return bounds(other.Points);
 		});
+		/* The corners of a lot, and its corners, middle and middles of its sides: the points of it kept off a way. */
+		var corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+		var probes = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]];
 
 		/*
 		 * Lots along both sides of each street and of each road its houses line: a building of its place, its front to the
@@ -978,7 +1014,7 @@ Elemenx.Service('LayoutBlueprints', {
 					z = at[1] + unit[1] * size[0] / 2 + normal[1] * (street.Width / 2 + Number(properties.Setback) + size[1] / 2);
 
 					/* All of it inside the settlement, off its squares, its streets and the other lots. */
-					free = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(function (corner) {
+					free = corners.every(function (corner) {
 						return inside(points, x + unit[0] * corner[0] * size[0] / 2 + normal[0] * corner[1] * size[1] / 2, z + unit[1] * corner[0] * size[0] / 2 + normal[1] * corner[1] * size[1] / 2);
 					}) && !squares.some(function (other) {
 						return inside(other.Points, x, z);
@@ -990,11 +1026,14 @@ Elemenx.Service('LayoutBlueprints', {
 						return distance(lines[index], x, z) > room;
 					}) && plan.Lots.every(function (lot) {
 						return Math.hypot(lot.X - x, lot.Z - z) > (Math.max(lot.Width, lot.Depth) + Math.max(size[0], size[1])) * Number(properties.Spacing);
-					}) && ways.every(function (other) {
+					}) && ways.every(function (other, index) {
 						var room = (Number(other.Width) || 6) / 2 + (Number(other.Shoulder) || 1.5);
+						var box = wayBoxes[index];
+						var off = room + Math.hypot(size[0], size[1]) / 2 + 1;
+						if (x < box[0] - off || x > box[2] + off || z < box[1] - off || z > box[3] + off) return true;
 
 						/* Its middle, its corners and the middles of its sides all off the way. */
-						return [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].every(function (corner) {
+						return probes.every(function (corner) {
 							return distance(other.Points, x + unit[0] * corner[0] * size[0] / 2 + normal[0] * corner[1] * size[1] / 2, z + unit[1] * corner[0] * size[0] / 2 + normal[1] * corner[1] * size[1] / 2) > room;
 						});
 					});

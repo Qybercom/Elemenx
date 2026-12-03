@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { loadElemenx } from '../../../../tests/setup.js';
 import { Use } from '../../../../tests/library.js';
 
@@ -109,6 +110,45 @@ describe('Contract: Noise, the noise of space by any algorithm, the same in a sh
 
 		/* Not of one number: the noise varies. */
 		expect(Math.max.apply(Math, made) - Math.min.apply(Math, made)).toBeGreaterThan(0.5);
+	});
+
+	/*
+	 * Regression: each corner of simplex noise, its hash and its gradient were functions of their own, and js boxed each of
+	 * their numbers as they were called and came back (16 bytes each): 8 to 20 kilobytes of a point of a planet, gigabytes a
+	 * minute in its workers. One function now: a call makes at most the number it gives back.
+	 */
+	it('makes no numbers of its corners at a point of simplex noise', async function () {
+		var session = cdp();
+		var simplex = noise.Code().n_simplex;
+		var count = 40000;
+		var sum = 0;
+		var total = 0;
+		var profile;
+		var i;
+
+		/* What the functions of the noise made (not the numbers this loop gives them). */
+		function walk (node) {
+			if (/^f_n_/.test(node.callFrame.functionName))
+				total += node.selfSize;
+
+			(node.children || []).forEach(walk);
+		}
+
+		for (i = 0; i < count; i++)
+			sum += simplex(i * 0.173, i * 0.071, i * 0.029);
+
+		await session.send('HeapProfiler.collectGarbage');
+		await session.send('HeapProfiler.startSampling', {samplingInterval: 128, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+
+		for (i = 0; i < count; i++)
+			sum += simplex(i * 0.173, i * 0.071, i * 0.029);
+
+		profile = (await session.send('HeapProfiler.stopSampling')).profile;
+
+		walk(profile.head);
+
+		expect(sum).toBeGreaterThan(0);
+		expect(total / count).toBeLessThan(24);
 	});
 
 	it('gives each type within 0 and 1, of its seed, smooth where it should be', function () {

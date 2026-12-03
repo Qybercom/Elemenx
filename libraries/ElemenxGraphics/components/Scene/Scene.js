@@ -1978,7 +1978,8 @@ Elemenx.Component('Scene', {
 			gpu.White = null;
 
 			lazy('LandDepth', function () {
-				return renderer.Program(shaders.LandVertex, shaders.Depth);
+				/* Within an outline, as the land (engine.Clipped): the grounds of a ring round a location each within its own. */
+				return renderer.Program(shaders.LandVertex, engine.Clipped(shaders.Depth.replace('void main() {}', 'in vec3 vPlace;\nvoid main() {}')));
 			});
 			lazy('GroundDepth', function () {
 				return renderer.Program(shaders.GroundVertex, shaders.Depth);
@@ -2005,6 +2006,8 @@ Elemenx.Component('Scene', {
 			gpu.Sphere = renderer.Mesh(meshes.Sphere({Segments: 64, Rings: 40}));
 			gpu.Quad = renderer.Mesh({Positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], Indices: [0, 1, 2, 0, 2, 3]});
 			gpu.Shapes = {};
+			/* Of each mesh made of clusters, what it was made of (adopt). */
+			gpu.ShapesBuilt = {};
 			gpu.ShadowShapes = {};
 			gpu.VoxelShapes = {};
 			gpu.Stars = stars();
@@ -5341,8 +5344,31 @@ Elemenx.Component('Scene', {
 
 			shells();
 
+			/*
+			 * The streets of the settlements of the cells of the ring (RingStreets) and the silhouettes of their houses
+			 * (RingSilhouettes): with what stands still, made again as they change.
+			 */
+			var ringStreets = engine.RingStreets ? engine.RingStreets() : {Key: '', Streets: []};
+			var ringHouses = engine.RingSilhouettes ? engine.RingSilhouettes() : [];
+			var ringKey = ringStreets.Key + '#' + ringHouses.map(function (houses) {
+				return houses.Shape + '~' + (library.Revisions ? library.Revisions[houses.Shape] || 0 : 0) + '@' + houses.World.join(',') + ':' + houses.Turn.join(',');
+			}).join('|');
+
+			if (scene.RingStreetsKey !== ringKey) {
+				scene.RingStreetsKey = ringKey;
+
+				engine.StillLater();
+			}
+
+			/* What stands still made again as was asked (StillLater): once in StillEvery frames at most. */
+			if (scene.StillDue && !((scene.Frames || 0) - scene.StillFrame < engine.StillEvery)) {
+				scene.StillDue = false;
+				scene.StillLists = null;
+			}
+
 			if (!scene.StillLists) {
 				scene.StillLists = {};
+				scene.StillFrame = scene.Frames || 0;
 
 				scene.Still.forEach(function (object) {
 					if (object.Hidden) return;
@@ -5350,11 +5376,27 @@ Elemenx.Component('Scene', {
 					gatherModel(scene.StillLists, object, trait(object, 'Model'), true);
 				});
 
+				ringStreets.Streets.concat(ringHouses).forEach(function (one) {
+					gatherModel(scene.StillLists, one, {Shape: one.Shape}, true);
+				});
+
 				Object.keys(scene.StillLists).forEach(function (name) {
 					upload(name, scene.StillLists[name]);
 
 					clustered(name, scene.StillLists[name]);
 				});
+
+				/*
+				 * What stood still before and stands no more (a road or a street made again: a model of another key) let go of the
+				 * card at once. Regression: kept as long as the scene, each road of a landing two or three meshes, the process of
+				 * the card a gigabyte more.
+				 */
+				Object.keys(scene.StillBuilt || {}).forEach(function (name) {
+					if (!scene.StillLists[name])
+						dropShape(name);
+				});
+
+				scene.StillBuilt = scene.StillLists;
 			}
 
 			return Object.assign(drawn, scene.StillLists);
@@ -5408,16 +5450,26 @@ Elemenx.Component('Scene', {
 		function adopt (name, list, built) {
 			if (!scene.StillLists || scene.StillLists[name] !== list) return;
 
-			if (gpu.Shapes[name])
-				gpu.Shapes[name].Destroy();
+			gpu.ShapesBuilt = gpu.ShapesBuilt || {};
 
-			/* What read the copies of the shape let go: made again of the new one. */
-			if (gpu.VoxelShapes[name])
-				gpu.VoxelShapes[name].Destroy();
+			/*
+			 * Its mesh of its clusters made once of what was built: the lists of what stands still made again (a road made, a
+			 * street) keep it. Regression: made again for each, every large model a few times a second in a landing.
+			 */
+			if (!gpu.Shapes[name] || gpu.ShapesBuilt[name] !== built) {
+				if (gpu.Shapes[name])
+					gpu.Shapes[name].Destroy();
 
-			delete gpu.VoxelShapes[name];
+				/* What read the copies of the shape let go: made again of the new one. */
+				if (gpu.VoxelShapes[name])
+					gpu.VoxelShapes[name].Destroy();
 
-			gpu.Shapes[name] = renderer.Mesh({Positions: built.Positions, Normals: built.Normals, Colors: built.Colors, UVs: built.UVs, Indices: built.Indices});
+				delete gpu.VoxelShapes[name];
+
+				gpu.Shapes[name] = renderer.Mesh({Positions: built.Positions, Normals: built.Normals, Colors: built.Colors, UVs: built.UVs, Indices: built.Indices});
+				gpu.ShapesBuilt[name] = built;
+			}
+
 			list.Clustered = {Built: built, Key: '', Level: 0, Clusters: 0};
 
 			upload(name, list);
@@ -5452,6 +5504,17 @@ Elemenx.Component('Scene', {
 
 		/* The error a cluster may have on the screen, pixels. */
 		engine.ClusterPixels = 1;
+
+		/*
+		 * What stands still to be made again soon, not at once (a model of it made by a worker: a road, a street of a cell of
+		 * the ring): all asked within StillEvery frames made in one. Regression: made again for each road as it came, hundreds
+		 * of times a landing, each all its lists, their copies sent to the card again.
+		 */
+		engine.StillEvery = 8;
+
+		engine.StillLater = function () {
+			scene.StillDue = true;
+		};
 
 		/* The color of the level a list is drawn at while Levels is on: of its clusters, the coarsest drawn. */
 		/*
@@ -5705,6 +5768,13 @@ Elemenx.Component('Scene', {
 
 			if (moment - list.Idle < 10000) return;
 
+			dropShape(name);
+
+			delete lists[name];
+		}
+
+		/* What the card keeps of a list by its name, let go: its mesh, its shapes of the shadows and of the voxels. */
+		function dropShape (name) {
 			if (gpu.Shapes[name]) {
 				gpu.Shapes[name].Destroy();
 
@@ -5724,7 +5794,9 @@ Elemenx.Component('Scene', {
 
 			delete gpu.VoxelShapes[name];
 			delete gpu.ShadowShapes['merged:' + name];
-			delete lists[name];
+
+			if (gpu.ShapesBuilt)
+				delete gpu.ShapesBuilt[name];
 		}
 
 		function upload (name, list) {
@@ -7788,9 +7860,37 @@ Elemenx.Component('Scene', {
 					renderer.Draw(merged ? merged.Mesh : shadowShape(name, list), moved(list, list.Skinned ? gpu.SkinDepth : gpu.ManyDepth, 'Depth'), Object.assign({uViewProjection: matrix, uWind: scene.Gust || 0, uOrigin: originOf(list), uPalette: list.Skinned ? palette(list.Skinned) : undefined, uJointOffset: list.Offset}, movedValues(list)), {Cull: 'none'});
 				});
 
+				var clips = ringClips(function (side) {
+					return side.Plane;
+				});
+
 				(nodes || []).forEach(function (node) {
 					if (nodeSeen(node, sees))
-						renderer.Draw(node.Mesh, gpu.LandDepth, {uViewProjection: matrix, uOffset: vectors.Subtract(node.Center, scene.Eye)}, {Cull: 'back'});
+						renderer.Draw(node.Mesh, gpu.LandDepth, Object.assign({uViewProjection: matrix, uOffset: vectors.Subtract(node.Center, scene.Eye), uCenter: node.Center, uTurn: 0, uMorph: [0, 0]}, clips), {Cull: 'back'});
+				});
+
+				/*
+				 * The grounds of the ring round a location drawn, each within its outline, turned into the frame of the scene. Regression:
+				 * a hill past the outline cast no shadow over it.
+				 */
+				(scene.Ring ? scene.Ring.Drawn : []).forEach(function (one) {
+					var cell = one.Cell;
+					var values;
+
+					if (!cell.Shown || !cell.Map) return;
+
+					values = {uViewProjection: matrix, uTurn: cell.Map.Turn, uMorph: [0, 0], uClip: cell.Clip.concat(new Array(24).fill(0)).slice(0, 24), uClips: Math.min(6, cell.Clip.length / 4)};
+
+					one.Nodes.forEach(function (node) {
+						var at = cell.Map.Point(node.Center[0], node.Center[2]);
+						var center = [at[0], node.Center[1], at[1]];
+						if (!nodeSeen({Center: center, Size: node.Size * 1.01, Span: node.Span}, sees)) return;
+
+						values.uOffset = vectors.Subtract(center, scene.Eye);
+						values.uCenter = node.Center;
+
+						renderer.Draw(node.Mesh, gpu.LandDepth, values, {Cull: 'back'});
+					});
 				});
 
 				engine.ScatterShadow(matrix);
@@ -9625,11 +9725,28 @@ Elemenx.Component('Scene', {
 			return !!(engine.InteriorSolid && engine.InteriorSolid(at, radius, except));
 		}
 
+		/* Whether freeWay holds the colliders of the scene for its steps now. */
+		var freeWayHeld = false;
+
 		/* How far a ball of the view goes from a point toward another before it meets what is solid (all the way: their distance). */
 		function freeWay (field, from, to, radius, except) {
 			var far = vectors.Distance(from, to);
 			var steps = Math.ceil(far / 0.15);
 			var i;
+
+			/* The colliders taken once for all its steps (CollidersHeld). */
+			if (engine.CollidersHeld && !freeWayHeld) {
+				freeWayHeld = true;
+
+				try {
+					return engine.CollidersHeld(function () {
+						return freeWay(field, from, to, radius, except);
+					});
+				}
+				finally {
+					freeWayHeld = false;
+				}
+			}
 
 			for (i = 1; i <= steps; i++) {
 				if (viewSolid(field, vectors.Lerp(from, to, i / steps), radius, except)) {
@@ -10173,7 +10290,7 @@ Elemenx.Component('Scene', {
 			});
 
 			ring.Clip = given.Sides.map(function (side) {
-				return {To: side.To, Plane: clipPlane(side.Line)};
+				return {To: side.To, Plane: clipPlane(side.Line), Exact: clipPlane(side.Line, null, 0)};
 			});
 		};
 
@@ -10182,8 +10299,11 @@ Elemenx.Component('Scene', {
 			return !!(scene.Ring && scene.Ring.Cells[id] && scene.Ring.Cells[id].Shown);
 		};
 
-		/* A side [x0, z0, x1, z1] of an outline round the origin as [a, b, c, 0]: a x + b z + c over 0 within it, 5 cm past it too. */
-		function clipPlane (line) {
+		/*
+		 * A side [x0, z0, x1, z1] of an outline round the origin (or round inside, [x, z]) as [a, b, c, 0]: a x + b z + c over 0
+		 * within it, 5 cm past it too (or margin metres: what is seen through, as water, drawn twice there is darker).
+		 */
+		function clipPlane (line, inside, margin) {
 			var a = -(line[3] - line[1]);
 			var b = line[2] - line[0];
 			var length = Math.hypot(a, b) || 1;
@@ -10191,12 +10311,33 @@ Elemenx.Component('Scene', {
 			a /= length;
 			b /= length;
 
-			if (a * (line[0] + line[2]) / 2 + b * (line[1] + line[3]) / 2 > 0) {
+			inside = inside || [0, 0];
+
+			if (a * ((line[0] + line[2]) / 2 - inside[0]) + b * ((line[1] + line[3]) / 2 - inside[1]) > 0) {
 				a = -a;
 				b = -b;
 			}
 
-			return [a, b, -(a * line[0] + b * line[1]) + 0.05, 0];
+			return [a, b, -(a * line[0] + b * line[1]) + (margin === undefined ? 0.05 : margin), 0];
+		}
+
+		/* The sides of the ground of the scene whose cells of the ring are drawn, as uClip and uClips (plane: of a side, its plane). */
+		function ringClips (plane) {
+			var made = {uClip: new Array(24).fill(0), uClips: 0};
+
+			if (scene.Ring && scene.Ring.Clip) {
+				scene.Ring.Clip.filter(function (side) {
+					return scene.Ring.Cells[side.To] && scene.Ring.Cells[side.To].Shown;
+				}).slice(0, 6).forEach(function (side, index) {
+					var each = plane(side);
+
+					made.uClip.splice(index * 4, 4, each[0], each[1], each[2], 0);
+
+					made.uClips = index + 1;
+				});
+			}
+
+			return made;
 		}
 
 		function ringMapped (cell, map) {
@@ -10205,6 +10346,16 @@ Elemenx.Component('Scene', {
 
 			map.Sides.forEach(function (line) {
 				cell.Clip.push.apply(cell.Clip, clipPlane(line));
+			});
+
+			/* Its outline in the frame of the scene, round its middle there: for what is drawn in that frame (its waters). */
+			cell.SceneClip = [];
+
+			map.Sides.forEach(function (line) {
+				var from = map.Point(line[0], line[1]);
+				var to = map.Point(line[2], line[3]);
+
+				cell.SceneClip.push.apply(cell.SceneClip, clipPlane([from[0], from[1], to[0], to[1]], map.Point(0, 0), 0));
 			});
 		}
 
@@ -10400,11 +10551,25 @@ Elemenx.Component('Scene', {
 			var seen = posted ? engine.PostMiddle() : null;
 
 			var waters = sketchWaters(ground);
-			var values = Object.assign({uViewProjection: matrix, uSun: ground.Sun, uSunColor: ground.SunColor, uAir: groundAir(ground), uFog: fog, uSeen: seen ? seen.Color : gpu.NoBounce, uSeenDepth: seen ? seen.Depth : gpu.NoBounce, uSeenInverse: math.Invert(matrix), uMirror: seen ? 1 : 0, uPlanar: gpu.NoBounce, uPlanarOn: 0, uEyeUnder: ground.Under ? 1 : 0, uEye: scene.Eye, uTime: scene.Seconds, uDay: ground.Day * (1 - ground.Cover * ground.Cover * 0.5), uWild: 1 + ground.Air.Rain * 0.9, uFlow: 0}, self.WaterValues(scene.Seconds));
+			var values = Object.assign({uViewProjection: matrix, uSun: ground.Sun, uSunColor: ground.SunColor, uAir: groundAir(ground), uFog: fog, uSeen: seen ? seen.Color : gpu.NoBounce, uSeenDepth: seen ? seen.Depth : gpu.NoBounce, uSeenInverse: math.Invert(matrix), uMirror: seen ? 1 : 0, uPlanar: gpu.NoBounce, uPlanarOn: 0, uEyeUnder: ground.Under ? 1 : 0, uEye: scene.Eye, uTime: scene.Seconds, uDay: ground.Day * (1 - ground.Cover * ground.Cover * 0.5), uWild: 1 + ground.Air.Rain * 0.9, uFlow: 0, uClip: new Array(24).fill(0), uClips: 0}, self.WaterValues(scene.Seconds));
+			var rivers = Object.assign({}, values, {uModel: math.Translation(-scene.Eye[0], -scene.Eye[1], -scene.Eye[2]), uWaves: 0, uWild: 0.45 + ground.Air.Rain * 0.5, uFlow: 1});
 
-			/* The rivers and the lakes of a sketch: the same water, calmer, where they lie. */
+			/*
+			 * The rivers and the lakes of a sketch: the same water, calmer, where they lie; within the outline of the ground on each
+			 * side whose cell of the ring is drawn, and those of each cell drawn within its own (each once: drawn twice, darker).
+			 * Regression: past the outline of a location its rivers had no water, a dry bed, then a river that ended at a line.
+			 */
 			if (waters)
-				renderer.Draw(waters, gpu.Sea, Object.assign({}, values, {uModel: math.Translation(-scene.Eye[0], -scene.Eye[1], -scene.Eye[2]), uWaves: 0, uWild: 0.45 + ground.Air.Rain * 0.5, uFlow: 1}), {Blend: 'veil', Cull: 'none'});
+				renderer.Draw(waters, gpu.Sea, Object.assign({}, rivers, ringClips(function (side) {
+					return side.Exact;
+				})), {Blend: 'veil', Cull: 'none'});
+
+			(scene.Ring ? scene.Ring.Drawn : []).forEach(function (one) {
+				var cell = one.Cell;
+				var mesh = cell.Shown && cell.Map ? sketchWaters(cell, cell.Map) : null;
+				if (mesh)
+					renderer.Draw(mesh, gpu.Sea, Object.assign({}, rivers, {uClip: cell.SceneClip.concat(new Array(24).fill(0)).slice(0, 24), uClips: Math.min(6, cell.SceneClip.length / 4)}), {Blend: 'veil', Cull: 'none'});
+			});
 
 			if (!field.Water) return;
 
@@ -10502,24 +10667,37 @@ Elemenx.Component('Scene', {
 		 * The mesh of the waters of the sketch of a ground (Terrain: Waters of its field), made again as its sketch changes: a strip
 		 * along each river at its levels, the area of each lake at its level (none under the sea, which covers it). null: none.
 		 */
-		function sketchWaters (ground) {
+		function sketchWaters (ground, map) {
 			var made = {Positions: [], Normals: [], UVs: [], Colors: [], Indices: []};
 			var waters;
 
-			if (ground.WaterKey === ground.Sketched) return ground.WaterMesh;
+			if (ground.WaterKey === ground.Sketched && ground.WaterMap === (map || null)) return ground.WaterMesh;
 
 			if (ground.WaterMesh)
 				ground.WaterMesh.Destroy();
 
 			ground.WaterKey = ground.Sketched;
+			ground.WaterMap = map || null;
 			ground.WaterMesh = null;
 			waters = ground.Field.Sketch ? ground.Field.Sketch.Waters() : [];
 
-			/* A point of the water and how it runs there: its way down the river and its speed in its color (none: still water). */
+			/*
+			 * A point of the water and how it runs there: its way down the river and its speed in its color (none: still water);
+			 * of a cell of the ring (map), its place and its way in the frame of the scene.
+			 */
 			function vertex (x, y, z, flow) {
-				made.Positions.push(x, y, z);
+				var at = map ? map.Point(x, z) : [x, z];
+				var ahead;
+
+				if (map && flow) {
+					ahead = map.Point(x + flow[0], z + flow[1]);
+					ahead = vectors.Normalize([ahead[0] - at[0], 0, ahead[1] - at[1]]);
+					flow = [ahead[0], ahead[2], flow[2]];
+				}
+
+				made.Positions.push(at[0], y, at[1]);
 				made.Normals.push(0, 1, 0);
-				made.UVs.push(x, z);
+				made.UVs.push(at[0], at[1]);
 				made.Colors.push(flow ? flow[0] : 0, flow ? flow[1] : 0, flow ? flow[2] : 0);
 
 				return made.Positions.length / 3 - 1;
@@ -12013,18 +12191,10 @@ Elemenx.Component('Scene', {
 
 			/* Its own frame; within its outline on each side whose cell of the ring is drawn (else its margin past it). */
 			land.uTurn = 0;
-			land.uClip = new Array(24).fill(0);
-			land.uClips = 0;
 
-			if (scene.Ring && scene.Ring.Clip) {
-				scene.Ring.Clip.filter(function (side) {
-					return scene.Ring.Cells[side.To] && scene.Ring.Cells[side.To].Shown;
-				}).slice(0, 6).forEach(function (side, index) {
-					land.uClip.splice(index * 4, 4, side.Plane[0], side.Plane[1], side.Plane[2], 0);
-
-					land.uClips = index + 1;
-				});
-			}
+			Object.assign(land, ringClips(function (side) {
+				return side.Plane;
+			}));
 
 			if (renderer.Ready(program)) {
 				nodes.forEach(function (node) {
@@ -14141,43 +14311,66 @@ Elemenx.Component('Scene', {
 		 * last, its first row, its last; at most 3, none over the edge of a face): its points there go to lie on that edge
 		 * (uEdges, SpherePatch).
 		 */
-		function coarserBeside (wanted) {
-			var drawn = {};
+		var besideWays = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+		var besideDrawn = typeof Map === 'function' ? new Map() : null;
 
-			function keyOf (face, u, v, level) {
-				return face + ':' + u.toFixed(6) + ':' + v.toFixed(6) + ':' + level;
+		/*
+		 * The square of a face at a level holding a point (u, v) as one number: its face, its level, its column and row.
+		 * Regression: a text of each square at each level, each frame (toFixed), hundreds of megabytes of garbage on the ground.
+		 */
+		function besideKey (face, u, v, level) {
+			var cells = Math.pow(2, level);
+			var size = 2 / cells;
+
+			return ((face * 64 + level) * cells + Math.max(0, Math.min(cells - 1, Math.floor((u + 1) / size)))) * cells + Math.max(0, Math.min(cells - 1, Math.floor((v + 1) / size)));
+		}
+
+		function coarserBeside (wanted) {
+			var drawn = besideDrawn || {};
+			var i;
+
+			function has (key) {
+				return besideDrawn ? besideDrawn.has(key) : !!drawn[key];
 			}
 
-			wanted.forEach(function (node) {
-				if (node.Place)
-					drawn[keyOf(node.Place[0], node.Place[1], node.Place[2], node.Place[4])] = true;
-			});
+			if (besideDrawn)
+				besideDrawn.clear();
 
-			wanted.forEach(function (node) {
-				var place = node.Place;
+			for (i = 0; i < wanted.length; i++) {
+				var place = wanted[i].Place;
+				if (!place) continue;
 
-				node.Edges = [0, 0, 0, 0];
+				if (besideDrawn) besideDrawn.set(besideKey(place[0], place[1], place[2], place[4]), true);
+				else drawn[besideKey(place[0], place[1], place[2], place[4])] = true;
+			}
 
-				if (!place) return;
+			for (i = 0; i < wanted.length; i++) {
+				var node = wanted[i];
+				var at = node.Place;
+				var edge;
 
-				[[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(function (way, edge) {
-					var u = place[1] + way[0] * place[3] * 0.501;
-					var v = place[2] + way[1] * place[3] * 0.501;
+				node.Edges = node.Edges || [0, 0, 0, 0];
+				node.Edges[0] = node.Edges[1] = node.Edges[2] = node.Edges[3] = 0;
+
+				if (!at)
+					continue;
+
+				for (edge = 0; edge < 4; edge++) {
+					var u = at[1] + besideWays[edge][0] * at[3] * 0.501;
+					var v = at[2] + besideWays[edge][1] * at[3] * 0.501;
 					var level;
 
-					if (Math.abs(u) > 1 || Math.abs(v) > 1) return;
+					if (Math.abs(u) > 1 || Math.abs(v) > 1) continue;
 
-					for (level = place[4] - 1; level >= 0; level--) {
-						var size = 2 / Math.pow(2, level);
+					for (level = at[4] - 1; level >= 0; level--) {
+						if (has(besideKey(at[0], u, v, level))) {
+							node.Edges[edge] = Math.min(3, at[4] - level);
 
-						if (drawn[keyOf(place[0], -1 + (Math.floor((u + 1) / size) + 0.5) * size, -1 + (Math.floor((v + 1) / size) + 0.5) * size, level)]) {
-							node.Edges[edge] = Math.min(3, place[4] - level);
-
-							return;
+							break;
 						}
 					}
-				});
-			});
+				}
+			}
 		}
 
 		/*
@@ -20295,6 +20488,8 @@ Elemenx.Component('Scene', {
 				'uniform float uWild;',
 				'uniform float uFlow;',
 				'uniform vec2 uBound;',
+				'uniform vec4 uClip[6];',
+				'uniform float uClips;',
 				'in vec3 vColor;',
 				'out vec4 outColor;',
 				graphics.Chunks.Noise,
@@ -20339,6 +20534,10 @@ Elemenx.Component('Scene', {
 				 */
 				'	float bound = max(abs(vWorld.x + uEye.x), abs(vWorld.z + uEye.z));',
 				'	if (uBound.y > 0.5 && bound > uBound.x * 1.125) discard;',
+				/* Within an outline (rivers of the ring round a location, ringClips): uClips sides of uClip in the frame of the scene. */
+				'	for (int i = 0; i < 6; i++) {',
+				'		if (float(i) < uClips && dot(uClip[i].xy, vWorld.xz + uEye.xz) + uClip[i].z < 0.0) discard;',
+				'	}',
 				'	vec3 color = vec3(0.0);',
 				'	float alpha = 1.0;',
 				'	blueprintWater(color, alpha);',

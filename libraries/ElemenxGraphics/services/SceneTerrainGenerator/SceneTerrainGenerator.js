@@ -25,7 +25,7 @@
  * - A sketch is {Layers: [{ID, Name, Visible, Strength, Items}]}, each item {ID, Type, Strength} changing the height left by the
  *   items before it. Strokes (Points, Radius): raise and lower (Amount), flatten (Height), smooth. Lines (Points, Width): ridge
  *   (Height, Sharp), valley and canyon (Depth), river (Depth, Bank, Flow: how fast it runs; its bed under the levels of its way, never rising as it
- *   flows; a point [x, z, y] gives its level), road (Shoulder: level across), cliff (Height, Reach: up on the left of its way).
+ *   flows, or with Downhill false each level as given, eased by those beside; a point [x, z, y] gives its level), road (Shoulder: level across), cliff (Height, Reach: up on the left of its way).
  *   Areas (Points, Edge): plateau (Height), basin (Depth), lake (Level, Depth), terraces (Step), swamp (Level), beach,
  *   floodplain (Level), dunes (Height, Length, Way), erosion (Amount), biome (Palette: only its colors) and mask (what comes
  *   after it is held back in it; with Heights {Bounds, Side, Data} it holds those heights). Circles (At, Radius): mountain
@@ -383,39 +383,55 @@ Elemenx.Service('SceneTerrainGenerator', {
 	 * given)}.
 	 */
 	BiomeOf: function (list, height, moisture, temperature) {
-		var soft = {Height: 0.03, Moisture: 0.04, Temperature: 0.04};
-		var values = {Height: height, Moisture: moisture, Temperature: temperature};
 		var found = [];
 		var nearest = null;
 		var reach = -Infinity;
 		var sum = 0;
+		var biome;
+		var envelope;
+		var weight;
+		var near;
+		var deepest;
+		var part;
+		var holds;
+		var over;
+		var d;
+		var i;
+		var j;
+		var k;
 
-		/* How deep a value is in a range: under 0 out of it. */
-		function depth (range, key) {
+		/*
+		 * How deep a value is in a range, of its softness: under 0 out of it. By loops, no lists nor objects of a call: a
+		 * picture of a square asks it of each texel. Regression: of forEach and its objects, two kilobytes a point.
+		 */
+		function depth (range, value, soft) {
 			var low = range && range[0] !== null && range[0] !== undefined ? Number(range[0]) : -Infinity;
 			var high = range && range[1] !== null && range[1] !== undefined ? Number(range[1]) : Infinity;
 
-			return Math.min(values[key] - low, high - values[key]) / soft[key];
+			return Math.min(value - low, high - value) / soft;
 		}
 
-		list.forEach(function (biome) {
-			var weight = 0;
-			var near = -Infinity;
+		for (i = 0; i < list.length; i++) {
+			biome = list[i];
+			weight = 0;
+			near = -Infinity;
 
-			biome.Climate.forEach(function (envelope) {
-				var deepest = Infinity;
-				var part = 1;
-
-				['Height', 'Moisture', 'Temperature'].forEach(function (key) {
-					var d = depth(envelope[key], key);
-
-					deepest = Math.min(deepest, d);
-					part *= Math.max(0, Math.min(1, d + 0.5));
-				});
-
+			for (j = 0; j < biome.Climate.length; j++) {
+				envelope = biome.Climate[j];
+				deepest = Infinity;
+				part = 1;
+				d = depth(envelope.Height, height, 0.03);
+				deepest = Math.min(deepest, d);
+				part *= Math.max(0, Math.min(1, d + 0.5));
+				d = depth(envelope.Moisture, moisture, 0.04);
+				deepest = Math.min(deepest, d);
+				part *= Math.max(0, Math.min(1, d + 0.5));
+				d = depth(envelope.Temperature, temperature, 0.04);
+				deepest = Math.min(deepest, d);
+				part *= Math.max(0, Math.min(1, d + 0.5));
 				weight = Math.max(weight, part);
 				near = Math.max(near, deepest);
-			});
+			}
 
 			if (weight > 0) {
 				found.push({Name: biome.Name, Ground: biome.Ground, Weight: weight});
@@ -427,7 +443,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 				reach = near;
 				nearest = biome;
 			}
-		});
+		}
 
 		if (!found.length)
 			return {List: nearest ? [{Name: nearest.Name, Ground: nearest.Ground, Weight: 1}] : [], Gap: true};
@@ -436,29 +452,41 @@ Elemenx.Service('SceneTerrainGenerator', {
 		 * A land that takes the place of others where it holds (Over: their names: a rainforest where a swamp, a temperate
 		 * wood or a savanna would be): theirs less by as much as it holds. Without it in the list, they are as they were.
 		 */
-		list.forEach(function (biome) {
-			var over = biome.Over;
-			var holds = found.filter(function (one) {
-				return one.Name === biome.Name;
-			})[0];
-			if (!holds || !Array.isArray(over)) return;
+		for (i = 0; i < list.length; i++) {
+			over = list[i].Over;
 
-			found.forEach(function (one) {
-				if (over.indexOf(one.Name) >= 0)
-					one.Weight *= 1 - Math.min(1, holds.Weight);
-			});
-		});
+			if (!Array.isArray(over)) continue;
 
-		found = found.filter(function (one) {
-			return one.Weight > 1e-6;
-		});
-		sum = found.reduce(function (total, one) {
-			return total + one.Weight;
-		}, 0);
+			holds = null;
 
-		found.forEach(function (biome) {
-			biome.Weight /= sum;
-		});
+			for (j = 0; j < found.length && !holds; j++) {
+				if (found[j].Name === list[i].Name)
+					holds = found[j];
+			}
+
+			if (!holds) continue;
+
+			for (k = 0; k < found.length; k++) {
+				if (over.indexOf(found[k].Name) >= 0)
+					found[k].Weight *= 1 - Math.min(1, holds.Weight);
+			}
+		}
+
+		/* Those left (over 1e-6), in their order, their weights to 1 in all. */
+		j = 0;
+		sum = 0;
+
+		for (i = 0; i < found.length; i++) {
+			if (found[i].Weight > 1e-6) {
+				found[j++] = found[i];
+				sum += found[i].Weight;
+			}
+		}
+
+		found.length = j;
+
+		for (i = 0; i < found.length; i++)
+			found[i].Weight /= sum;
 
 		return {List: found.sort(function (a, b) {
 			return b.Weight - a.Weight;
@@ -3740,7 +3768,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 			else reach = made.Radius * (item.Type === 'crater' ? 1.4 : 1);
 
 			if (item.Type === 'river' || item.Type === 'road' || item.Type === 'street')
-				made.Levels = levels(made.Points, lengths, item.Type === 'river');
+				made.Levels = levels(made.Points, lengths, item.Type === 'river' && item.Downhill !== false && item.Downhill !== 'false');
 
 			graphed(made, item, d);
 
@@ -4237,8 +4265,52 @@ Elemenx.Service('SceneTerrainGenerator', {
 		var layout = kind.Graph || layouts.Area(item, others, kind, sizes).Layout || 'grid';
 		/* Of a graph of the ground's own (GraphCode: layout/<name> of a world), else of the library's. */
 		var code = own && own['layout/' + layout];
+		var plans = this.Plans = this.Plans || {Keys: [], Made: {}};
+		var self = this;
+		var key;
+		var made;
 
-		return layouts.Plan(this.LayoutRun(code ? {Source: code.Source} : layout)({}, {Item: item, Others: others, Kind: kind, Sizes: sizes}).Layout);
+		/* What a plan of a settlement is of: it, its kind and layout, the things of the sketch within 300 m of it, its sizes. */
+		function planKey () {
+			var box = (item.Points || []).reduce(function (sum, point) {
+				return [Math.min(sum[0], point[0]), Math.min(sum[1], point[1]), Math.max(sum[2], point[0]), Math.max(sum[3], point[1])];
+			}, [Infinity, Infinity, -Infinity, -Infinity]);
+			var near = (others || []).filter(function (other) {
+				var points = other.Points || (other.At ? [other.At] : []);
+
+				return other !== item && points.some(function (point) {
+					return point[0] > box[0] - 300 && point[0] < box[2] + 300 && point[1] > box[1] - 300 && point[1] < box[3] + 300;
+				});
+			});
+			var table = {};
+
+			Object.keys(self.SettlementSizes).forEach(function (name) {
+				table[name] = typeof sizes === 'function' ? sizes(name) : sizes && sizes[name];
+			});
+
+			return JSON.stringify([item, near, kind, layout, table]);
+		}
+
+		key = code ? null : planKey();
+
+		/*
+		 * The same settlement among the same things near it: the plan made before (the last 64). Regression: laid out again for
+		 * each ground made of the same sketch (the cells round a location, each job of a worker), gigabytes of garbage a minute.
+		 */
+		if (key !== null && plans.Made[key]) return plans.Made[key];
+
+		made = layouts.Plan(this.LayoutRun(code ? {Source: code.Source} : layout)({}, {Item: item, Others: others, Kind: kind, Sizes: sizes}).Layout);
+
+		if (key === null) return made;
+
+		plans.Keys.push(key);
+
+		plans.Made[key] = made;
+
+		if (plans.Keys.length > 64)
+			delete plans.Made[plans.Keys.shift()];
+
+		return made;
 	},
 
 	/* The layouts of the library (blueprints/layout/<name>), their code made in the page (LayoutRun), carried to the workers. */
@@ -4420,10 +4492,25 @@ Elemenx.Service('SceneTerrainGenerator', {
 
 	Field: function (shape, options, name) {
 		var fields = this.Fields = this.Fields || {};
+		var by = this.FieldsBy = this.FieldsBy || {};
+		var key;
+
+		/*
+		 * The very options asked for again (those a worker keeps, given with each job): the field of them, not their text made
+		 * again (a sketch is a megabyte; Regression: each job of a worker wrote it out to find its field).
+		 */
+		if (options && typeof options === 'object' && !name && by[shape] && by[shape].has(options)) return by[shape].get(options);
+
 		/* Options a worker keeps by Share: by their name, not their text (a sketch is a megabyte). */
-		var key = name ? shape + '#' + name : shape + JSON.stringify(options);
+		key = name ? shape + '#' + name : shape + JSON.stringify(options);
 
 		fields[key] = fields[key] || this[shape](options);
+
+		if (options && typeof options === 'object' && !name && typeof WeakMap !== 'undefined') {
+			by[shape] = by[shape] || new WeakMap();
+
+			by[shape].set(options, fields[key]);
+		}
 
 		return fields[key];
 	},
@@ -4448,7 +4535,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 		var made;
 
 		function typed (geometry) {
-			return {Positions: new Float32Array(geometry.Positions), Normals: new Float32Array(geometry.Normals), UVs: new Float32Array(geometry.UVs), Colors: new Float32Array(geometry.Colors || []), Materials: new Float32Array(geometry.Materials || []), Indices: new Uint32Array(geometry.Indices), Morphs: geometry.Morphs ? new Float32Array(geometry.Morphs) : undefined};
+			return {Positions: new Float32Array(geometry.Positions), Normals: new Float32Array(geometry.Normals), UVs: new Float32Array(geometry.UVs), Colors: new Float32Array(geometry.Colors || []), Materials: new Float32Array(geometry.Materials || []), Indices: geometry.Positions.length / 3 > 65535 ? new Uint32Array(geometry.Indices) : new Uint16Array(geometry.Indices), Morphs: geometry.Morphs ? new Float32Array(geometry.Morphs) : undefined};
 		}
 
 		/*

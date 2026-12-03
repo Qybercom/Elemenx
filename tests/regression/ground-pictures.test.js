@@ -52,6 +52,21 @@ describe('Regression: the pictures of the ground of a planet worked out by the c
 		field = terrain.Sphere({Planet: {Seed: 'terra', Ocean: 0.55, Radius: 6371}});
 	}, 120000);
 
+	/* Regression: what the shader of a planet is asked of it (its graphs read and copied) at each ask, 700 MB of garbage on the ground. */
+	it('asks a planet what its shader is once, one a shader does not do too', function () {
+		var asked = 0;
+		var planet = {Shader: function () {
+			asked++;
+
+			return {Supported: false};
+		}};
+		var pictures = Elemenx.Service('ScenePictures');
+
+		expect(pictures.Source(planet)).toBe(null);
+		expect(pictures.Source(planet)).toBe(null);
+		expect(asked).toBe(1);
+	});
+
 	it('works the heights and the slopes of a square out as the page does, to a few metres', async function () {
 		var square = [2, -0.4, 0.3, 0.1, 24, 2];
 		var made = await asked('Heights', renderer, field, square);
