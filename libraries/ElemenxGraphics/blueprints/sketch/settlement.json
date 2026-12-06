@@ -2,13 +2,7 @@
 	"version": 1,
 	"type": "generator",
 	"name": "settlement",
-	"parameters": [
-		{
-			"key": "Around",
-			"type": "float",
-			"value": 20
-		}
-	],
+	"parameters": [],
 	"blocks": [
 		{
 			"id": "sketch-settlement-area-0",
@@ -61,7 +55,7 @@
 			"properties": [
 				{
 					"key": "Expression",
-					"value": "(Inside > 0.5 ? 1 : (E < Edge ? (0.5 + 0.5 * cos(min(1, max(0, (E) / max(0.000001, Edge))) * 3.141592653589793)) : 0)) * S"
+					"value": "(Inside > 0.5 ? 1 : (E < Wide ? (0.5 + 0.5 * cos(min(1, max(0, (E) / max(0.000001, Wide))) * 3.141592653589793)) : 0)) * S"
 				}
 			]
 		},
@@ -73,7 +67,7 @@
 			"properties": [
 				{
 					"key": "Name",
-					"value": "Edge"
+					"value": "Wide"
 				}
 			]
 		},
@@ -97,7 +91,7 @@
 			"properties": [
 				{
 					"key": "Expression",
-					"value": "H + (Around - H) * W * 0.7"
+					"value": "H + Shift * (1 - exp(-2 * (Hc + Keep * (Gx * (X - Cx) + Gz * (Z - Cz)) + Relief * (H - Hc - Gx * (X - Cx) - Gz * (Z - Cz)) - H) / max(0.000001, Shift))) / (1 + exp(-2 * (Hc + Keep * (Gx * (X - Cx) + Gz * (Z - Cz)) + Relief * (H - Hc - Gx * (X - Cx) - Gz * (Z - Cz)) - H) / max(0.000001, Shift))) * W"
 				}
 			]
 		},
@@ -114,18 +108,6 @@
 			]
 		},
 		{
-			"id": "sketch-settlement-input-9",
-			"type": "Input",
-			"x": 0,
-			"y": 770,
-			"properties": [
-				{
-					"key": "Name",
-					"value": "Around"
-				}
-			]
-		},
-		{
 			"id": "sketch-settlement-result-10",
 			"type": "Result",
 			"x": 1040,
@@ -134,6 +116,102 @@
 				{
 					"key": "Key",
 					"value": "Height"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-11",
+			"type": "Input",
+			"x": 0,
+			"y": 1010,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Hc"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-12",
+			"type": "Input",
+			"x": 0,
+			"y": 1120,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Cx"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-13",
+			"type": "Input",
+			"x": 0,
+			"y": 1230,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Cz"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-14",
+			"type": "Input",
+			"x": 0,
+			"y": 1340,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Gx"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-15",
+			"type": "Input",
+			"x": 0,
+			"y": 1450,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Gz"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-16",
+			"type": "Input",
+			"x": 0,
+			"y": 1560,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Keep"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-17",
+			"type": "Input",
+			"x": 0,
+			"y": 1670,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Relief"
+				}
+			]
+		},
+		{
+			"id": "sketch-settlement-input-18",
+			"type": "Input",
+			"x": 0,
+			"y": 1780,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Shift"
 				}
 			]
 		}
@@ -172,7 +250,7 @@
 		{
 			"id": "sketch-settlement-link-5",
 			"p1": "sketch-settlement-input-5-out-Value",
-			"p2": "sketch-settlement-formula-4-in-Edge",
+			"p2": "sketch-settlement-formula-4-in-Wide",
 			"kind": "value"
 		},
 		{
@@ -188,12 +266,6 @@
 			"kind": "value"
 		},
 		{
-			"id": "sketch-settlement-link-8",
-			"p1": "sketch-settlement-input-9-out-Value",
-			"p2": "sketch-settlement-formula-7-in-Around",
-			"kind": "value"
-		},
-		{
 			"id": "sketch-settlement-link-9",
 			"p1": "sketch-settlement-formula-4-out-Value",
 			"p2": "sketch-settlement-formula-7-in-W",
@@ -203,6 +275,66 @@
 			"id": "sketch-settlement-link-10",
 			"p1": "sketch-settlement-formula-7-out-Value",
 			"p2": "sketch-settlement-result-10-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-11",
+			"p1": "sketch-settlement-input-11-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Hc",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-12",
+			"p1": "sketch-settlement-input-12-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Cx",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-13",
+			"p1": "sketch-settlement-input-13-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Cz",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-14",
+			"p1": "sketch-settlement-input-14-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Gx",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-15",
+			"p1": "sketch-settlement-input-15-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Gz",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-16",
+			"p1": "sketch-settlement-input-16-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Keep",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-17",
+			"p1": "sketch-settlement-input-17-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Relief",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-18",
+			"p1": "sketch-settlement-input-18-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Shift",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-19",
+			"p1": "sketch-settlement-input-2-out-Value",
+			"p2": "sketch-settlement-formula-7-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-settlement-link-20",
+			"p1": "sketch-settlement-input-3-out-Value",
+			"p2": "sketch-settlement-formula-7-in-Z",
 			"kind": "value"
 		}
 	]

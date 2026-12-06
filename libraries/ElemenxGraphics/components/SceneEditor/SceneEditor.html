@@ -3,6 +3,8 @@
 		<div class="elemenx-scene-editor-group">
 			<Button class="elemenx-scene-editor-tool" *for="tool of ToolsOf(Version)" *key="tool.ID" Size="small" [Variant]="Tool === tool.ID ? 'secondary' : 'ghost'" [Pressed]="Tool === tool.ID" [Icon]="tool.Icon" [Title]="$T(tool.Key) + ' (' + tool.Hotkey + ')'" [Disabled]="Playing" (click)="Pick(tool.ID)" />
 			<Select class="elemenx-scene-editor-sketch-type" *if="Tool === 'sketch'" Size="small" [Label]="$T('graphics.sceneEditor.sketchType')" [Options]="SketchOptions(Version)" [Value]="SketchType" (change)="SketchPicked($event)" />
+			<div class="elemenx-scene-editor-snap" *if="Tool === 'sketch' && SketchKind(SketchType) === 'under'"><span>{{$T('graphics.sceneEditor.underRadius')}}</span><NumberInput Size="small" [Label]="$T('graphics.sceneEditor.underRadius')" [Min]="0.5" [Step]="0.5" [Value]="UnderRadius" (change)="UnderSized('UnderRadius', $event)" /></div>
+			<div class="elemenx-scene-editor-snap" *if="Tool === 'sketch' && SketchKind(SketchType) === 'under'"><span>{{$T('graphics.sceneEditor.underAmount')}}</span><NumberInput Size="small" [Label]="$T('graphics.sceneEditor.underAmount')" [Min]="0" [Step]="0.5" [Value]="UnderAmount" (change)="UnderSized('UnderAmount', $event)" /></div>
 			<Select class="elemenx-scene-editor-sketch-type" *if="Tool === 'road'" Size="small" [Label]="$T('graphics.sceneEditor.roadType')" [Options]="RoadTypeOptions(Version)" [Value]="RoadType" (change)="RoadTyped($event)" />
 			<Select class="elemenx-scene-editor-sketch-type" *if="Tool === 'road'" Size="small" [Label]="$T('graphics.sceneEditor.roadPart')" [Options]="RoadPartOptions(Version)" [Value]="RoadPart" (change)="RoadParted($event)" />
 			<div class="elemenx-scene-editor-snap" *if="Tool === 'road'" [attribute.title]="$T('graphics.sceneEditor.roadRadius')"><span>{{$T('graphics.sceneEditor.roadRadius')}}</span><NumberInput Size="small" [Min]="0" [Step]="1" [Value]="RoadRadius" (change)="RoadRadiused($event)" /></div>
@@ -19,6 +21,7 @@
 		</div>
 		<div class="elemenx-scene-editor-group">
 			<Button Size="small" Variant="ghost" Icon="video" [Label]="$T('graphics.sceneEditor.cutscenes')" [Pressed]="CutscenesOpen" [Disabled]="Playing" (click)="CutscenesToggled" />
+			<Button *if="FillOf(Version)" Size="small" Variant="ghost" Icon="tree" [Label]="$T('graphics.sceneFill.label')" [Pressed]="FillOpen" [Disabled]="Playing" (click)="FillToggled" />
 		</div>
 		<div class="elemenx-scene-editor-group end">
 			<Button Size="small" Variant="ghost" Icon="save" [Title]="$T('graphics.sceneEditor.save')" [Disabled]="Playing" (click)="Store" />
@@ -27,6 +30,7 @@
 			<Button *if="Space(Version)" Size="small" Variant="ghost" Icon="globe" [Label]="$T('graphics.sceneEditor.exportSystem')" [Title]="$T('graphics.sceneEditor.exportSystemNote')" [Disabled]="Playing" (click)="ExportedSystem" />
 			<FileUpload *if="Space(Version)" class="elemenx-scene-editor-import" Variant="inline" Accept=".system,.zip" [Label]="$T('graphics.sceneEditor.importSystem')" [Disabled]="Playing" (change)="ImportedSystem($event)" />
 		</div>
+		<div class="elemenx-scene-editor-fill" *if="FillOpen && FillOf(Version) && !Playing"><SceneFill Vertical="false" [Value]="FillOf(Version).Fill" [Given]="FillOf(Version).Given" (change)="Refilled" /></div>
 	</div>
 	<aside class="elemenx-scene-editor-side" *if="!Playing" *resizable="{Edges: 'right', MinWidth: 150, MaxWidth: 560}" [style.width]="PaneWidth('side', 220)" (resizeend)="PaneResized('side', $event)">
 		<div class="elemenx-scene-editor-title">{{$T('graphics.sceneEditor.objects')}}</div>

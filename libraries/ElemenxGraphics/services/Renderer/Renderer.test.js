@@ -864,6 +864,90 @@ describe('Contract: the Renderer, its textures and what it drew', function () {
 		target.Destroy();
 	});
 
+	/*
+	 * A target drawn once and kept for its colors (KeepColors): its depth (and the buffers of its samples) let go, its colors
+	 * as they were drawn. Regression: the depth of each baked picture of a plant was kept with it, 39 MB of 31 on a ground.
+	 */
+	it('lets go of the depth of a target drawn once with KeepColors, its colors kept as drawn', function () {
+		var gl = renderer.GL;
+		var vertex = ['#version 300 es', 'in vec3 aPosition;', 'void main() { gl_Position = vec4(aPosition.xy, 0.0, 1.0); }'].join('\n');
+		var red = renderer.Program(vertex, ['#version 300 es', 'precision highp float;', 'out vec4 outColor;', 'void main() { outColor = vec4(1.0, 0.0, 0.0, 1.0); }'].join('\n'));
+		var whole = renderer.Mesh({Positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], Indices: [0, 1, 2, 0, 2, 3]});
+		var deleted = [];
+		var remove = gl.deleteRenderbuffer;
+		var pixel = new Uint8Array(4);
+		var frame;
+		var plain;
+		var many;
+
+		gl.deleteRenderbuffer = function (handle) {
+			deleted.push(handle);
+
+			return remove.apply(this, arguments);
+		};
+
+		plain = renderer.Target(4, 4, {Depth: true});
+
+		plain.Begin();
+
+		renderer.Clear([0, 0, 0, 1]);
+		renderer.Draw(whole, red, {}, {Cull: 'none'});
+
+		plain.End();
+		plain.KeepColors();
+
+		expect(deleted.length).toBe(1);
+
+		frame = gl.createFramebuffer();
+
+		gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, plain.Textures[0].Handle, 0);
+		gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.deleteFramebuffer(frame);
+
+		expect(Array.from(pixel)).toEqual([255, 0, 0, 255]);
+
+		/* Of samples: its depth and the buffers of its samples (a color and a depth) let go; Destroy after it lets go of none twice. */
+		deleted = [];
+		many = renderer.Target(4, 4, {Depth: true, Samples: 4});
+
+		many.KeepColors();
+
+		expect(deleted.length).toBe(3);
+
+		deleted = [];
+
+		many.Destroy();
+		plain.Destroy();
+
+		expect(deleted).toEqual([]);
+		expect(gl.getError()).toBe(gl.NO_ERROR);
+
+		gl.deleteRenderbuffer = remove;
+
+		whole.Destroy();
+	});
+
+	/* A mesh with no normals nor UVs: none of their buffers (a buffer of zeros each), 0 read for them all the same. */
+	it('makes no buffer of the normals nor of the UVs of a mesh that has none, and lets go of one when they are gone', function () {
+		var gl = renderer.GL;
+		var mesh = renderer.Mesh({Positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], Indices: [0, 1, 2]});
+
+		expect(Object.keys(mesh.Buffers).sort()).toEqual(['aPosition']);
+
+		mesh.Update({Positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], Normals: [0, 1, 0, 0, 1, 0, 0, 1, 0], UVs: [0, 0, 1, 0, 0, 1], Indices: [0, 1, 2]});
+
+		expect(Object.keys(mesh.Buffers).sort()).toEqual(['aNormal', 'aPosition', 'aUV']);
+
+		mesh.Update({Positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], Indices: [0, 1, 2]});
+
+		expect(Object.keys(mesh.Buffers).sort()).toEqual(['aPosition']);
+		expect(gl.getError()).toBe(gl.NO_ERROR);
+
+		mesh.Destroy();
+	});
+
 	/* A target over the depth of another (DepthFrom): a draw behind what it holds is not seen; Clear(color, true) keeps that depth. */
 	it('draws over the depth of another target with DepthFrom, and clears its color alone with Clear(color, true)', function () {
 		var gl = renderer.GL;

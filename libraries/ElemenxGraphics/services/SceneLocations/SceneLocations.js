@@ -27,6 +27,13 @@
  * - Tell(planet, id, changes): the planet with a location told or changed (a copy); Forget(planet, id) with it gone.
  * - Passage(planet, id, passage): the planet with a passage added on a side of a location, and the same on the neighbour's
  *   side facing it (its At the other way along it), so both lead to each other.
+ * - Insert(told, base): the layer of the sketch of a location of a model (Kind model: Model, Size, Turn, Outline [x, z, top]
+ *   or Extent, Band): its model laid as it is into the ground of the planet, its lowest point at base (an item insert: the
+ *   Scene lays it there, its floors the ground there; the cells of a ring draw it too), the ground under it level under
+ *   it or, of a Ground grid ({Side, Radius, Heights} over its lowest point, in its own axes), by that grid (the ground in
+ *   the place of a hole of a floor or a hill of no top), the ground round it meeting its edge all round, smoothly.
+ *   InsertBase(planet, id, world, told): that base, of the ground there. InsertGrid(given, turn, at): a Ground grid turned
+ *   and over at. The World of a location of a model has it.
  * - Bake(planet, id, side, given): the planet with the ground of a location baked into it (Baked of ScenePlanet.Make): its
  *   heights, edits and all, so the globe and the surface show it as it is; Forget lets it go too.
  * The same functions run in workers and in Node: they read no page.
@@ -34,7 +41,7 @@
 Elemenx.Service('SceneLocations', {
 	$Meta: {
 		Description: 'The locations of a planet: cells of its surface, each a scene in detail, their neighbours, passages between them and what is past their sides.',
-		Methods: ['Location(planet, id)', 'Owned(planet, id)', 'Around(planet, id)', 'Bordered(planet, cell, place)', 'Stamp(planet)', 'At(planet, latitude, longitude)', 'Open(planet, id)', 'Tell(planet, id, changes)', 'Forget(planet, id)', 'Passage(planet, id, passage)', 'Bake(planet, id, side, given)', 'Extent(place)', 'Kinds()', 'Beyonds()']
+		Methods: ['Location(planet, id)', 'Owned(planet, id)', 'Around(planet, id)', 'Bordered(planet, cell, place)', 'Stamp(planet)', 'At(planet, latitude, longitude)', 'Open(planet, id)', 'Tell(planet, id, changes)', 'Forget(planet, id)', 'Passage(planet, id, passage)', 'Bake(planet, id, side, given)', 'Insert(told, base)', 'InsertBase(planet, id, world, told)', 'InsertGrid(given, turn, at)', 'Hull(points)', 'Extent(place)', 'Kinds()', 'Beyonds()']
 	},
 
 	Kinds: function () {
@@ -149,7 +156,7 @@ Elemenx.Service('SceneLocations', {
 	 * as far as the land is not under the sea, nor far over or under its middle (30 m and 6% of the way), nor steeper than
 	 * 25% (on a coast, in a valley), and farther along a road through it (trunks: the sketch of Trunks), as a village along
 	 * its road is; Slope (the rise of its ground over a metre) and Contour (radians: the way along the level of it) for its
-	 * streets to go along a hillside.
+	 * streets to go along a hillside; Lit, the share of its windows lit at night, of its kind (ScenePlanet.Kind).
 	 */
 	Towns: function (planet, place, trunks) {
 		var planets = this.$Service('ScenePlanet');
@@ -257,7 +264,7 @@ Elemenx.Service('SceneLocations', {
 				points.push([Math.round((at[0] + Math.cos(angle) * smoothed) * 10) / 10, Math.round((at[1] + Math.sin(angle) * smoothed) * 10) / 10]);
 			}
 
-			items.push({ID: 'settlement-' + number, Type: 'settlement', Points: points, Kind: town.Kind, Density: 0.6 + town.Size * 0.3, Seed: 'town-' + number, Slope: Math.round(Math.hypot(gx, gz) * 1000) / 1000, Contour: Math.round((Math.atan2(gz, gx) + Math.PI / 2) * 1000) / 1000});
+			items.push({ID: 'settlement-' + number, Type: 'settlement', Points: points, Kind: town.Kind, Density: 0.6 + town.Size * 0.3, Lit: Number(planets.Kind(town.Kind).Lit) || 0, Seed: 'town-' + number, Slope: Math.round(Math.hypot(gx, gz) * 1000) / 1000, Contour: Math.round((Math.atan2(gz, gx) + Math.PI / 2) * 1000) / 1000});
 		}, this);
 
 		return items.length ? {Layers: [{ID: 'settlements', Name: 'Settlements', Items: items}]} : undefined;
@@ -745,6 +752,19 @@ Elemenx.Service('SceneLocations', {
 			return layer.ID === 'caves';
 		});
 
+
+		var made = this;
+
+		/* The World of the planet there (of what is told of it): of a location of a model, with its model laid into it (Insert). */
+		function worldOf (layers) {
+			return made.$Service('SceneWorld').Library({Size: made.Extent(place), Planet: {Options: options, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn}, Sketch: layers ? {Layers: layers} : undefined, Scatters: caved ? [{Kind: 'dripstones'}, {Kind: 'cave-floor'}, {Kind: 'cave-crystals'}] : undefined, Border: made.Bordered(planet, cell, place), Roads: options.LocationRoads === false ? undefined : around ? {Ways: around.Ways} : true});
+		}
+
+		var world = told && told.World || worldOf(sketch ? sketch.Layers : null);
+
+		if (told && told.Kind === 'model' && told.Model && !told.World)
+			world = worldOf((sketch ? sketch.Layers : []).concat([this.Insert(told, this.InsertBase(planet, id, world, told))]));
+
 		return {
 			ID: cell.ID,
 			Cell: cell,
@@ -752,7 +772,7 @@ Elemenx.Service('SceneLocations', {
 			Kind: told && told.Kind || 'generated',
 			Model: told && told.Model || '',
 			Told: !!told,
-			World: told && told.World || this.$Service('SceneWorld').Library({Size: this.Extent(place), Planet: {Options: options, Latitude: place.Latitude, Longitude: place.Longitude, Turn: place.Turn}, Sketch: sketch, Scatters: caved ? [{Kind: 'dripstones'}, {Kind: 'cave-floor'}, {Kind: 'cave-crystals'}] : undefined, Border: this.Bordered(planet, cell, place), Roads: options.LocationRoads === false ? undefined : around ? {Ways: around.Ways} : true}),
+			World: world,
 			Passages: passages,
 			Beyond: told && told.Beyond || 'far',
 			Sides: neighbours.map(function (other, side) {
@@ -761,6 +781,173 @@ Elemenx.Service('SceneLocations', {
 				})};
 			})
 		};
+	},
+
+	/*
+	 * The layer of the sketch of a location of a model (Kind model): its model (Model, scaled by Size, turned by Turn
+	 * degrees) laid as it is in the middle of the ground of the planet (an item insert: the ground of the scene is the
+	 * floors of the model there), its lowest point at base (metres; 0 when not told). Its outline: Outline when told
+	 * (points round its middle, [x, z, top] of the model at its size: top the height of the model there over its lowest
+	 * point; a map of a game is no square), else the square of Extent ([width, depth], 300 by 300), its top 0. The ground
+	 * under it level under its lowest point (Low: base less 3 m), and round it the ground going to the top of the model by
+	 * each point of its outline, smoothly over Band (120 m): the ground meets its edge all round, higher or lower as the
+	 * ground there is (the sketch type insert). Nothing wild grows under it (a mask of Wild: seen through the holes of a
+	 * map); what the sketch places there, and its Plants, grow on the model.
+	 */
+	Insert: function (told, base) {
+		var extent = told.Extent || [300, 300];
+		var turn = (Number(told.Turn) || 0) * Math.PI / 180;
+		var at = Number(base) || 0;
+		var w = extent[0] / 2;
+		var d = extent[1] / 2;
+		var given = told.Outline && told.Outline.length > 2 ? told.Outline : [[-w, -d, 0], [w, -d, 0], [w, d, 0], [-w, d, 0]];
+		/* Turned as the model is (as a Facing turns: x to (cos, -sin), z to (sin, cos)). */
+		var points = given.map(function (point) {
+			return [Math.round((point[0] * Math.cos(turn) + point[1] * Math.sin(turn)) * 100) / 100, Math.round((point[1] * Math.cos(turn) - point[0] * Math.sin(turn)) * 100) / 100];
+		});
+		/*
+		 * The heights of its edge for the ground round it: by the points of its hull (the smallest convex outline round it), each
+		 * the top of the model there, eased with the two beside it. Of a convex line the nearest point goes on smoothly all round
+		 * it: by the outline itself, where its nearest piece changed (by a hollow of it) the ground stepped. Regression: walls and
+		 * shelves of earth round the model, the tops of points side by side 15 m apart.
+		 */
+		var hull = this.Hull(given.map(function (point, index) {
+			return [points[index][0], points[index][1], Number(point[2]) || 0];
+		}));
+		/* By the edge itself (within Near, 30 m), the top of the model by each point of its outline: the ground meets it there. */
+		var levels = given.map(function (point, index) {
+			var before = Number(given[(index + given.length - 1) % given.length][2]) || 0;
+			var after = Number(given[(index + 1) % given.length][2]) || 0;
+
+			return Math.round((at + (before + (Number(point[2]) || 0) * 2 + after) / 4) * 100) / 100;
+		});
+		var hullLevels = hull.map(function (point, index) {
+			return Math.round((at + (hull[(index + hull.length - 1) % hull.length][2] + point[2] * 2 + hull[(index + 1) % hull.length][2]) / 4) * 100) / 100;
+		});
+
+		/*
+		 * The ground under it (Ground: {Side, Radius, Heights}: a grid of Side by Side round its middle, Radius metres each way,
+		 * of heights over its lowest point; turned as it is): under its floors, and where it has none (a hole in a floor, a hill
+		 * of no top), where the top of what is round it is, the ground in the place of what it has not. Regression: the hills
+		 * of a map with no top over them were shafts down to the ground lowered under it, a hole of the floor a white pit.
+		 * GroundEdits: what is changed of it by hand, apart from it (its item's Edits, SceneTerrainGenerator.InsertEdited):
+		 * raise, lower, smooth of its heights, hide and show of the land under the model.
+		 */
+		var grid = told.Ground && told.Ground.Side > 1 ? this.InsertGrid(told.Ground, turn, at) : null;
+		/*
+		 * What grows on it (Plants: {Side, Radius, Cover}: a grid of Side by Side round its middle in its own axes, Radius metres
+		 * each way, Cover a byte a cell in base64: how green and flat its top is there, of the colours of its textures; turned
+		 * as it is: Turn) and how thick (Fill: {Grass, Bushes, Trees}, SceneScatter): grass where it is green, bushes by the
+		 * edges of the green, rare trees in the middle of it, on the model itself (SceneTerrainGenerator.InsertCover).
+		 */
+		var plants = told.Plants && told.Plants.Side > 1 && told.Plants.Cover ? {Side: Math.round(Number(told.Plants.Side)), Radius: Number(told.Plants.Radius) || 1, Cover: String(told.Plants.Cover), Turn: turn} : null;
+
+		return {ID: 'insert', Name: 'insert', Visible: true, Strength: 1, Items: [
+			{ID: 'insert', Type: 'insert', Points: points, Hull: hull.map(function (point) {
+				return [point[0], point[1]];
+			}).concat([[hull[0][0], hull[0][1]]]), HullLevels: hullLevels.concat([hullLevels[0]]), Levels: levels, Near: 30, Ramp: 2, Data: grid, Edits: Array.isArray(told.GroundEdits) ? told.GroundEdits : [], Side: grid ? grid.Side : 2, GridRadius: grid ? grid.Radius : 0, Low: Math.round((at - (Number(told.Under) || 3)) * 100) / 100, Band: Number(told.Band) || 120, Base: at, Model: told.Model, Size: Number(told.Size) || 1, Turn: Number(told.Turn) || 0, Plants: plants, Fill: told.Fill && typeof told.Fill === 'object' ? told.Fill : null},
+			/*
+			 * After it: a mask holds back what comes after it, not what came before; of what grows, only what grows wild (Wild):
+			 * what the sketch places there grows on the model.
+			 */
+			{ID: 'insert-mask', Type: 'mask', Points: points, Edge: 1, Wild: true}
+		]};
+	},
+
+	/*
+	 * A grid of the ground under a model of its own heights ({Side, Radius, Heights} over its lowest point, in its own axes)
+	 * turned by turn (radians, as a Facing) and over at: {Side, Radius, Heights} of the location (a bigger Radius when turned,
+	 * the corners of no point of it at its edge, nearest).
+	 */
+	InsertGrid: function (given, turn, at) {
+		var side = Math.round(Number(given.Side));
+		var radius = Number(given.Radius) || 1;
+		var reach = Math.abs(turn) > 1e-6 ? radius * (Math.abs(Math.cos(turn)) + Math.abs(Math.sin(turn))) : radius;
+		var c = Math.cos(turn);
+		var s = Math.sin(turn);
+		var heights = [];
+		var i;
+		var j;
+
+		for (j = 0; j < side; j++) {
+			for (i = 0; i < side; i++) {
+				var x = -reach + i * reach * 2 / (side - 1);
+				var z = -reach + j * reach * 2 / (side - 1);
+				/* Of the axes of the model: back by its turn (a Facing turns x to (cos, -sin), z to (sin, cos)). */
+				var u = Math.round((x * c - z * s + radius) / (radius * 2) * (side - 1));
+				var v = Math.round((x * s + z * c + radius) / (radius * 2) * (side - 1));
+
+				u = Math.max(0, Math.min(side - 1, u));
+				v = Math.max(0, Math.min(side - 1, v));
+
+				heights.push(Math.round((at + (Number(given.Heights[v * side + u]) || 0)) * 100) / 100);
+			}
+		}
+
+		return {Side: side, Radius: reach, Heights: heights};
+	},
+
+	/* The convex hull of points ([x, z, ...]: the others kept), round in the order of the points (Andrew's monotone chain). */
+	Hull: function (points) {
+		var sorted = points.slice().sort(function (a, b) {
+			return a[0] - b[0] || a[1] - b[1];
+		});
+		var lower = [];
+		var upper = [];
+		var i;
+
+		function cross (o, a, b) {
+			return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+		}
+
+		for (i = 0; i < sorted.length; i++) {
+			while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], sorted[i]) <= 0)
+				lower.pop();
+
+			lower.push(sorted[i]);
+		}
+
+		for (i = sorted.length - 1; i >= 0; i--) {
+			while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], sorted[i]) <= 0)
+				upper.pop();
+
+			upper.push(sorted[i]);
+		}
+
+		return lower.slice(0, -1).concat(upper.slice(0, -1));
+	},
+
+	/*
+	 * Where the model of a location of a model stands on the ground of the planet there (its World of no model: world): the
+	 * height of its lowest point, so that the top of the model by each point of its outline meets the ground 25 m out of
+	 * it (the median of the ground less its top there); once a location of a planet.
+	 */
+	InsertBase: function (planet, id, world, told) {
+		var kept = this.InsertKept = this.InsertKept || {};
+		var key = this.Stamp(planet) + '|' + id + '|' + JSON.stringify(told);
+		var turn = (Number(told.Turn) || 0) * Math.PI / 180;
+		var field;
+		var list;
+
+		if (kept[key] !== undefined) return kept[key];
+
+		if (Object.keys(kept).length > 16)
+			this.InsertKept = kept = {};
+
+		field = this.$Service('SceneTerrainGenerator').Flat(this.$Service('SceneWorld').Make(world).Ground);
+		list = (told.Outline && told.Outline.length > 2 ? told.Outline : [[0, 0, 0]]).map(function (point) {
+			var far = Math.hypot(point[0], point[1]) || 1;
+			var x = point[0] * (far + 25) / far;
+			var z = point[1] * (far + 25) / far;
+
+			return field.Height(x * Math.cos(turn) + z * Math.sin(turn), z * Math.cos(turn) - x * Math.sin(turn)) - (Number(point[2]) || 0);
+		}).sort(function (a, b) {
+			return a - b;
+		});
+
+		kept[key] = Math.round(list[Math.floor(list.length / 2)] * 100) / 100;
+
+		return kept[key];
 	},
 
 	Open: function (planet, id) {

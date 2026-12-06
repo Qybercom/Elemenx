@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { loadElemenx } from '../../../../tests/setup.js';
 import { Use } from '../../../../tests/library.js';
 
@@ -241,5 +242,88 @@ describe('Contract: Geometry, the lines, areas and points of a ground of one sou
 		expect(blueprints.NodeOf('Tunnel').Group).not.toBe('geometry');
 		expect(blueprints.NodeOf('Passages').Group).not.toBe('geometry');
 		expect(geometry.Tunnel([0, 0, 0, 10, 0, 0], 5, 3, 0, 2, 0, 0, 0, 0)).toEqual({Distance: 1, Axis: 0});
+	});
+
+	/*
+	 * Regression: the nearest river (geo_river) called geo_bend for each segment, and js boxed the numbers given and given
+	 * back (some 80 bytes a segment of a point), near a gigabyte a minute of a worker in a landing. Its bend in its loop now:
+	 * the very numbers it gave, and a call of forty segments makes a few hundred bytes (it made some 5 kilobytes).
+	 */
+	it('finds the nearest river as it did, making nothing of each of its segments', async function () {
+		var session = cdp();
+		var river = new Function(geometry.Code() && geometry.Compiled)().geo_river;
+		var view = new DataView(new ArrayBuffer(8));
+		var hash = 2166136261;
+		var packs = [];
+		var total = 0;
+		var calls = 0;
+		var profile;
+		var i;
+		var k;
+
+		function unit (x, y, z) {
+			var l = Math.hypot(x, y, z);
+
+			return [x / l, y / l, z / l];
+		}
+
+		for (k = 0; k < 6; k++) {
+			var q = [40];
+
+			for (i = 0; i < 40; i++) {
+				var a = unit(Math.sin(i * 1.3 + k), 0.4 + Math.cos(i * 0.7) * 0.1, Math.cos(i * 1.3 + k));
+				var b = unit(a[0] + 0.002 * Math.sin(i), a[1] + 0.002, a[2] + 0.002 * Math.cos(i * 3));
+				var joins = i % 3;
+
+				q.push(a[0], a[1], a[2], b[0], b[1], b[2], 1 + i % 7, 2 + i % 5, 400 + i * 30, 380 + i * 30, i * 2, i * 2 + 1.5, i * 0.9, i * 0.9 + 0.7, i * 0.37, i % 4 === 0 ? i * 2 + 3 : -1, i % 5 === 0 ? 1 : 0, joins);
+
+				for (var j = 0; j < joins; j++)
+					q.push(i * 2 + 0.3 + j * 0.5);
+			}
+
+			packs.push(q);
+		}
+
+		packs.forEach(function (one, n) {
+			for (i = 0; i < 500; i++) {
+				var p = unit(Math.sin(i * 0.013 + n) + 0.001 * Math.sin(i), 0.4 + Math.cos(i * 0.07) * 0.1, Math.cos(i * 0.013 + n));
+				var made = geometry.River(one, p[0], p[1], p[2], 6371, 0.08 + n * 0.02, 6 + n);
+
+				[made.Far, made.Flow, made.Level].forEach(function (value) {
+					view.setFloat64(0, value);
+
+					for (var m = 0; m < 8; m++)
+						hash = Math.imul(hash ^ view.getUint8(m), 16777619) >>> 0;
+				});
+			}
+		});
+
+		expect(hash.toString(16)).toBe('4360b91');
+
+		/* What the function of the river made (not the numbers this loop gives it). */
+		function walk (node) {
+			if (/^f_geo_/.test(node.callFrame.functionName))
+				total += node.selfSize;
+
+			(node.children || []).forEach(walk);
+		}
+
+		for (i = 0; i < 20000; i++)
+			river(packs[i % 6], 0.6, 0.4, 0.7, 6371, 0.1, 6);
+
+		await session.send('HeapProfiler.collectGarbage');
+		await session.send('HeapProfiler.startSampling', {samplingInterval: 128, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+
+		for (i = 0; i < 20000; i++) {
+			river(packs[i % 6], 0.6 + i * 1e-7, 0.4, 0.7, 6371, 0.1, 6);
+
+			calls++;
+		}
+
+		profile = (await session.send('HeapProfiler.stopSampling')).profile;
+
+		walk(profile.head);
+
+		expect(total / calls).toBeLessThan(1000);
 	});
 });

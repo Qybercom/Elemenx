@@ -409,6 +409,91 @@
 			}
 		},
 		{
+			"Name": "SceneFill",
+			"Kind": "Component",
+			"Group": "game",
+			"Icon": "tree",
+			"Description": "What grows in an area of a ground, set by hand: the grass, how many bushes and trees.",
+			"Props": [
+				{
+					"Name": "Value",
+					"Type": "json",
+					"Default": null,
+					"Options": null,
+					"Schema": {
+						"Grass": "object",
+						"Bushes": "object",
+						"Trees": "object"
+					},
+					"Body": false,
+					"Description": "The Fill as it grows: {Grass {Density, Height, Color}, Bushes {Density}, Trees {Density}}."
+				},
+				{
+					"Name": "Given",
+					"Type": "bool",
+					"Default": false,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "The area is told a Fill of its own: Back gives it up."
+				},
+				{
+					"Name": "Vertical",
+					"Type": "bool",
+					"Default": false,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "One under the other (a panel at the side), else in a row."
+				},
+				{
+					"Name": "Disabled",
+					"Type": "bool",
+					"Default": false,
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "Turns it off."
+				},
+				{
+					"Name": "Label",
+					"Type": "text",
+					"Default": "",
+					"Options": null,
+					"Schema": null,
+					"Body": false,
+					"Description": "The name of it for screen readers."
+				}
+			],
+			"Slots": [],
+			"Container": false,
+			"Children": [],
+			"Current": "",
+			"Events": [
+				"change"
+			],
+			"EventDescriptions": {
+				"change": "A value was let go of: {Fill} the Fill told, null with Back."
+			},
+			"Methods": [],
+			"Sample": {
+				"Value": {
+					"Grass": {
+						"Density": 1,
+						"Height": 0.45,
+						"Color": "#8f9d4c"
+					},
+					"Bushes": {
+						"Density": 1
+					},
+					"Trees": {
+						"Density": 1
+					}
+				},
+				"Given": false
+			}
+		},
+		{
 			"Name": "SceneObject",
 			"Kind": "Component",
 			"Group": "game",
@@ -3225,6 +3310,10 @@
 				"Floor(options, side)",
 				"Heights(field, side)",
 				"FromGrid(options, heights, side)",
+				"InsertEdited(ground, edits)",
+				"Hidden(edits, x, z)",
+				"InsertWeight(points, radius, x, z)",
+				"InsertCover(plants, x, z)",
 				"Sketched(sketch, base, seed)",
 				"RoadWay(field, from, to, options)",
 				"SketchChanged(before, after)",
@@ -3429,12 +3518,15 @@
 				"BarrierHit(roads, x, z, fromX, fromZ, hints, size)",
 				"FreeBarrier(spec, options)",
 				"Sketch(roads, junctions)",
+				"Leaned(road, height, junctions)",
+				"Walls(road, height)",
 				"Carves(roads, junctions)",
 				"TunnelGraph(roads, junctions)",
 				"TunnelLamps(road)",
 				"Asset(roads, options)",
 				"AssetOf(roads, options)",
 				"NetworkAsset(specs, options)",
+				"NetworkOf(specs, junctions, options)",
 				"Work()"
 			],
 			"Sample": {}
@@ -3795,8 +3887,11 @@
 			"Methods": [
 				"Sow(job)",
 				"Under(field, place, ceiling)",
+				"Surfaced(field, surface)",
 				"Compile(rules)",
 				"LibraryScatter(rule)",
+				"LibraryValues(rule)",
+				"LibraryKey(values)",
 				"Work()"
 			],
 			"Sample": {}
@@ -4247,6 +4342,10 @@
 				"Forget(planet, id)",
 				"Passage(planet, id, passage)",
 				"Bake(planet, id, side, given)",
+				"Insert(told, base)",
+				"InsertBase(planet, id, world, told)",
+				"InsertGrid(given, turn, at)",
+				"Hull(points)",
 				"Extent(place)",
 				"Kinds()",
 				"Beyonds()"
@@ -4360,6 +4459,9 @@
 		"elemenx-scene-mark": [],
 		"elemenx-view-actions": [],
 		"elemenx-view-actions-hand": [],
+		"elemenx-scene-fill": [],
+		"elemenx-slider": [],
+		"elemenx-scene-fill-vertical": [],
 		"elemenx-scene": [
 			"dragging"
 		],
@@ -4471,6 +4573,7 @@
 			"playing"
 		],
 		"elemenx-scene-editor-toolbar": [],
+		"elemenx-scene-editor-fill": [],
 		"elemenx-scene-editor-group": [
 			"end"
 		],

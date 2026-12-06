@@ -421,6 +421,11 @@ describe('Contract: SceneTextures, textures of materials baked once into tiles w
 		/* The steepness of the triangle too, where it is steeper than its corners say (a wall of a cliff). */
 		expect(materials.Land(['lawn'])).toContain('landSlope = landSteeper(place);');
 		expect(materials.Land(['soil', 'rock'])).not.toContain('landTexture(0');
+		/* Regression: brown scree over the snow by the rim of a model (a low pass): cliff and scree only where its corners have no snow. */
+		expect(materials.Land(['soil', 'rock', 'snow'])).toContain('float snowed = clamp(o2, 0.0, 1.0);');
+		expect(materials.Land(['soil', 'rock', 'snow']).indexOf('vec3 bare = color;')).toBeLessThan(materials.Land(['soil', 'rock', 'snow']).indexOf('\tlandCliff('));
+		expect(materials.Land(['soil', 'rock', 'snow'])).toContain('color = mix(color, bare, snowed);');
+		expect(materials.Land(['soil', 'lawn'])).not.toContain('snowed');
 		expect(materials.LandTexture).toContain('place.zy');
 		/* The wear of years, larger than a tile (cracks, patches), on the asphalt of a road only: by its place on the road. */
 		expect(materials.Surface('asphalt', true)).toContain('roadWear(q, length(fwidth(q)), color, r, h);');

@@ -711,9 +711,34 @@ Elemenx.Component('WorldEditor', {
 		return copy;
 	},
 
-	/* A location as it is kept: of no graphs of the world. */
+	/*
+	 * A location as it is kept: of no graphs of the world. Of a location of a model, what is changed of the ground under it by
+	 * hand (the Edits of its insert) is kept with the location of its planet too (GroundEdits, SceneLocations.Insert): apart
+	 * from the grid made of the model, so that a planet made again has them; what grows on it (the Fill of its insert) too.
+	 */
 	LocationChanged: function (document) {
 		var kept = this.Grounded(document, null);
+		var planet = this.Own().World.Planets[this.PlanetKey()];
+		var told = planet && planet.Locations && planet.Locations[this.Own().Path[3].ID];
+		var edits = null;
+		var fill;
+
+		JSON.parse(JSON.stringify(kept), function (key, value) {
+			if (value && value.Type === 'insert' && Array.isArray(value.Edits) && !edits) {
+				edits = value.Edits;
+				fill = value.Fill || null;
+			}
+
+			return value;
+		});
+
+		if (told && told.Kind === 'model' && edits)
+			told.GroundEdits = edits;
+
+		if (told && told.Kind === 'model' && fill !== undefined) {
+			if (fill) told.Fill = fill;
+			else delete told.Fill;
+		}
 
 		this.Own().World.Locations[this.LocationKey()] = kept;
 		this.Own().Shown.Location = {Key: this.LocationKey(), From: kept, Graphs: this.GraphsText(), Value: document};

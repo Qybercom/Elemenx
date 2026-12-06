@@ -3,12 +3,57 @@
  * system where the view looks), the system of a star, a planet of it, a location of the planet; its models, plants,
  * cutscenes (one of them, Arrival, of its location Harbour, played in a scene of it) and materials each in a tab beside it; the whole world saved as one file and opened again. Its relief is a
  * graph of its own (Graphs, planet/relief: ranges twice as high as of the library), changed in a tab as any graph of the
- * library its planets and grounds are made of.
+ * library its planets and grounds are made of. Blood Gulch (the button) opens a location of a model in it: the brushes
+ * Under the model of its sketch.
  */
 Elemenx.Component('WorldEditorDemo', {
 	$TemplateURL: 'WorldEditorDemo.html',
 	$Traits: ['SceneDemo'],
 	World: null,
+	GulchNote: '',
+
+	/*
+	 * Blood Gulch of Terra (data/systems/terra.json: its model, Outline, Ground and GroundEdits) laid into a ground of its own
+	 * and opened in the editor: the tool Sketch has the brushes Under the model there (hide, show, raise, lower, smooth).
+	 */
+	GulchOpened: function () {
+		var self = this;
+		var editor = this.$Ref('Editor', true);
+		if (!editor) return;
+
+		this.GulchNote = 'Reading Blood Gulch';
+
+		this.$Service('DemoData').Get('/data/systems/terra.json', function (error, system) {
+			var told = null;
+			var world;
+
+			JSON.parse(JSON.stringify(system || {}), function (key, value) {
+				if (value && value.Kind === 'model' && /blood_gulch/.test(value.Model || '') && !told)
+					told = value;
+
+				return value;
+			});
+
+			if (error || !told) {
+				self.GulchNote = 'Blood Gulch is not in data/systems/terra.json of this copy';
+
+				return;
+			}
+
+			world = editor.World();
+			world.Locations['aurelia/coast/gulch'] = {Version: 1, Name: 'Blood Gulch', Setting: 'ground', Scene: {Version: 1, Seed: '', Time: 0, Travels: [], Removed: [], Overrides: {}, Added: [
+				{ID: 'ground', Kind: 'ground', Values: {}, Traits: {Terrain: {World: self.$Service('SceneWorld').Library({Size: 800, Height: 30, Water: 0.05, Seed: 'gulch', Sketch: {Layers: [self.$Service('SceneLocations').Insert(told, 12)]}})}}, Parts: []},
+				{ID: 'sun', Kind: 'sun', Values: {}, Traits: {Sun: {Time: 15}}, Parts: []}
+			]}};
+
+			editor.Load(world);
+			editor.Enter('system', 'aurelia');
+			editor.Enter('planet', 'coast');
+			editor.Enter('location', 'gulch');
+
+			self.GulchNote = 'Blood Gulch: Sketch (B), then the brushes Under the model';
+		});
+	},
 
 	$OnCreate: function () {
 		this.World = {Name: 'Aurelia', Galaxy: {Seed: 'aurelia', Kind: 'spiral', Name: 'Aurelia'}, Graphs: {'planet/relief': this.HighRanges()}, Locations: this.Locations(), Resources: {Cutscenes: this.Cutscenes()}};

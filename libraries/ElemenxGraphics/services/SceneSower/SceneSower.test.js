@@ -69,6 +69,53 @@ describe('Contract: SceneSower, what a Scatter sows, in workers', function () {
 		expect(sower.Ground(Object.assign({}, job(given, field), {Key: 'kept-b'}))).toBe(other);
 	});
 
+	/*
+	 * A model laid into the ground (Surface: the top of it where it covers the land, SceneSower.Surfaced): what is sown there
+	 * stands on its top, in a worker as in the page; past what it covers, on the ground. Regression: the plants of a model
+	 * laid in stood on the ground lowered under it, out of sight.
+	 */
+	it('sows on the top of a model laid into the ground where it covers it, on the ground past it; a Fixed thing by its Scale', function () {
+		var given = world();
+		var field = Elemenx.Service('SceneTerrainGenerator').Field('Flat', given.Options);
+		var top = new Float32Array(100 * 100);
+		var rule = {ID: 'sketch-insert/bushes', Cover: 1, Fixed: [{X: -20, Z: -20, Model: 'bush', Scale: 0.5}, {X: 20, Z: -20, Model: 'bush'}]};
+		var result;
+		var places = [];
+		var surfaced;
+		var i;
+
+		/* Its top 37 m high where x < 0, none where x >= 0. */
+		for (i = 0; i < top.length; i++)
+			top[i] = i % 100 < 50 ? 37 : NaN;
+
+		result = sower.Sow({Key: 'sower-surface', Options: given.Options, Field: null, Roads: null, Kept: [], Rules: [rule], Free: {Areas: [], Lines: []}, Models: given.Models, Size: 48, Surface: {X: 0, Z: 0, Half: 50, Side: 100, Top: top}, Squares: [{X: -48, Z: -48}, {X: 0, Z: -48}]});
+
+		result.Squares.forEach(function (square) {
+			Object.keys(square.Lists).forEach(function (key) {
+				for (i = 0; i < square.Lists[key].Places.length; i += 4)
+					places.push(Array.from(square.Lists[key].Places.subarray(i, i + 4)));
+			});
+		});
+
+		places.sort(function (one, other) {
+			return one[0] - other[0];
+		});
+
+		expect(places.length).toBe(2);
+		expect(places[0][1]).toBeCloseTo(37 - 0.05, 4);
+		expect(places[0][3]).toBeCloseTo(3, 4);
+		expect(places[1][1]).toBeCloseTo(field.Height(20, -20) - 0.05, 4);
+		expect(places[1][3]).toBeCloseTo(6, 4);
+
+		/* Its Height and Slope: of the top where it covers the land (level there), of the ground elsewhere. */
+		surfaced = sower.Surfaced(field, {X: 0, Z: 0, Half: 50, Side: 100, Top: top});
+
+		expect(surfaced.Height(-20, 10)).toBeCloseTo(37, 4);
+		expect(surfaced.Slope(-20, 10)).toBeCloseTo(0, 4);
+		expect(surfaced.Height(20, 10)).toBe(field.Height(20, 10));
+		expect(surfaced.Height(-120, 10)).toBe(field.Height(-120, 10));
+	});
+
 	it('sows by the rules: the things of each model in their squares, none where the sketch keeps the ground free, the way stopped where they stand', function () {
 		var given = world();
 		var result = sower.Sow(job(given, Elemenx.Service('SceneTerrainGenerator').Field('Flat', given.Options)));
@@ -379,6 +426,55 @@ describe('Contract: SceneSower, what a Scatter sows, in workers', function () {
 		expect(function () {
 			sower.Chance(rule, [-140, -100], ground, null, keep);
 		}).toThrow('a rule is sown as Compile made it in the page');
+
+		/*
+		 * The same numbers again: the very source, its graph not read again (Regression: each rule of a location read and
+		 * hashed its graph again as the ship came in, more than a second of the page).
+		 */
+		var blueprints = Elemenx.Service('Blueprints');
+		var read = blueprints.Read;
+		var reads = 0;
+
+		blueprints.Read = function () {
+			reads++;
+
+			return read.apply(this, arguments);
+		};
+
+		try {
+			expect(sower.Compile([Object.assign({}, rule, {Shapes: ['birch']})])[0].Source).toBe(made[0].Source);
+		}
+		finally {
+			blueprints.Read = read;
+		}
+
+		expect(reads).toBe(0);
+		expect(sower.Compile([Object.assign({}, rule, {Cover: 0.5})])[0].Source).not.toBe(made[0].Source);
+
+		/*
+		 * A Cover of 1 and no clumps: its seed tells nothing (only the noise of its patches and clumps is of it), one source for
+		 * every seed. Made apart, rules of two seeds grow the very same things; of a Cover under 1 they do not.
+		 */
+		function grows (values) {
+			var compiled;
+
+			sower.Compiled = {};
+			compiled = sower.Compile([Object.assign({ID: 'line', Shapes: ['lamp'], MinHeight: -1000, MaxSlope: 2}, values)])[0];
+
+			return Array.from({length: 200}, function (none, index) {
+				var place = [-180 + (index % 20) * 18, -180 + Math.floor(index / 20) * 36];
+
+				return sower.Grown(compiled, place, field.Height(place[0], place[1]), field).Grow;
+			});
+		}
+
+		expect(grows({Seed: 'a', Cover: 1})).toEqual(grows({Seed: 'b', Cover: 1}));
+		expect(grows({Seed: 'a', Cover: 0.5})).not.toEqual(grows({Seed: 'b', Cover: 0.5}));
+
+		sower.Compiled = {};
+
+		expect(sower.Compile([{ID: 'a', Cover: 1}])[0].Source).toBe(sower.Compile([{ID: 'b', Cover: 1}])[0].Source);
+		expect(sower.Compile([{ID: 'a', Cover: 0.5}])[0].Source).not.toBe(sower.Compile([{ID: 'b', Cover: 0.5}])[0].Source);
 	});
 
 	/* Regression: a line of short pieces (the way of a road, a point every 2 m) had nothing on it when its step was longer than a piece. */

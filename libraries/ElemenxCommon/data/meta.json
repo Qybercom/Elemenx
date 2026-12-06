@@ -544,7 +544,7 @@
 			"Methods": [
 				"Node(type, definition)",
 				"Nodes(graph)",
-				"NodeOf(type)",
+				"NodeOf(type, graph)",
 				"Graph(type, definition)",
 				"Graphs()",
 				"Create(type, options)",

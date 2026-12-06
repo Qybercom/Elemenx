@@ -2381,7 +2381,11 @@ Elemenx.Service('SceneBlueprints', {
 				'\tfloat r = length(q);',
 				'\tfloat h = r - R;',
 				'\tmat3 back = transpose(uTurn);',
-				'\tvec4 w = texture(uWeather, back * (q / r));',
+				/*
+				 * Of its finest level: read in the loop of the march (steps of their own each pixel), the card knows no level of it.
+				 * Regression: a wall of cloud from the land to the top of the view, its edge straight, of its coarsest levels.
+				 */
+				'\tvec4 w = textureLod(uWeather, back * (q / r), 0.0);',
 				'\tvec3 k = back * q;',
 				'\tfloat kind = w.g;',
 				'\tfloat heap = smoothstep(0.3, 0.6, kind);',

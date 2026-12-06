@@ -12,7 +12,7 @@
 			"properties": [
 				{
 					"key": "Expression",
-					"value": "max(0, 1 - abs(Celsius - 16) / 16) * max(0, 1 - abs(Moisture - 0.55) / 0.45) * max(0.15, 1 - Elevation / 2200) * (RiverFar < 15 ? 1 + min(2, RiverFlow / 150) : 1) * (Elevation < 60 ? 1.5 : 1)"
+					"value": "max(0, 1 - abs(Celsius - 16) / 16) * max(0, 1 - abs(Moisture - 0.55) / 0.45) * max(0.15, 1 - Elevation / 2200) * (RiverFar < 15 ? 1 + min(2, RiverFlow / 150) : 1) * (Elevation < 60 ? 1.5 : 1) * (0.1 + 0.9 * saturate(1 - (Slope - 0.06) / 0.24))"
 				}
 			]
 		},
@@ -87,6 +87,18 @@
 					"value": "Score"
 				}
 			]
+		},
+		{
+			"id": "planet-settle-input-slope",
+			"type": "Input",
+			"x": 0,
+			"y": 610,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Slope"
+				}
+			]
 		}
 	],
 	"links": [
@@ -124,6 +136,12 @@
 			"id": "planet-settle-link-score",
 			"p1": "planet-settle-formula-out-Value",
 			"p2": "planet-settle-result-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "planet-settle-link-slope",
+			"p1": "planet-settle-input-slope-out-Value",
+			"p2": "planet-settle-formula-in-Slope",
 			"kind": "value"
 		}
 	]

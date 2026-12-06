@@ -22,7 +22,10 @@
  * Methods: Sown() ({Things, Squares, Waiting (the squares not sown yet, those in a worker among them), Draws, Blades}), SownNear(x, z, radius) (what is sown round a point: [{Model, X, Y, Z,
  * Size, Turn, Key}]), ChangeSown(key, changes) (a thing sown changed by hand, made so again each time it is sown: {Remove,
  * Model, X, Z, Turn, Size}; null forgets the change; kept in Save), UnlinkSown(key) (a thing sown made an object of the
- * scene of its own, kind thing, where it stood: its ID; it is sown no more).
+ * scene of its own, kind thing, where it stood: its ID; it is sown no more). Fills() (the areas of the ground whose fill can
+ * be set, its models laid in with Plants: [{ID, Model, Fill (as it grows: Grass, Bushes, Trees), Given (its own Fill, or
+ * null)}]), Refill(id, fill) (the Fill of one of them, null its own back: sown again at once, the ground as it is; of a
+ * location of a planet told to it too, the same when it is entered again; false of none).
  */
 Elemenx.Trait('SceneScatter', {
 	/* What is sown before ScatterStart gives its own (a scene with no WebGL never sows): nothing. */
@@ -40,6 +43,14 @@ Elemenx.Trait('SceneScatter', {
 
 	UnlinkSown: function () {
 		return null;
+	},
+
+	Fills: function () {
+		return [];
+	},
+
+	Refill: function () {
+		return false;
 	},
 
 	ScatterStart: function () {
@@ -200,6 +211,8 @@ Elemenx.Trait('SceneScatter', {
 			});
 
 			target.End();
+			/* Drawn once: its depth let go, its colors kept. */
+			target.KeepColors();
 
 			mesh.Destroy();
 
@@ -218,6 +231,41 @@ Elemenx.Trait('SceneScatter', {
 			state.Top = null;
 			state.Voxel = null;
 		});
+
+		/*
+		 * The rules of the lands of a ground about to come (a location a ship goes down to, SceneLanding) made ready before it
+		 * comes, one a call (SceneSower.Compile: the code of each kept by its key, NumericCode), then where its tunnels open
+		 * to the sky (tunnelled) and the models of what it sows (modelsAhead), a little a call: it sows at once when it comes.
+		 * true once all of that is. Regression: each rule of a location made its code as the ship came in, more than a second
+		 * of the page frozen.
+		 */
+		engine.ScatterAhead = function (field) {
+			var list = lands(field);
+			var done;
+
+			if (!state.Ahead || state.Ahead.Field !== field)
+				state.Ahead = {Field: field, Done: 0};
+
+			done = state.Ahead.Done;
+
+			/* A rule a call, and a little of the rest: where its tunnels open to the sky (tunnelled: the grass kept off them), then its models. */
+			if (done < list.length) {
+				self.$Service('SceneSower').Compile([list[done]]);
+
+				state.Ahead.Done = done + 1;
+			}
+
+			if (field.Volume && !field.Tunnelled) {
+				field.TunnelWork = field.TunnelWork || tunnelWork(field);
+
+				if (tunnelStep(field, field.TunnelWork, performance.now() + 30))
+					field.Tunnelled = field.TunnelWork.Lines;
+
+				return false;
+			}
+
+			return modelsAhead(field, list, performance.now() + 40) && state.Ahead.Done >= list.length;
+		};
 
 		engine.ScatterWarm = function (more) {
 			programs();
@@ -336,8 +384,9 @@ Elemenx.Trait('SceneScatter', {
 			var laid = scene.Piping ? scene.Piping.Made : 0;
 			var pipes = [];
 
-			/* Asked for each place a thing may grow: the same sketch in the same scene is what it was. */
-			if (state.Sketched && state.SketchOf === sketch && state.SketchVersion === scene.Version && state.PipesLaid === laid) return state.Sketched;
+			/* A model laid into it, come: what grows on it is made of it (insertPlants). Asked for each place a thing may grow: the same sketch in the same scene is what it was. */
+			var inserted = field && field.Inserted && field.Inserted.Cut || null;
+			if (state.Sketched && state.SketchOf === sketch && state.SketchVersion === scene.Version && state.PipesLaid === laid && state.SketchInserted === inserted) return state.Sketched;
 
 			pipes = (engine.Pipes ? engine.Pipes() : []).filter(function (pipe) {
 				return pipe.Laid === 'ground';
@@ -346,14 +395,19 @@ Elemenx.Trait('SceneScatter', {
 					return [Math.round(point.X * 100) / 100, Math.round(point.Z * 100) / 100];
 				}), Reach: pipe.Radius + 0.2};
 			});
-			text = (sketch ? JSON.stringify(sketch) : '') + (pipes.length ? JSON.stringify(pipes) : '');
+			text = (sketch ? JSON.stringify(sketch) : '') + (pipes.length ? JSON.stringify(pipes) : '') + (inserted ? '|inserted:' + inserted.Side + ':' + inserted.Half : '');
 			state.SketchOf = sketch;
 			state.SketchVersion = scene.Version;
 			state.PipesLaid = laid;
+			state.SketchInserted = inserted;
 
 			if (state.SketchText === text && state.Sketched) return state.Sketched;
 
 			made = sketchOf(sketch);
+
+			/* Till its model came, nothing at all under it: what the sketch places there would stand on the ground under it. */
+			if (!inserted) made.Areas = made.Areas.concat(made.Wild);
+			else insertPlants(made, sketch, field);
 
 			settlements(made, field);
 
@@ -367,10 +421,13 @@ Elemenx.Trait('SceneScatter', {
 			return made;
 		}
 
-		/* What a sketch places and keeps free, of itself alone (no settlements laid out, no pipes): {Rules, Areas, Lines, Markers}. */
+		/*
+		 * What a sketch places and keeps free, of itself alone (no settlements laid out, no pipes): {Rules, Areas, Lines, Markers,
+		 * Wild (the areas of masks of Wild: only what grows wild is kept off them)}.
+		 */
 		function sketchOf (sketch) {
 			var terrain = self.$Service('SceneTerrainGenerator');
-			var made = {Rules: [], Areas: [], Lines: [], Markers: []};
+			var made = {Rules: [], Areas: [], Lines: [], Markers: [], Wild: []};
 
 			(sketch && sketch.Layers || []).forEach(function (layer) {
 				if (layer.Visible === false || layer.Visible === 'false') return;
@@ -382,9 +439,9 @@ Elemenx.Trait('SceneScatter', {
 
 					if (item.Visible === false) return;
 
-					/* Where nothing grows: clearings and masks, and the beds of roads, rivers and lakes. */
-					if ((item.Type === 'clearing' || item.Type === 'mask' || item.Type === 'lake') && item.Points && item.Points.length > 2)
-						made.Areas.push(item.Points);
+					/* Where nothing grows: clearings and masks, and the beds of roads, rivers and lakes; nothing wild, masks of Wild (a model laid in). */
+					if (item.Type === 'mask' && item.Wild && item.Points && item.Points.length > 2) made.Wild.push(item.Points);
+					else if ((item.Type === 'clearing' || item.Type === 'mask' || item.Type === 'lake') && item.Points && item.Points.length > 2) made.Areas.push(item.Points);
 
 					if ((item.Type === 'road' || item.Type === 'street' || item.Type === 'railway' || item.Type === 'river') && item.Points && item.Points.length > 1)
 						made.Lines.push({Points: item.Points, Reach: (Number(item.Width) || 6) / 2 + (item.Type === 'river' ? Number(item.Bank === undefined ? 6 : item.Bank) * 0.5 : 1)});
@@ -418,6 +475,101 @@ Elemenx.Trait('SceneScatter', {
 			});
 
 			return made;
+		}
+
+		/*
+		 * How a building looks from afar (its silhouette, RingSilhouettes), of the very parts its graph gives (spec: its options):
+		 * its walls of the colour of its body mixed with what is on them (windows, trims, doors) by their areas, drawn of the
+		 * material of its body; its roof of the colours and the material of what is over its body; the height of its walls and
+		 * of its roof; whether its windows are lit. Regression: its walls were the first colour of their style and no windows
+		 * on them, a box far paler than its house, by day and by night. Its colours and materials are chosen by its seed: the
+		 * parts of its graph made once for each seed, class, floors and roof (Looks), not for each size of a lot.
+		 */
+		var silhouetteLooks = {};
+
+		function silhouetteLook (spec) {
+			var look = self.$Service('SceneBuildingGenerator').Parameters(spec);
+			var key = [look.Class, look.Seed, look.Floors, look.Roof, look.WallMaterial, look.HasColor].join('|');
+
+			silhouetteLooks[key] = silhouetteLooks[key] || silhouetteMade(look);
+
+			return Object.assign({}, silhouetteLooks[key], {Lit: look.Lit});
+		}
+
+		function silhouetteMade (look) {
+			var materials = self.$Service('SceneMaterials');
+			var parts = self.$Service('ModelBlueprints').Recipe('ElemenxGraphics/building', look, {Variant: 0}).Parts;
+			var body = null;
+			var walls = 0;
+			var on = {Area: 0, Color: [0, 0, 0]};
+			var over = {Area: 0, Color: [0, 0, 0], Materials: {}};
+			var top;
+			var covered;
+			var roof = '';
+
+			function shown (part) {
+				return part.Size && part.At && part.Color && part.Color[0] <= 1 && part.Color[1] <= 1 && part.Color[2] <= 1;
+			}
+
+			parts.forEach(function (part) {
+				if (shown(part) && part.Shape === 'box' && (!body || part.Size[0] * part.Size[1] * part.Size[2] > body.Size[0] * body.Size[1] * body.Size[2]))
+					body = part;
+			});
+
+			if (!body)
+				return {Height: look.Floors * look.FloorHeight, Roof: Math.max(0, look.Height - look.Floors * look.FloorHeight), Wall: look.Wall.slice(0, 3), RoofColor: look.RoofColor.slice(0, 3), WallMaterial: '', RoofMaterial: '', Lit: look.Lit};
+
+			top = body.At[1] + body.Size[1] / 2;
+
+			parts.forEach(function (part) {
+				var area;
+				var k;
+
+				if (!shown(part)) return;
+
+				/* Of its body: its walls; what is on them: the face it turns out; over its body: its roof, seen from over it. */
+				if (part.Material === body.Material && part.Color.join() === body.Color.join()) {
+					walls += 2 * (part.Size[0] + part.Size[2]) * part.Size[1];
+
+					return;
+				}
+
+				if (part.At[1] < top) {
+					area = Math.max(part.Size[0], part.Size[2]) * part.Size[1];
+
+					on.Area += area;
+
+					for (k = 0; k < 3; k++)
+						on.Color[k] += part.Color[k] * area;
+
+					return;
+				}
+
+				area = part.Size[0] * part.Size[2];
+
+				over.Area += area;
+				over.Materials[part.Material || ''] = (over.Materials[part.Material || ''] || 0) + area;
+
+				for (k = 0; k < 3; k++)
+					over.Color[k] += part.Color[k] * area;
+			});
+
+			/* What is on its walls covers four fifths of them at most. */
+			covered = walls > 0 ? Math.min(on.Area, walls * 0.8) / walls : 0;
+
+			Object.keys(over.Materials).forEach(function (name) {
+				if (!roof || over.Materials[name] > over.Materials[roof])
+					roof = name;
+			});
+
+			return {
+				Height: look.Floors * look.FloorHeight, Roof: Math.max(0, look.Height - look.Floors * look.FloorHeight),
+				Wall: [0, 1, 2].map(function (k) {
+					return body.Color[k] * (1 - covered) + (on.Area > 0 ? on.Color[k] / on.Area * covered : 0);
+				}),
+				RoofColor: over.Area > 0 ? [over.Color[0] / over.Area, over.Color[1] / over.Area, over.Color[2] / over.Area] : look.RoofColor.slice(0, 3),
+				WallMaterial: body.Material && materials.Has(body.Material) ? body.Material : '', RoofMaterial: roof && materials.Has(roof) ? roof : '', Lit: look.Lit
+			};
 		}
 
 		/*
@@ -477,7 +629,6 @@ Elemenx.Trait('SceneScatter', {
 					var variant = number % 4;
 					var name = 'settle-' + lot.Class + '-' + Math.round(lot.Width) + 'x' + Math.round(lot.Depth) + '-' + Math.round((lit[plan.ID] || 0) * 10) + '-' + variant;
 					var spec;
-					var look;
 
 					if (!library.Has(name) || !state.Looks[name]) {
 						spec = Object.assign(buildings.Random({Class: lot.Class}, name), {Width: lot.Width, Depth: lot.Depth, Lit: lit[plan.ID] || 0});
@@ -485,9 +636,8 @@ Elemenx.Trait('SceneScatter', {
 						if (!library.Has(name))
 							buildings.Define(name, spec);
 
-						/* How it looks from afar (its silhouette, RingSilhouettes): its walls, its roof, its height, whether its windows are lit. */
-						look = buildings.Parameters(spec);
-						state.Looks[name] = {Height: look.Floors * look.FloorHeight, Roof: Math.max(0, look.Height - look.Floors * look.FloorHeight), Wall: (look.WallColors[0] || look.Wall || [0.8, 0.77, 0.7]).slice(0, 3), RoofColor: (look.RoofColors[0] || look.RoofColor).slice(0, 3), Lit: look.Lit};
+						/* How it looks from afar (its silhouette, RingSilhouettes). */
+						state.Looks[name] = silhouetteLook(spec);
 					}
 
 					made.Lots.push({X: lot.X, Z: lot.Z, Turn: lot.Turn || 0, Width: lot.Width, Depth: lot.Depth, Look: state.Looks[name]});
@@ -801,6 +951,7 @@ Elemenx.Trait('SceneScatter', {
 
 			state.Tiles = {};
 			state.Waiting = [];
+			state.Unsorted = true;
 			state.Blocked = {};
 			state.Things = 0;
 			state.Moved = true;
@@ -836,7 +987,7 @@ Elemenx.Trait('SceneScatter', {
 				return state.Edits[key].Model;
 			}).filter(Boolean)}]));
 
-			state.Context = {Generation: state.Generation, Inline: inline, Shared: false, Data: {Key: state.Sown + ':' + state.Generation, Options: inline ? null : ground.Field.Options, Field: inline ? ground.Field : null, Roads: ground.Field.Roads || null, Kept: Object.keys(state.Kept), Rules: list, Free: {Areas: made.Areas, Lines: made.Lines, Wild: wildOf(ground.Field)}, Models: table, Size: size, Edits: state.Edits}};
+			state.Context = {Generation: state.Generation, Inline: inline, Shared: false, Data: {Key: state.Sown + ':' + state.Generation, Options: inline ? null : ground.Field.Options, Field: inline ? ground.Field : null, Roads: ground.Field.Roads || null, Kept: Object.keys(state.Kept), Rules: list, Free: {Areas: made.Areas, Lines: made.Lines, Wild: wildWith(wildOf(ground.Field), made.Wild)}, Surface: inline ? null : surfaceOf(ground.Field), Models: table, Size: size, Edits: state.Edits}};
 
 			return state.Context.Data;
 		}
@@ -850,6 +1001,236 @@ Elemenx.Trait('SceneScatter', {
 			var site = field && field.Options && field.Options.Planet;
 
 			return site ? self.$Service('SceneCanopy').SiteWays(site, (field.Size || 4000) / 1000 * 0.75 + 2) : null;
+		}
+
+		/* Where nothing grows wild, with the areas of the masks of Wild of a sketch (a model laid in) too. */
+		function wildWith (wild, areas) {
+			if (!areas || !areas.length) return wild;
+
+			return {Areas: (wild && wild.Areas || []).concat(areas), Lines: wild && wild.Lines || []};
+		}
+
+		/* The top of a model laid into a ground, for a worker (SceneSower.Surfaced): of its Cut, null of none. */
+		function surfaceOf (field) {
+			var cut = field && field.Inserted && field.Inserted.Cut;
+
+			return cut && cut.Top ? {X: cut.X, Z: cut.Z, Half: cut.Half, Side: cut.Side, Top: cut.Top} : null;
+		}
+
+		/*
+		 * What grows on a model laid in, unless its item tells otherwise (its Fill, a key at a time over these): Grass (a rule
+		 * of the trait Grass: on its top where it is green, as green as it is there), Bushes (Shapes, Density: how many by the
+		 * edges of the green, 1 as many as here, Passability), Trees (the same: rare, where it is green all round).
+		 */
+		var insertFill = {
+			Grass: {Density: 1, Height: 0.45, Color: '#8f9d4c', Root: '#3d4a22', Clumps: 0.35},
+			Bushes: {Density: 1, Shapes: ['bush', 'bush', 'fern'], Passability: 0.7},
+			Trees: {Density: 1, Shapes: ['pine', 'oak'], Passability: 0.5}
+		};
+
+		/* The fill of an item insert: its Fill over insertFill. */
+		function fillOf (item) {
+			var given = item && item.Fill || {};
+			var made = {};
+
+			Object.keys(insertFill).forEach(function (key) {
+				made[key] = Object.assign({}, insertFill[key], given[key] && typeof given[key] === 'object' ? given[key] : {});
+			});
+
+			return made;
+		}
+
+		/* The items insert of a sketch with Plants (what grows on their models), shown. */
+		function insertItems (sketch) {
+			var found = [];
+
+			(sketch && sketch.Layers || []).forEach(function (layer) {
+				if (layer.Visible === false || layer.Visible === 'false') return;
+
+				(layer.Items || []).forEach(function (item) {
+					if (item.Type === 'insert' && item.Plants && item.Visible !== false)
+						found.push(item);
+				});
+			});
+
+			return found;
+		}
+
+		/*
+		 * What grows on the models laid into a ground, of their Plants (SceneLocations.Insert): a place every 2 m or so over
+		 * them, within their outline and out of the clearings of the sketch; a bush most likely where the green is half (by its
+		 * edges), a few in it; a tree where it is green 4 m all round, rarely. Fixed places (they stand on the top of the model:
+		 * the field of the scene, SceneSower.Surfaced in a worker); the grass by its grid (grassOn). The same each time.
+		 */
+		function insertPlants (made, sketch, field) {
+			var terrain = self.$Service('SceneTerrainGenerator');
+			var sower = self.$Service('SceneSower');
+
+			insertItems(sketch).forEach(function (item) {
+				var plants = item.Plants;
+				var fill = fillOf(item);
+				var random = sower.Random('insert:' + (item.ID || '') + ':' + (item.Model || ''));
+				var reach = plants.Radius * (Math.abs(Math.cos(plants.Turn || 0)) + Math.abs(Math.sin(plants.Turn || 0)));
+				var bushes = [];
+				var trees = [];
+				var step = 2;
+				var x;
+				var z;
+
+				function shape (list, pick) {
+					var name = [].concat(list)[Math.floor(pick * [].concat(list).length) % [].concat(list).length];
+
+					/* Asked for on the way down (modelsAhead): no veil for one still coming, it grows when it came. */
+					return engine.PlantShape ? engine.PlantShape(name, true) : name;
+				}
+
+				for (z = -reach; z < reach; z += step) {
+					for (x = -reach; x < reach; x += step) {
+						var px = x + random(0, step);
+						var pz = z + random(0, step);
+						var roll = random(0, 1);
+						var pick = random(0, 1);
+						var turn = random(0, Math.PI * 2);
+						var scale = random(0.75, 1.25);
+						var cover = terrain.InsertCover(plants, px, pz);
+						var edge;
+						var deep;
+
+						if (cover < 0.05 || !sower.Within(item.Points, px, pz)) continue;
+
+						if (made.Areas.some(function (points) {
+							return sower.Within(points, px, pz);
+						})) continue;
+
+						edge = Math.max(0, 1 - Math.abs(cover - 0.5) * 2.5);
+
+						if (roll < (0.14 * edge + 0.006 * cover) * Number(fill.Bushes.Density)) {
+							bushes.push({X: px, Z: pz, Turn: turn, Model: shape(fill.Bushes.Shapes, pick), Variant: Math.floor(pick * 16), Scale: scale});
+
+							continue;
+						}
+
+						deep = cover > 0.95 && [[4, 0], [-4, 0], [0, 4], [0, -4]].every(function (d) {
+							return terrain.InsertCover(plants, px + d[0], pz + d[1]) > 0.9;
+						});
+
+						if (deep && random(0, 1) < 0.008 * Number(fill.Trees.Density))
+							trees.push({X: px, Z: pz, Turn: turn, Model: shape(fill.Trees.Shapes, pick), Variant: Math.floor(pick * 16), Scale: scale});
+					}
+				}
+
+				if (bushes.length)
+					made.Rules.push({ID: 'sketch-' + item.ID + '/bushes', Fixed: bushes, Passability: Number(fill.Bushes.Passability), Cover: 1});
+
+				if (trees.length)
+					made.Rules.push({ID: 'sketch-' + item.ID + '/trees', Fixed: trees, Passability: Number(fill.Trees.Passability), Cover: 1});
+			});
+		}
+
+		/*
+		 * The grass of a ground on the models laid into it: in each cell of its grid the model covers the land at (Cut Top), of
+		 * the height of its top there and as thick as it is green (InsertCover); where the land is seen, as it was.
+		 */
+		function grassOn (grass, field) {
+			var terrain = self.$Service('SceneTerrainGenerator');
+			var cut = field.Inserted && field.Inserted.Cut;
+			var items = insertItems(field.Options && field.Options.Sketch);
+			var side = grass.Side;
+			var step = field.Size / (side - 1);
+			var half = field.Size / 2;
+			var row;
+			var column;
+
+			if (!cut || !cut.Top || !items.length) return;
+
+			for (row = 0; row < side; row++) {
+				for (column = 0; column < side; column++) {
+					var px = column * step - half;
+					var pz = row * step - half;
+					var i = Math.floor((px - cut.X + cut.Half) / (2 * cut.Half) * cut.Side);
+					var j = Math.floor((pz - cut.Z + cut.Half) / (2 * cut.Half) * cut.Side);
+					var at = (row * side + column) * 4;
+					var top;
+
+					if (i < 0 || j < 0 || i >= cut.Side || j >= cut.Side) continue;
+
+					top = cut.Top[j * cut.Side + i];
+
+					if (top !== top) continue;
+
+					grass.Data[at] = top;
+					grass.Data[at + 1] = Math.max.apply(null, items.map(function (item) {
+						return terrain.InsertCover(item.Plants, px, pz);
+					}));
+				}
+			}
+		}
+
+		/*
+		 * The grass of the models laid into the ground of the scene: of the first of them, as its Fill tells; null of none. told:
+		 * only of a Fill that tells its Grass (it comes before the grass of the lands; the one of insertFill after it).
+		 */
+		function insertGrass (told) {
+			var field = scene.Ground && scene.Ground.Field;
+			var items = field && field.Inserted ? insertItems(field.Options && field.Options.Sketch) : [];
+			if (!items.length || told && !(items[0].Fill && items[0].Fill.Grass)) return null;
+
+			return fillOf(items[0]).Grass;
+		}
+
+		/*
+		 * The models of what is sown on a ground about to come (its lands and what its sketch places: its houses, the things of
+		 * its streets), each of its 16 variants made (SceneModels keeps them), as modelsOf asks for them, till until: true once all
+		 * are. Regression: the houses of a town were made as the ship came in, half a second of the page.
+		 */
+		function modelsAhead (field, list, until) {
+			var ahead = state.Ahead;
+			var names = ahead.Names;
+			var made;
+
+			if (!names) {
+				made = sketchOf(field.Options && field.Options.Sketch || null);
+
+				settlements(made, field);
+
+				names = ahead.Names = [];
+
+				/* What grows on a model laid into it (insertPlants: its bushes and trees, of its Fill). */
+				insertItems(field.Options && field.Options.Sketch).forEach(function (item) {
+					var fill = fillOf(item);
+
+					made.Rules.push({Shapes: [].concat(fill.Bushes.Shapes || [], fill.Trees.Shapes || [])});
+				});
+
+				list.concat(made.Rules).forEach(function (rule) {
+					[].concat(rule.Shapes || [], (rule.Fixed || []).map(function (one) {
+						return one.Model;
+					})).forEach(function (name) {
+						name = engine.PlantShape ? engine.PlantShape(name, true) : name;
+
+						if (name && names.indexOf(name) === -1)
+							names.push(name);
+					});
+				});
+
+				ahead.Name = 0;
+				ahead.Variant = 0;
+			}
+
+			while (ahead.Name < names.length) {
+				/* Only one there to be made (not one still coming: it is made when it came, as it would be). */
+				if (library.Info(names[ahead.Name]) && library.Ready(names[ahead.Name]))
+					library.Make(names[ahead.Name], {Variant: ahead.Variant});
+
+				if (++ahead.Variant >= 16) {
+					ahead.Variant = 0;
+					ahead.Name++;
+				}
+
+				if (performance.now() > until) break;
+			}
+
+			return ahead.Name >= names.length;
 		}
 
 		/* The models of rules (their sizes and the Keys of their variants), as SceneSower takes them: {name: {Size, Keys}}, null one not known. */
@@ -978,6 +1359,7 @@ Elemenx.Trait('SceneScatter', {
 
 				state.Waiting.push({X: square.X, Z: square.Z, Lists: {}});
 
+				state.Unsorted = true;
 				state.Moved = true;
 
 				return false;
@@ -1006,9 +1388,26 @@ Elemenx.Trait('SceneScatter', {
 			 * By how far each is as near() asks (apart). Regression: sorted by the sum of the sides (from the corner), the last
 			 * square could be past the reach with nearer ones before it, and they waited for ever.
 			 */
-			state.Waiting.sort(function (a, b) {
-				return apart(b, eye) - apart(a, eye);
-			});
+			/*
+			 * Sorted again only when squares came or the eye went a quarter of a square since, each told how far once (by its
+			 * square: the same order). Regression: sorted at each frame, thousands of squares each told how far twice a
+			 * comparison, a gigabyte a minute of the page in a landing.
+			 */
+			if (state.Unsorted || !state.SortedAt || Math.abs(eye[0] - state.SortedAt[0]) > size / 4 || Math.abs(eye[2] - state.SortedAt[1]) > size / 4) {
+				state.Waiting.forEach(function (square) {
+					var dx = square.X + size / 2 - eye[0];
+					var dz = square.Z + size / 2 - eye[2];
+
+					square.Far = dx * dx + dz * dz;
+				});
+
+				state.Waiting.sort(function (a, b) {
+					return b.Far - a.Far;
+				});
+
+				state.SortedAt = [eye[0], eye[2]];
+				state.Unsorted = false;
+			}
 
 			/* The nearest last: none farther than the reach asked. */
 			function near () {
@@ -1819,6 +2218,8 @@ Elemenx.Trait('SceneScatter', {
 			}
 
 			target.End();
+			/* Drawn once: its depth let go, its colors kept (Regression: 31 depths of 576 by 576 kept, 39 MB). */
+			target.KeepColors();
 
 			mesh.Destroy();
 
@@ -1904,13 +2305,21 @@ Elemenx.Trait('SceneScatter', {
 			 * The tunnels (of the roads too) and passages of the ground where they open to the sky: no grass over their holes.
 			 * Regression: grass grew over the mouth of a passage, in the air. Their points are [x, y, z].
 			 */
-			field.Volume.Carves.forEach(function (one) {
-				var bores = one.Type === 'tunnel' ? [one] : one.Type === 'passages' ? one.Tunnels : [];
+			field.TunnelWork = field.TunnelWork || tunnelWork(field);
 
-				bores.forEach(function (bore) {
-					var reach = (bore.Width > 0 ? bore.Width : bore.Radius * 2) / 2 + 1;
-					var top = (bore.Width > 0 ? bore.Height : bore.Radius * 2) / 2 + 0.5;
-					var piece = [];
+			tunnelStep(field, field.TunnelWork, Infinity);
+
+			field.Tunnelled = field.TunnelWork.Lines;
+
+			return field.Tunnelled;
+		}
+
+		/* The bores of the volume of a field (tunnels and passages), each every 6 m along it at most, to be looked at (tunnelStep). */
+		function tunnelWork (field) {
+			var bores = [];
+
+			field.Volume.Carves.forEach(function (one) {
+				(one.Type === 'tunnel' ? [one] : one.Type === 'passages' ? one.Tunnels : []).forEach(function (bore) {
 					var fine = [];
 
 					/* Every 6 m along it at most: its points may be far apart (a way from a node to the next). */
@@ -1923,24 +2332,43 @@ Elemenx.Trait('SceneScatter', {
 							fine.push(next ? [point[0] + (next[0] - point[0]) * k / steps, point[1] + (next[1] - point[1]) * k / steps, point[2] + (next[2] - point[2]) * k / steps] : point);
 					});
 
-					fine.concat([null]).forEach(function (point) {
-						if (point && field.Height(point[0], point[2]) < point[1] + top) {
-							piece.push([point[0], point[2]]);
-
-							return;
-						}
-
-						if (piece.length)
-							lines.push({Points: piece.length > 1 ? piece : [piece[0], [piece[0][0] + 0.01, piece[0][1]]], Reach: reach});
-
-						piece = [];
-					});
+					bores.push({Reach: (bore.Width > 0 ? bore.Width : bore.Radius * 2) / 2 + 1, Top: (bore.Width > 0 ? bore.Height : bore.Radius * 2) / 2 + 0.5, Fine: fine.concat([null])});
 				});
 			});
 
-			field.Tunnelled = lines;
+			return {Bores: bores, Bore: 0, Point: 0, Piece: [], Lines: []};
+		}
 
-			return lines;
+		/* The parts of the bores open to the sky, as far as they are looked at till until (performance.now()): true once all are. */
+		function tunnelStep (field, work, until) {
+			var bore;
+			var point;
+
+			while (work.Bore < work.Bores.length) {
+				bore = work.Bores[work.Bore];
+
+				while (work.Point < bore.Fine.length) {
+					point = bore.Fine[work.Point++];
+
+					if (point && field.Height(point[0], point[2]) < point[1] + bore.Top) {
+						work.Piece.push([point[0], point[2]]);
+					}
+					else {
+						if (work.Piece.length)
+							work.Lines.push({Points: work.Piece.length > 1 ? work.Piece : [work.Piece[0], [work.Piece[0][0] + 0.01, work.Piece[0][1]]], Reach: bore.Reach});
+
+						work.Piece = [];
+					}
+
+					if (work.Point % 16 === 0 && performance.now() > until) return false;
+				}
+
+				work.Bore++;
+				work.Point = 0;
+				work.Piece = [];
+			}
+
+			return true;
 		}
 
 		function fieldOf (rule) {
@@ -2018,6 +2446,9 @@ Elemenx.Trait('SceneScatter', {
 			}
 
 			if (grass.Row === side && !grass.Waiting && !grass.Texture)
+				grassOn(grass, field);
+
+			if (grass.Row === side && !grass.Waiting && !grass.Texture)
 				grass.Texture = renderer.Texture({Width: side, Height: side, Data: grass.Data}, {Float: true, Nearest: true});
 
 			/* A white texel: where nothing is kept bare. */
@@ -2049,7 +2480,7 @@ Elemenx.Trait('SceneScatter', {
 				return object.Traits.Grass;
 			}).map(function (object) {
 				return Object.assign({}, object.Traits.Grass, object.Values);
-			})[0] || landsGrass();
+			})[0] || insertGrass(true) || landsGrass() || insertGrass();
 			var grass;
 			var view;
 			var eye = scene.Eye;
@@ -2262,17 +2693,17 @@ Elemenx.Trait('SceneScatter', {
 
 		/* The model of the silhouettes of lots (those of their list at the indices given): boxes of walls, roofs and windows. */
 		function silhouettes (lots, indices) {
-			/* A part of each colour (a material of its own), the windows one glowing. */
+			/* A part of each colour and material (a material of its own), the windows one glowing. */
 			var parts = {};
 			var meshes = [];
 			var materials = [];
 
-			/* A quad of four corners, its normal, of the part of its colour (glow: of the windows). */
-			function quad (corners, normal, color, glow) {
-				var key = glow ? 'glow' : color.map(function (one) {
+			/* A quad of four corners, its normal, of the part of its colour and material (pattern; glow: of the windows). */
+			function quad (corners, normal, color, glow, pattern) {
+				var key = glow ? 'glow' : (pattern || '') + ':' + color.map(function (one) {
 					return Math.round(one * 100);
 				}).join(',');
-				var part = parts[key] = parts[key] || {Positions: [], Normals: [], Indices: [], Color: glow ? [0.16, 0.14, 0.1] : color, Glow: glow ? [2.2, 1.9, 1.3] : [0, 0, 0]};
+				var part = parts[key] = parts[key] || {Positions: [], Normals: [], Indices: [], Color: glow ? [0.16, 0.14, 0.1] : color, Glow: glow ? [2.2, 1.9, 1.3] : [0, 0, 0], Pattern: glow ? '' : pattern || ''};
 				var base = part.Positions.length / 3;
 
 				corners.forEach(function (corner) {
@@ -2311,19 +2742,19 @@ Elemenx.Trait('SceneScatter', {
 					if (normal[0] * ((a[0] + b[0]) / 2 - lot.X) + normal[2] * ((a[1] + b[1]) / 2 - lot.Z) < 0)
 						normal = [-normal[0], 0, -normal[2]];
 
-					quad([[a[0], low, a[1]], [b[0], low, b[1]], [b[0], top, b[1]], [a[0], top, a[1]]], normal, look.Wall);
+					quad([[a[0], low, a[1]], [b[0], low, b[1]], [b[0], top, b[1]], [a[0], top, a[1]]], normal, look.Wall, false, look.WallMaterial);
 
-					/* A band of windows on each floor, a fifth in from each corner, a little out of the wall. */
+					/* A band of windows on each floor, a fifth in from each corner, a little out of the wall, as tall as they are (to be seen afar). */
 					for (f = 0; lit && f < floors; f++) {
-						var y = lots.Heights[index] + f * 3 + 1.1;
+						var y = lots.Heights[index] + f * 3 + 0.9;
 						var ax = a[0] + (b[0] - a[0]) * 0.2 + normal[0] * 0.05;
 						var az = a[1] + (b[1] - a[1]) * 0.2 + normal[2] * 0.05;
 						var bx = b[0] - (b[0] - a[0]) * 0.2 + normal[0] * 0.05;
 						var bz = b[1] - (b[1] - a[1]) * 0.2 + normal[2] * 0.05;
 
-						if (y + 0.9 > top) break;
+						if (y + 1.4 > top) break;
 
-						quad([[ax, y, az], [bx, y, bz], [bx, y + 0.9, bz], [ax, y + 0.9, az]], normal, null, true);
+						quad([[ax, y, az], [bx, y, bz], [bx, y + 1.4, bz], [ax, y + 1.4, az]], normal, null, true);
 					}
 				}
 
@@ -2341,14 +2772,14 @@ Elemenx.Trait('SceneScatter', {
 					if (n[1] < 0)
 						n = [-n[0], -n[1], -n[2]];
 
-					quad([[p[0], top, p[1]], [q[0], top, q[1]], middle, middle], [n[0] / long, n[1] / long, n[2] / long], look.RoofColor);
+					quad([[p[0], top, p[1]], [q[0], top, q[1]], middle, middle], [n[0] / long, n[1] / long, n[2] / long], look.RoofColor, false, look.RoofMaterial);
 				}
 			});
 
 			Object.keys(parts).forEach(function (key) {
 				var part = parts[key];
 
-				materials.push({Name: 'silhouette-' + key, Pattern: '', BaseColor: part.Color.concat([1]), Metallic: 0, Roughness: key === 'glow' ? 0.4 : 0.85, Emissive: part.Glow, Clearcoat: 0, CoatRoughness: 0, Transmission: 0, ColorMap: null, MetalMap: null, NormalMap: null, OcclusionMap: null, EmissiveMap: null, Alpha: 'OPAQUE', Cutoff: 0.5, DoubleSided: true, Unlit: false, Specular: 1, SpecularColor: [1, 1, 1], SpecularMap: null});
+				materials.push({Name: 'silhouette-' + key, Pattern: part.Pattern, BaseColor: part.Color.concat([1]), Metallic: 0, Roughness: key === 'glow' ? 0.4 : 0.85, Emissive: part.Glow, Clearcoat: 0, CoatRoughness: 0, Transmission: 0, ColorMap: null, MetalMap: null, NormalMap: null, OcclusionMap: null, EmissiveMap: null, Alpha: 'OPAQUE', Cutoff: 0.5, DoubleSided: true, Unlit: false, Specular: 1, SpecularColor: [1, 1, 1], SpecularMap: null, NightGlow: key === 'glow'});
 				meshes.push({Geometry: {Positions: new Float32Array(part.Positions), Normals: new Float32Array(part.Normals), UVs: new Float32Array(part.Positions.length / 3 * 2), Colors: null, Joints: null, Weights: null, Indices: part.Indices}, Material: materials.length - 1});
 			});
 
@@ -2380,6 +2811,8 @@ Elemenx.Trait('SceneScatter', {
 			if (plants && plants.Generation === state.Generation) return plants;
 
 			made = sketchOf(cell.Field.Options && cell.Field.Options.Sketch || null);
+			/* A cell of the ring has no model laid in (it is drawn apart): nothing at all under it. */
+			made.Areas = made.Areas.concat(made.Wild);
 
 			/* Its settlements too: their houses, walls and wheat (Regression: past the outline a town was bare ground); none with RingTowns false. */
 			if (engine.RingTowns !== false)
@@ -3459,6 +3892,52 @@ Elemenx.Trait('SceneScatter', {
 				state.Edits = JSON.parse(JSON.stringify(edits || {}));
 
 			return JSON.parse(JSON.stringify(state.Edits));
+		};
+
+		/* The areas of the ground whose fill can be set: its models laid in with Plants, each as it grows and as it is told. */
+		this.Fills = function () {
+			var field = scene.Ground && scene.Ground.Field;
+
+			return insertItems(field && field.Options && field.Options.Sketch).map(function (item) {
+				return {ID: item.ID, Model: item.Model || '', Fill: fillOf(item), Given: item.Fill ? JSON.parse(JSON.stringify(item.Fill)) : null};
+			});
+		};
+
+		/*
+		 * The Fill of an area of the ground (Fills), null its own back: a location of a planet told so (engine.LocationFill, the
+		 * World it gives the ground at once), else the item of the World of the ground changed. Its ground the same (no height
+		 * of it: SketchChanged), what grows on it sown again.
+		 */
+		this.Refill = function (id, fill) {
+			var ground = scene.Ground && scene.Objects[scene.Ground.ID];
+			var terrain = ground && ground.Traits.Terrain;
+			var given = fill && typeof fill === 'object' ? JSON.parse(JSON.stringify(fill)) : null;
+			var found = false;
+			var made;
+
+			if (!terrain || !terrain.World || !this.Fills().some(function (one) {
+				return one.ID === id;
+			})) return false;
+
+			if (engine.LocationFill && engine.LocationFill(id, given)) return true;
+
+			made = JSON.parse(JSON.stringify(terrain.World), function (key, value) {
+				if (value && typeof value === 'object' && value.Type === 'insert' && value.ID === id) {
+					found = true;
+
+					return Object.assign({}, value, {Fill: given});
+				}
+
+				return value;
+			});
+
+			if (!found)
+				return false;
+
+			terrain.World = made;
+			scene.Version++;
+
+			return true;
 		};
 
 		/* What is sown round a point, of the squares made so far: [{Model, X, Y, Z, Size, Turn, Key}], the nearest first. */

@@ -40,6 +40,34 @@ describe('Contract: Blueprints, graphs in the JSON of Flowprint made into shader
 		return data;
 	}
 
+	/*
+	 * Nodes of one name of two kinds of graph: each kind reads its own (NodeOf(type, graph), the pins of a block of a graph
+	 * read), the name alone the last told. Regression: Area of a layout (LayoutBlueprints) took the place of the Area of
+	 * geometry: the outline of a settlement of a sketch was gone, its ground moved all over its box.
+	 */
+	it('keeps nodes of one name of two kinds of graph, each kind reading its own', function () {
+		blueprints.Node('TwinNode', {Graphs: ['generator'], Inputs: [{Key: 'A', Type: 'float', Value: 0}], Outputs: [{Key: 'Value', Type: 'float'}]});
+		blueprints.Node('TwinNode', {Graphs: ['flow'], Inputs: [{Key: 'B', Type: 'float', Value: 0}], Outputs: [{Key: 'Value', Type: 'float'}]});
+
+		expect(blueprints.NodeOf('TwinNode', 'generator').Inputs[0].Key).toBe('A');
+		expect(blueprints.NodeOf('TwinNode', 'flow').Inputs[0].Key).toBe('B');
+		expect(blueprints.NodeOf('TwinNode').Inputs[0].Key).toBe('B');
+
+		var read = blueprints.Read({version: 1, type: 'generator', name: 'twin', parameters: [], blocks: [{id: 't', type: 'TwinNode', properties: []}], links: []});
+
+		expect(read.blocks[0].pins.map(function (pin) {
+			return pin.key;
+		})).toContain('A');
+
+		/* The Area of geometry in a generator, of a layout in a layout, whichever was told last. */
+		Use(['service:LayoutBlueprints']);
+
+		expect(blueprints.Nodes('layout')).toContain('Area');
+
+		expect(blueprints.NodeOf('Area', 'generator').Group).toBe('geometry');
+		expect(blueprints.NodeOf('Area', 'layout').Group).toBe('layout');
+	});
+
 	it('reads a file of Flowprint as it is: version 1, keys of pins from their ids, a link drawn backwards turned, the rest kept', function () {
 		var file = {
 			blocks: [

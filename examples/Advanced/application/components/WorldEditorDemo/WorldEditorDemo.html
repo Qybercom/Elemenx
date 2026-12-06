@@ -1,5 +1,9 @@
 <div class="scene-demo">
+	<div class="scene-demo-row">
+		<Button Label="Blood Gulch" Icon="map-pin" Variant="ghost" Size="small" [title]="'A location of a model: Sketch (B), the brushes Under the model hide, show, raise, lower and smooth the ground under it'" (click)="GulchOpened" />
+		<span class="elemenx-caption" role="status">{{GulchNote}}</span>
+	</div>
 	<div class="scene-demo-scene">
-		<WorldEditor [value]="World" [generator]="ObjectGenerator" />
+		<WorldEditor #Editor [value]="World" [generator]="ObjectGenerator" />
 	</div>
 </div>

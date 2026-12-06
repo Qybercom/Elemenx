@@ -738,6 +738,13 @@ Elemenx.Service('SceneCanopy', {
 			if (settings.Ready && !settings.Ready())
 				budget = 0;
 
+			/*
+			 * Nor while the card makes the program of its lands (Renderer.Ready: of the card in the background where it can).
+			 * Regression: its first Draw waited for the card to make it, the page still for 16 s of a ship coming down at 4 km.
+			 */
+			if (budget > 0 && renderer.Ready && !renderer.Ready(self.Program(renderer, settings.Lands)))
+				budget = 0;
+
 			levels.forEach(function (level, index) {
 				while (level.Queue.length && budget > 0) {
 					var part = level.Queue.shift();

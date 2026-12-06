@@ -40,7 +40,8 @@ describe('Regression: the searches of ways of a planet and of a ground, one Sear
 
 		planets.UseSettlements('ways-towns', towns);
 
-		expect(hash(planets.Highways(Object.assign({}, options, {Settlements: 'ways-towns'}), 20))).toBe('94485ee0:8910');
+		/* Of its towns as they settle now (flatter ground first: Slope of blueprints/planet/settle, 2026-12-04): other towns, other ways. */
+		expect(hash(planets.Highways(Object.assign({}, options, {Settlements: 'ways-towns'}), 20))).toBe('7f5bfe70:8629');
 		expect(hash([[[-250, -200], [240, 230]], [[-200, 220], [210, -230]], [[0, -280], [10, 280]]].map(function (pair) {
 			return terrain.RoadWay(flat, pair[0], pair[1]);
 		}))).toBe('cf89e5e0:715');

@@ -17,7 +17,7 @@ describe('Contract: sketches over a ground of Terrain: brushes, lines and areas 
 	beforeAll(async function () {
 		await loadElemenx();
 
-		Use(['service:SceneTerrainGenerator', 'Scene', 'SceneObject']);
+		Use(['service:SceneTerrainGenerator', 'service:SceneWorld', 'service:SceneLocations', 'Scene', 'SceneObject']);
 
 		terrain = Elemenx.Service('SceneTerrainGenerator');
 	});
@@ -210,6 +210,19 @@ describe('Contract: sketches over a ground of Terrain: brushes, lines and areas 
 		expect(terrain.SketchChanged(before, after)).toEqual([[90, 90, 110, 110], [190, 90, 210, 110], [-178, -28, -122, 28]]);
 		expect(terrain.SketchChanged(after, after)).toEqual([]);
 
+		/* What grows on a model laid in (its Fill, its Plants) is no height: changed, no square of the ground made again. */
+		var laid = Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Extent: [40, 40], Plants: {Side: 3, Radius: 30, Cover: 'gICAgICAgICA'}}, 2);
+		var refilled = JSON.parse(JSON.stringify(laid));
+
+		refilled.Items[0].Fill = {Trees: {Density: 0}};
+		refilled.Items[0].Plants = null;
+
+		expect(terrain.SketchChanged({Layers: [laid]}, {Layers: [refilled]})).toEqual([]);
+
+		refilled.Items[0].Low -= 1;
+
+		expect(terrain.SketchChanged({Layers: [laid]}, {Layers: [refilled]}).length).toBeGreaterThan(0);
+
 		terrain.Work().Run('SceneTerrainGenerator', 'Piece', ['Flat', options, null, [190, 100, 40, 8]], function (error, piece) {
 			worked = error || piece;
 		});
@@ -267,6 +280,227 @@ describe('Contract: sketches over a ground of Terrain: brushes, lines and areas 
 
 		expect(inner.Ground.Field.Height(10, 0) - plain).toBeCloseTo(6, 4);
 	}, 90000);
+
+	/*
+	 * A model laid into a ground (an item insert of its sketch: a location of a model of a planet, SceneLocations.Insert): an
+	 * object of the ground at its size, its lowest point at the base of its item; the field its floors where it is, the ground
+	 * elsewhere (level under it, eased to its edge round it); gone with its ground. Regression: a location of a model was told and its model never laid.
+	 */
+	it('lays a model into a ground: its floors the ground where it is, the ground lowered under it, the model gone with the ground', async function () {
+		var ready = null;
+		var component = Elemenx.Component(unique('InsertHost'), {$Template: '<div style="width: 320px; height: 200px"><Scene Paused="true" Quality="low" Labels="false" (ready)="Ready"></Scene></div>', Ready: function (space) {
+			ready = space;
+		}})();
+		var options = Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Extent: [40, 40]}, 2)]}});
+		var plain = terrain.Flat(Elemenx.Service('SceneWorld').Make(Elemenx.Service('SceneWorld').Library(options)).Ground);
+		var scene;
+		var inner;
+		var engine;
+		var field;
+		var model;
+		var now = 1000;
+
+		owned.push(component);
+
+		document.getElementById('mount').appendChild(component.$Element());
+
+		await waitFor(function () {
+			return ready;
+		}, 30000);
+
+		scene = ready;
+		inner = scene.Scene();
+		engine = scene.Engine();
+
+		inner.Loop.Stop();
+
+		scene.Add('ground', {ID: 'land', World: Elemenx.Service('SceneWorld').Library(options)});
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			engine.Frame(now += 33);
+
+			return inner.Ground && inner.Ground.Insert && inner.Objects['land-insert'];
+		}, 60000);
+
+		field = inner.Ground.Field;
+		model = inner.Objects['land-insert'];
+
+		/* Of the ground, at its size (metres), as high as it was laid. */
+		expect(model.Parent).toBe('land');
+		expect(model.Values.Model).toBe('boulder');
+		expect(model.Size).toBe(40);
+		expect(model.World[1]).toBeCloseTo(model.Traits.Insert.Y, 5);
+		/* Its lowest point at the base told (2 m); its floor where it is; the ground under it level 3 m under that. */
+		expect(field.Inserted.Base).toBe(2);
+		expect(field.Height(0, 0)).toBeGreaterThan(field.Inserted.Base + 5);
+		expect(plain.Height(0, 0)).toBeCloseTo(-1, 3);
+		/*
+		 * Of a Ground grid: the ground under it by the grid, not Low. Regression: a hill of the model with no top was a shaft down
+		 * to the ground lowered under it, a hole of a floor a pit.
+		 */
+		expect(terrain.Flat(Elemenx.Service('SceneWorld').Make(Elemenx.Service('SceneWorld').Library(Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Extent: [40, 40], Ground: {Side: 3, Radius: 20, Heights: [0, 0, 0, 0, 6, 0, 0, 0, 0]}}, 2)]}}))).Ground).Height(0, 0)).toBeCloseTo(8, 1);
+		/*
+		 * In a hollow of its outline, a low corner of the model on the hull over it: the ground no lower than the ground round it (2 m: by its edge low there too).
+		 * Regression: the ground went down to the level of the hull there (pits by the caves of Blood Gulch, of its ends at 0).
+		 */
+		expect(terrain.Flat(Elemenx.Service('SceneWorld').Make(Elemenx.Service('SceneWorld').Library(Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Outline: [[-60, -60, 10], [60, -60, 10], [60, 60, -60], [30, 60, 10], [0, -20, 10], [-30, 60, 10], [-60, 60, 10]]}, 2)]}}))).Ground).Height(0, 40)).toBeGreaterThan(plain.Height(0, 40) - 2);
+
+		/*
+		 * Out of its outline, on its Ground grid: the ground from the grid (eased there), not the level of the outline where nearest.
+		 * Regression: by a low pass of a wall the ground behind it fell to its level in a step, a pit walled by the levels round.
+		 */
+		var graded = [0, 20].map(function (height) {
+			var grid = {Side: 3, Radius: 60, Heights: [height, height, height, height, height, height, height, height, height]};
+
+			return terrain.Flat(Elemenx.Service('SceneWorld').Make(Elemenx.Service('SceneWorld').Library(Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Outline: [[-30, -30, 10], [30, -30, 10], [30, 30, 10], [-30, 30, 10]], Ground: grid}, 2)]}}))).Ground).Height(0, 40);
+		});
+
+		expect(graded[1] - graded[0]).toBeGreaterThan(10);
+		/* By its edge the ground at the top of the model there (0: of no Outline, the base), the ground as it is past Band. */
+		expect(plain.Height(21, 0)).toBeCloseTo(2, 0);
+		/* The ground as it is past it. */
+		expect(field.Height(200, 0)).toBeCloseTo(plain.Height(200, 0), 5);
+		expect(field.Walkable(200, 0)).toBe(true);
+
+		/* Gone with its ground. */
+		scene.Remove('land');
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			engine.Frame(now += 33);
+
+			return !inner.Objects['land-insert'];
+		}, 20000);
+	}, 120000);
+
+	/*
+	 * Of a Ground grid, the land is left out under the floors of the model laid in (Field.Inserted.Cut, engine.InsertCut),
+	 * drawn where it has none (out of its outline). Regression: the ground under it, where it rose past a floor or to the top
+	 * of a wall, was seen through it: cones of rock out of the floor of Blood Gulch, stripes of it on its walls.
+	 */
+	it('leaves the land out under the floors of a model laid in of a Ground grid', async function () {
+		var ready = null;
+		var component = Elemenx.Component(unique('InsertCutHost'), {$Template: '<div style="width: 320px; height: 200px"><Scene Paused="true" Quality="low" Labels="false" (ready)="Ready"></Scene></div>', Ready: function (space) {
+			ready = space;
+		}})();
+		var options = Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Extent: [40, 40], Ground: {Side: 3, Radius: 30, Heights: [0, 0, 0, 0, 0, 0, 0, 0, 0]}, GroundEdits: [{Mode: 'hide', Points: [[-22.5, -22.5]], Radius: 1.5}]}, 2)]}});
+		var scene;
+		var inner;
+		var engine;
+		var cut;
+		var values;
+		var now = 1000;
+
+		owned.push(component);
+
+		document.getElementById('mount').appendChild(component.$Element());
+
+		await waitFor(function () {
+			return ready;
+		}, 30000);
+
+		scene = ready;
+		inner = scene.Scene();
+		engine = scene.Engine();
+
+		inner.Loop.Stop();
+
+		scene.Add('ground', {ID: 'land', World: Elemenx.Service('SceneWorld').Library(options)});
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			engine.Frame(now += 33);
+
+			return inner.Ground && inner.Ground.Insert && inner.Objects['land-insert'];
+		}, 60000);
+
+		cut = inner.Ground.Field.Inserted.Cut;
+		values = engine.InsertCut(inner.Ground.Field);
+
+		/* Its middle left out (the top of the boulder over the ground under it), none of it past the outline (20 m round). */
+		expect(cut.Half).toBeGreaterThan(20);
+		expect(cut.Data[Math.floor(cut.Side / 2) * cut.Side + Math.floor(cut.Side / 2)]).toBe(255);
+		expect(cut.Data[Math.floor(cut.Side / 2) * cut.Side + 1]).toBe(0);
+		/* Hidden by hand (hide of its GroundEdits): there too, past the corner of its outline where the boulder is not; the corner beside it not. */
+		expect(cut.Data[Math.floor((-22.5 + cut.Half) / (2 * cut.Half / cut.Side)) * cut.Side + Math.floor((-22.5 + cut.Half) / (2 * cut.Half / cut.Side))]).toBe(255);
+		expect(cut.Data[Math.floor((-22.5 + cut.Half) / (2 * cut.Half / cut.Side)) * cut.Side + Math.floor((22.5 + cut.Half) / (2 * cut.Half / cut.Side))]).toBe(0);
+		expect(values.uInsertBox).toEqual([0, 0, cut.Half, 1]);
+		expect(values.uInsertMask).toBe(cut.Texture);
+		/* A field of no model laid in: none. */
+		expect(engine.InsertCut({}).uInsertBox).toEqual([0, 0, 0, 0]);
+
+		/*
+		 * Its sketch changed (one more hide of its GroundEdits, at the corner beside): the model laid again into the field made
+		 * anew, its cut as the Edits now leave it, the mask before let go. Regression: the new field had none of it, the model
+		 * never laid again, the land drawn through its floors, nothing sown under it any more.
+		 */
+		var before = inner.Ground.Field;
+		var at = Math.floor((-22.5 + cut.Half) / (2 * cut.Half / cut.Side)) * cut.Side + Math.floor((22.5 + cut.Half) / (2 * cut.Half / cut.Side));
+
+		scene.Change('land', {Traits: {Terrain: {World: Elemenx.Service('SceneWorld').Library(Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Extent: [40, 40], Ground: {Side: 3, Radius: 30, Heights: [0, 0, 0, 0, 0, 0, 0, 0, 0]}, GroundEdits: [{Mode: 'hide', Points: [[-22.5, -22.5]], Radius: 1.5}, {Mode: 'hide', Points: [[22.5, -22.5]], Radius: 1.5}]}, 2)]}}))}}});
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			engine.Frame(now += 33);
+
+			return inner.Ground.Field !== before && inner.Ground.Field.Inserted;
+		}, 60000);
+
+		expect(cut.Texture).toBe(null);
+		expect(inner.Ground.Field.Inserted.Cut.Data[at]).toBe(255);
+		expect(inner.Ground.Field.Height(0, 0)).toBeGreaterThan(inner.Ground.Field.Inserted.Base + 2);
+
+		scene.Remove('land');
+	}, 120000);
+
+	/*
+	 * The model of a ground about to come (PrefetchGround: a location of a model on the way down) fetched with no veil, so the
+	 * ground does not wait for it under one when it comes. Regression: a veil of 10 s as Blood Gulch was entered, and one of
+	 * 30 s for the model of the location beside seen in the ring.
+	 */
+	it('fetches the model of a ground about to come with no veil', async function () {
+		var ready = null;
+		var component = Elemenx.Component(unique('PrefetchHost'), {$Template: '<div style="width: 320px; height: 200px"><Scene Paused="true" Quality="low" Labels="false" (ready)="Ready"><SceneObject ID="land" Kind="ground" Size="200" Height="2" Water="0" Seed="prefetch" /></Scene></div>', Ready: function (space) {
+			ready = space;
+		}})();
+		var name = '/models/ahead-' + unique('model') + '.glb';
+		var engine;
+		var inner;
+		var prepared = 0;
+		var prepare;
+
+		owned.push(component);
+
+		document.getElementById('mount').appendChild(component.$Element());
+
+		await waitFor(function () {
+			return ready;
+		}, 30000);
+
+		inner = ready.Scene();
+		engine = ready.Engine();
+
+		inner.Loop.Stop();
+
+		prepare = engine.Prepare;
+		engine.Prepare = function () {
+			prepared++;
+
+			return prepare.apply(this, arguments);
+		};
+
+		engine.PrefetchGround(Elemenx.Service('SceneWorld').Library(Object.assign({}, GROUND, {Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: name, Extent: [40, 40]}, 2)]}})), [0, 50, 0]);
+
+		expect(inner.Fetching[name]).toBe(true);
+		expect(prepared).toBe(0);
+
+		engine.Prepare = prepare;
+	}, 60000);
 
 	it('makes a ground again only where its sketch changed: the same ground, its squares there made again, what stands there set on it again', async function () {
 		var ready = null;

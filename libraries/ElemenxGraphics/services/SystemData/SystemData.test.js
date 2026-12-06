@@ -81,6 +81,33 @@ describe('Contract: SystemData, a star system as data: its tree of orbits, its e
 		expect(byID.centre.Parent).toBe('');
 	});
 
+	/*
+	 * Its objects copies each time, all the way down, what is told of the locations of a planet shared (Copy). Regression:
+	 * each copied by JSON each time a scene was made again, Terra and the grids of its locations of models half a gigabyte
+	 * of garbage as a ship landed.
+	 */
+	it('gives its objects as copies each time, what is told of the locations of a planet shared', function () {
+		var locations = {'1:2:3:4': {Kind: 'model', Ground: {Side: 2, Radius: 1, Heights: [0, 1, 2, 3]}}};
+		var data = systems.Make({Objects: [{ID: 'sun', Kind: 'star', Values: {Name: 'Sun'}, Children: [{ID: 'terra', Kind: 'planet', Values: {Name: 'Terra'}, Traits: {Surface: {Planet: {Seed: 'terra', Locations: locations}}, Orbit: {Distance: 1}}}]}]});
+		var one = systems.Objects(data, 'copied');
+		var other = systems.Objects(data, 'copied');
+		var terra = function (list) {
+			return list.filter(function (spec) {
+				return spec.ID === 'terra';
+			})[0];
+		};
+
+		expect(terra(one)).not.toBe(terra(other));
+		expect(terra(one).Traits.Surface.Planet).not.toBe(terra(other).Traits.Surface.Planet);
+		expect(terra(one).Traits.Orbit).toEqual({Distance: 1});
+		expect(terra(one).Traits.Surface.Planet.Locations).toBe(locations);
+		expect(terra(other).Traits.Surface.Planet.Locations).toBe(locations);
+
+		/* Copy itself: plain objects and lists, Locations as they are, no undefined. */
+		expect(systems.Copy({A: [1, {B: 2}], C: undefined, Locations: locations})).toEqual({A: [1, {B: 2}], Locations: locations});
+		expect(systems.Copy({Locations: locations}).Locations).toBe(locations);
+	});
+
 	it('keeps its edits over what it was made of: changed, added, taken away', function () {
 		var data = systems.Make({Seed: 'edited'});
 		var first = systems.Seeded('edited')[1];

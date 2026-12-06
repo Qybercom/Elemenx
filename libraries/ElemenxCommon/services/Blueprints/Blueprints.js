@@ -23,7 +23,8 @@
  *   before), Needs (parts of Renderer.Chunks it calls): the shaders, of BlueprintShaders), Compute (function (inputs, properties, context) giving
  *   {Output: value}), Code (function (context) giving {Output: an expression of JavaScript} for Code: context Inputs
  *   (expressions), Properties, Index, Prelude(line): a line before the function; B, M and N are there), Run (an action of a flow, below) and Pass (a pass of a picture, below)}. Nodes(graph) lists the
- *   types that may stand in a graph of a type, NodeOf(type) gives one.
+ *   types that may stand in a graph of a type, NodeOf(type, graph) gives one (of the kind of graph graph, when nodes of more
+ *   than one kind have the name: Area of geometry and of a layout).
  * - Graph(type, {Compile(plan, options), End, Uses, Coded, Bake(made), Unbake(record), Text(glsl, options)}) adds a kind of
  *   graph (End: the type of block it ends at; Uses: kinds whose blocks stand in it too, as an effect takes the blocks of
  *   a generator; Coded: the key of the input of its End that Code gives as its result (a list of keys: each a link reaches,
@@ -113,7 +114,7 @@
 Elemenx.Service('Blueprints', {
 	$Meta: {
 		Description: 'Graphs of blocks in the JSON of Flowprint, made into code and flows of actions (and into shaders by BlueprintShaders).',
-		Methods: ['Node(type, definition)', 'Nodes(graph)', 'NodeOf(type)', 'Graph(type, definition)', 'Graphs()', 'Create(type, options)', 'Block(type, options)', 'Add(graph, type, options)', 'Link(graph, from, to)', 'Remove(graph, id)', 'Pin(block, key, out)', 'Read(json)', 'Write(graph)', 'Fill(graph, values)', 'Inlined(graph)', 'Check(graph)', 'Order(graph)', 'Compile(graph, options)', 'Code(graph)', 'Source(names)', 'Bake(graph)', 'Start(graph, context)', 'Agent(graph, context)', 'Machine(graph, context)', 'IR(graph, options)', 'Invoke(name, inputs)', 'Hash2(a, b)', 'Chain(seed, index)', 'Draw(seed, index, of)', 'CurveAt(keys, x, smooth, loop)', 'Numeric(graph, values, types, keys)', 'NumericCode(graph, values, types, keys)', 'Wasm(numeric)']
+		Methods: ['Node(type, definition)', 'Nodes(graph)', 'NodeOf(type, graph)', 'Graph(type, definition)', 'Graphs()', 'Create(type, options)', 'Block(type, options)', 'Add(graph, type, options)', 'Link(graph, from, to)', 'Remove(graph, id)', 'Pin(block, key, out)', 'Read(json)', 'Write(graph)', 'Fill(graph, values)', 'Inlined(graph)', 'Check(graph)', 'Order(graph)', 'Compile(graph, options)', 'Code(graph)', 'Source(names)', 'Bake(graph)', 'Start(graph, context)', 'Agent(graph, context)', 'Machine(graph, context)', 'IR(graph, options)', 'Invoke(name, inputs)', 'Hash2(a, b)', 'Chain(seed, index)', 'Draw(seed, index, of)', 'CurveAt(keys, x, smooth, loop)', 'Numeric(graph, values, types, keys)', 'NumericCode(graph, values, types, keys)', 'Wasm(numeric)']
 	},
 
 	Version: 1,
@@ -154,6 +155,15 @@ Elemenx.Service('Blueprints', {
 		if (typeof type !== 'string' || !type || !definition || typeof definition !== 'object')
 			throw new Error('Elemenx Blueprints: Node expects (type, definition)');
 
+		/*
+		 * Of each name, a definition for each kind of graph that has a node of it (Kinds): a node of another kind of graph of
+		 * the same name takes the place of none. Regression: Area of a layout (LayoutBlueprints) took the place of the Area of
+		 * geometry, a settlement of a sketch read as a layout, its outline gone: its ground moved all over its box.
+		 */
+		this.Kinds = this.Kinds || {};
+		this.Kinds[type] = (this.Kinds[type] || []).filter(function (one) {
+			return JSON.stringify(one.Graphs || '*') !== JSON.stringify(definition.Graphs || '*');
+		}).concat([definition]);
 		this.Types[type] = definition;
 		this.Made = {};
 
@@ -171,9 +181,29 @@ Elemenx.Service('Blueprints', {
 		});
 	},
 
-	NodeOf: function (type) {
+	NodeOf: function (type, graph) {
+		var self = this;
+		var kinds;
+
 		if (!this.Types[type])
 			this.$Provide('Nodes', type);
+
+		kinds = this.Kinds && this.Kinds[type] || [];
+
+		/*
+		 * Of a kind of graph, when more than one has the name: the one told for that kind by name, else one that may stand in
+		 * it (of a kind it uses, or of all); the last told of them.
+		 */
+		if (graph && kinds.length > 1) {
+			var named = kinds.filter(function (one) {
+				return Array.isArray(one.Graphs) && one.Graphs.indexOf(graph) !== -1;
+			});
+			var allowed = named.length ? named : kinds.filter(function (one) {
+				return self.Allowed(one, graph);
+			});
+			if (allowed.length)
+				return allowed[allowed.length - 1];
+		}
 
 		return this.Types[type] || null;
 	},
@@ -258,9 +288,9 @@ Elemenx.Service('Blueprints', {
 		return block;
 	},
 
-	/* The pins of a block as its type has them: those missing are added, the ones there keep what they have. */
-	Pins: function (block) {
-		var node = block.type ? this.NodeOf(block.type) : null;
+	/* The pins of a block as its type has them (of the kind of graph graph): those missing are added, the ones there keep what they have. */
+	Pins: function (block, graph) {
+		var node = block.type ? this.NodeOf(block.type, graph) : null;
 		var pins = block.pins = block.pins || [];
 		var self = this;
 
@@ -510,7 +540,7 @@ Elemenx.Service('Blueprints', {
 			block.properties = block.properties || [];
 			block.enabled = block.enabled !== false;
 
-			self.Pins(block);
+			self.Pins(block, graph.type);
 		});
 
 		graph.links.forEach(function (link) {
@@ -581,7 +611,7 @@ Elemenx.Service('Blueprints', {
 		var plan = {Graph: graph, Blocks: {}, Nodes: {}, From: {}, Next: {}, Problems: [], Order: []};
 
 		graph.blocks.forEach(function (block) {
-			var node = block.type ? self.NodeOf(block.type) : null;
+			var node = block.type ? self.NodeOf(block.type, graph.type) : null;
 
 			plan.Blocks[block.id] = block;
 			plan.Nodes[block.id] = node || null;

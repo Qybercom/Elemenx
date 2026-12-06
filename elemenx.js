@@ -23655,6 +23655,38 @@
 			var settings = options || {};
 			var deep = recursive(module);
 			var diagnostics = [];
+			/*
+			 * Registers (a language that boxes the numbers given to a function and given back, js): each function of numbers
+			 * alone (float, int, bool) that calls itself by no way given them in a list of its numbers of the module (rt_r, by
+			 * an offset, rt_b) and giving back its number there, f_<name>_r; f_<name> as it was, its numbers put there, for
+			 * who calls it from outside. Each call of it by another that calls itself by no way puts them at places of its own,
+			 * in the order they are worked out. Regression: an object made of each number given and given back, gigabytes a
+			 * minute of the workers of a planet (a height of a point some 15 noises, 10 powers).
+			 */
+			var registers = {};
+			var slots = 0;
+			/* The function written now: its calls in registers only when it calls itself by no way. */
+			var current = null;
+
+			if (language.Registers) {
+				module.Functions.forEach(function (fn) {
+					var params = fn.Params || [];
+					var numbers = ['float', 'int', 'bool'];
+					if (deep[fn.Name] || !params.length && numbers.indexOf(fn.Returns) === -1) return;
+
+					if (!params.every(function (param) {
+						return numbers.indexOf(param.Type) !== -1;
+					})) return;
+
+					registers[fn.Name] = {Params: params, Returns: fn.Returns || 'void', Back: slots, Own: slots + 1};
+					slots += 1 + params.length;
+				});
+			}
+
+			/* What a number at a place of rt_r is as its type. */
+			function registered (at, type) {
+				return type === 'bool' ? '(rt_r[' + at + '] !== 0)' : 'rt_r[' + at + ']';
+			}
 
 			function literal (value, type) {
 				if (type === 'floats') {
@@ -23727,6 +23759,24 @@
 
 							return made;
 						}, {args: args.join(', ')}));
+					}
+
+					/* Of one in registers, by one that calls itself by no way: its numbers at places of this call, then it. */
+					if (own(registers, item.Name) && current && !deep[current.Name]) {
+						var given = registers[item.Name];
+						var base = slots;
+						var parts = args.map(function (arg, index) {
+							return 'rt_r[' + (base + index) + '] = ' + arg;
+						});
+
+						slots += args.length;
+
+						parts.push(language.Name(item.Name) + '_r(' + base + ')');
+
+						if (['float', 'int', 'bool'].indexOf(given.Returns) !== -1)
+							parts.push(registered(given.Back, given.Returns));
+
+						return '(' + parts.join(', ') + ')';
 					}
 
 					return fill(language.Expressions.Call, {name: language.Name(item.Name), args: args.join(', ')});
@@ -23837,6 +23887,10 @@
 					else if (statement.Op === 'push') {
 						line(depth, fill(language.Statements.Push, {list: expression(statement.List, scope), value: expression(statement.Value, scope)}));
 					}
+					else if (statement.Op === 'return' && statement.Value && fn && own(registers, fn.Name) && ['float', 'int', 'bool'].indexOf(registers[fn.Name].Returns) !== -1) {
+						/* Its number given back at its place of rt_r. */
+						line(depth, 'rt_r[' + registers[fn.Name].Back + '] = ' + expression(statement.Value, scope) + '; return 0;');
+					}
 					else if (statement.Op === 'return') {
 						line(depth, fill(statement.Value ? language.Statements.Return : language.Statements.ReturnNothing, {value: statement.Value ? expression(statement.Value, scope) : ''}));
 					}
@@ -23880,6 +23934,34 @@
 				if (once)
 					line(0, '#ifndef ENX_' + language.Name(fn.Name) + '\n#define ENX_' + language.Name(fn.Name));
 
+				current = fn;
+
+				/* In registers: f_<name> puts its numbers in them, f_<name>_r reads them first. */
+				if (own(registers, fn.Name)) {
+					var given = registers[fn.Name];
+					var numeric = ['float', 'int', 'bool'].indexOf(given.Returns) !== -1;
+
+					line(0, signature(fn, language.Function));
+
+					given.Params.forEach(function (param, index) {
+						line(1, 'rt_r[' + (given.Own + index) + '] = ' + language.Name(param.Name) + ';');
+					});
+
+					line(1, numeric ? language.Name(fn.Name) + '_r(' + given.Own + '); return ' + registered(given.Back, given.Returns) + ';' : 'return ' + language.Name(fn.Name) + '_r(' + given.Own + ');');
+					line(0, language.Statements.End);
+					line(0, 'function ' + language.Name(fn.Name) + '_r(rt_b) {');
+
+					given.Params.forEach(function (param, index) {
+						line(1, 'var ' + language.Name(param.Name) + ' = ' + (param.Type === 'bool' ? '(rt_r[rt_b + ' + index + '] !== 0)' : 'rt_r[rt_b + ' + index + ']') + ';');
+					});
+
+					body(fn.Body, scope, 1, fn);
+
+					line(0, language.Statements.End);
+
+					return;
+				}
+
 				line(0, signature(fn, language.Function));
 
 				/* One that calls itself: as deep as MaxDepth, then an error, not a stack gone. */
@@ -23899,6 +23981,10 @@
 				if (once)
 					line(0, '#endif');
 			});
+
+			/* The numbers of the registers, as many places as were given out. */
+			if (slots)
+				constants.push('var rt_r = new Float64Array(' + slots + ');');
 
 			return {Text: fill(language.Module, {runtime: typeof language.Runtime === 'function' ? language.Runtime(settings) : language.Runtime || '', functions: constants.concat(lines).join('\n'), entry: language.Name(module.Entry || (module.Functions[0] && module.Functions[0].Name) || ''), names: module.Functions.map(function (fn) {
 				return fill(language.Export || '{name}', {name: language.Name(fn.Name), key: JSON.stringify(fn.Name)});
@@ -23933,6 +24019,8 @@
 			},
 			/* sin, cos, tan, asin, acos, atan, atan2, exp, log, pow and round are the own ones of the runtime (OwnMath): the numbers of wasm. */
 			OwnMath: true,
+			/* The numbers given to its functions and given back of a list of the module (emit: registers), not each an object. */
+			Registers: true,
 			Expressions: {Call: '{name}({args})', List: '[{items}]', Index: '{list}[{at}]', Length: '{list}.length', Field: '{object}[{quoted}]', Record: '{{fields}}', RecordField: '{quoted}: {value}', Select: '({test} ? {a} : {b})'},
 			Statements: {Constant: 'var {name} = {value};', Let: 'var {name} = {value};', Set: '{name} = {value};', If: 'if ({test}) {', Else: '} else {', End: '}', Loop: 'for (var {var} = {from}, {end} = {to}; {var} < {end}; {var}++) {', Each: 'for (var {index} = 0, {of} = {list}, {var}; {index} < {of}.length; {index}++) { {var} = {of}[{index}];', Push: '{list}.push({value});', Return: 'return {value};', ReturnNothing: 'return;', Expr: '{value};'},
 			Param: '{name}',
@@ -24617,21 +24705,52 @@
 			'	float y0 = r - w; float y1 = (r - y0) - w;',
 			'	return vec3(float(int(n - 4.0 * floor(n * 0.25))), y0, y1);',
 			'}',
+			/*
+			 * A sine and a cosine of one function each: x reduced (m_reduce), m_ksin or m_kcos of its rest, here and not called.
+			 * Regression: the vector of m_reduce and the numbers given to and given back of each function called were made on
+			 * the heap, at each sine of each point. The very numbers of m_reduce, m_ksin and m_kcos.
+			 */
 			'float m_sin(float x) {',
-			'	if (abs(x) < 0.7853981633974483) return m_ksin(x, 0.0);',
-			'	vec3 q = m_reduce(x); int n = int(q.x);',
-			'	if (n == 0) return m_ksin(q.y, q.z);',
-			'	if (n == 1) return m_kcos(q.y, q.z);',
-			'	if (n == 2) return -m_ksin(q.y, q.z);',
-			'	return -m_kcos(q.y, q.z);',
+			'	float y0 = x; float y1 = 0.0; int n = 0;',
+			'	if (!(abs(x) < 0.7853981633974483)) {',
+			'		float k = floor(x * INVPIO2 + 0.5);',
+			'		float r = x - k * PIO2_1; float w = k * PIO2_1T;',
+			'		float t = r; w = k * PIO2_2; r = t - w; w = k * PIO2_2T - ((t - r) - w);',
+			'		y0 = r - w; y1 = (r - y0) - w;',
+			'		n = int(float(int(k - 4.0 * floor(k * 0.25))));',
+			'	}',
+			'	float z = y0 * y0;',
+			'	if (n == 0 || n == 2) {',
+			'		float v = z * y0;',
+			'		float s = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)));',
+			'		float sine = y0 - ((z * (0.5 * y1 - v * s) - y1) - v * -1.66666666666666324348e-01);',
+			'		return n == 0 ? sine : -sine;',
+			'	}',
+			'	float c = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11)))));',
+			'	float hz = 0.5 * z; float h = 1.0 - hz;',
+			'	float cosine = h + (((1.0 - h) - hz) + (z * c - y0 * y1));',
+			'	return n == 1 ? cosine : -cosine;',
 			'}',
 			'float m_cos(float x) {',
-			'	if (abs(x) < 0.7853981633974483) return m_kcos(x, 0.0);',
-			'	vec3 q = m_reduce(x); int n = int(q.x);',
-			'	if (n == 0) return m_kcos(q.y, q.z);',
-			'	if (n == 1) return -m_ksin(q.y, q.z);',
-			'	if (n == 2) return -m_kcos(q.y, q.z);',
-			'	return m_ksin(q.y, q.z);',
+			'	float y0 = x; float y1 = 0.0; int n = 0;',
+			'	if (!(abs(x) < 0.7853981633974483)) {',
+			'		float k = floor(x * INVPIO2 + 0.5);',
+			'		float r = x - k * PIO2_1; float w = k * PIO2_1T;',
+			'		float t = r; w = k * PIO2_2; r = t - w; w = k * PIO2_2T - ((t - r) - w);',
+			'		y0 = r - w; y1 = (r - y0) - w;',
+			'		n = int(float(int(k - 4.0 * floor(k * 0.25))));',
+			'	}',
+			'	float z = y0 * y0;',
+			'	if (n == 1 || n == 3) {',
+			'		float v = z * y0;',
+			'		float s = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)));',
+			'		float sine = y0 - ((z * (0.5 * y1 - v * s) - y1) - v * -1.66666666666666324348e-01);',
+			'		return n == 1 ? -sine : sine;',
+			'	}',
+			'	float c = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11)))));',
+			'	float hz = 0.5 * z; float h = 1.0 - hz;',
+			'	float cosine = h + (((1.0 - h) - hz) + (z * c - y0 * y1));',
+			'	return n == 0 ? cosine : -cosine;',
 			'}',
 			'float m_tan(float x) { return m_sin(x) / m_cos(x); }',
 			'float m_exp(float x) {',

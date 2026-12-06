@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { loadElemenx } from '../setup.js';
 
 function compile (job) {
@@ -153,6 +154,97 @@ describe('Contract: Elemenx.Compilers, the kernel language, the own Math of js a
 		expect(Elemenx.Compilers.Math().sin(1.2)).toBe(math.s(1.2));
 		expect(Elemenx.Compilers.Math().fmod(-7.5, 2)).toBe(-7.5 % 2);
 		expect(Elemenx.Compilers.Math()).toBe(Elemenx.Compilers.Math());
+	});
+
+	/*
+	 * Regression: js boxed each number a function of a module gave another and got back (an object of the heap each), the
+	 * workers of a planet gigabytes of them a minute (some 15 noises and 10 powers a height). Given in registers now (rt_r):
+	 * a call of a function too large to be taken into its caller makes nothing on the heap, the very numbers of wasm, and
+	 * what is called from outside is called as it was.
+	 */
+	it('gives the numbers of a function of its module to another in registers, nothing made on the heap', async function () {
+		var text = [
+			'float wave(float x, float y, float k) {',
+			'	float s = 0.0;',
+			'	for (int i = 0; i < 6; i++) {',
+			'		float a = x * float(i) + y; float b = a * a * 0.25 - k;',
+			'		s += b / (1.0 + abs(a)) + floor(a * 0.5) * 0.125 - fract(b) * 0.25 + sqrt(abs(b)) * 0.5 + min(a, b) * 0.1 + max(a, k) * 0.05;',
+			'		s += sin(a * 0.3) * 0.2 + cos(b * 0.1) * 0.3 + pow(abs(a) + 1.0, 0.5) * 0.01 + exp(-abs(b) * 0.01) * 0.02;',
+			'	}',
+			'	return s;',
+			'}',
+			'float field(float x, float y) {',
+			'	float t = 0.0;',
+			'	for (int j = 0; j < 8; j++) { t += wave(x + float(j) * 0.37, y - float(j), x * 0.5); }',
+			'	return t;',
+			'}'
+		].join('\n');
+		var source = (await compile({From: 'kernel', To: 'js', Value: text})).Value;
+		var code = Elemenx.Compilers.Load(source);
+		var made = Elemenx.Compilers.Instance((await compile({From: 'kernel', To: 'wasm', Value: text})).Value);
+		var session = cdp();
+		var total = 0;
+		var sum = 0;
+		var profile;
+		var i;
+
+		expect(source).toContain('function f_wave_r(rt_b)');
+
+		for (i = 0; i < 300; i++) {
+			expect(same(code.field(Math.sin(i) * 9, Math.cos(i * 1.3) * 7), made.Functions.field(Math.sin(i) * 9, Math.cos(i * 1.3) * 7))).toBe(true);
+			expect(same(code.wave(i * 0.1, -i * 0.2, 0.5), made.Functions.wave(i * 0.1, -i * 0.2, 0.5))).toBe(true);
+		}
+
+		/* What the functions of the module made (not the numbers this loop gives them). */
+		function walk (node) {
+			if (/^f_/.test(node.callFrame.functionName))
+				total += node.selfSize;
+
+			(node.children || []).forEach(walk);
+		}
+
+		for (i = 0; i < 20000; i++)
+			sum += code.field(i * 0.013, i * 0.007);
+
+		await session.send('HeapProfiler.collectGarbage');
+		await session.send('HeapProfiler.startSampling', {samplingInterval: 128, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+
+		for (i = 0; i < 20000; i++)
+			sum += code.field(i * 0.013, i * 0.007);
+
+		profile = (await session.send('HeapProfiler.stopSampling')).profile;
+
+		walk(profile.head);
+
+		expect(sum).not.toBeNaN();
+		expect(total / 20000).toBeLessThan(64);
+	});
+
+	/*
+	 * A sine and a cosine of one function each (their reduction and both series in it, not called: geo_river, too large to
+	 * take them in, made the vector of the reduction of each bend of each river of each point; Geometry tells it): the very
+	 * numbers they were, to the bit.
+	 */
+	it('makes a sine and a cosine of one function, the very numbers they were', function () {
+		var math = Elemenx.Compilers.Math();
+		var view = new DataView(new ArrayBuffer(8));
+		var hash = 2166136261;
+		var values = [0, -0, 1e-300, -1e-300, 0.78, 0.7853981633974483, -0.7853981633974483, 1, -1, Math.PI, -Math.PI, 1e6, -1e6, 1e9, 1e15, 1e300, Infinity, -Infinity, NaN];
+		var i;
+
+		for (i = 0; i < 40000; i++)
+			values.push(Math.sin(i * 12.9898) * Math.pow(10, i % 9 - 3));
+
+		values.forEach(function (x) {
+			[math.sin(x), math.cos(x)].forEach(function (value) {
+				view.setFloat64(0, value);
+
+				for (var k = 0; k < 8; k++)
+					hash = Math.imul(hash ^ view.getUint8(k), 16777619) >>> 0;
+			});
+		});
+
+		expect(hash.toString(16)).toBe('76d9b04c');
 	});
 
 	/* The point of it all: the numbers of wasm are those of js, to the bit, whatever the browser. */

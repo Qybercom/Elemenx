@@ -1098,6 +1098,30 @@ Elemenx.Component('Scene', {
 			composeObjects();
 		}
 
+		/*
+		 * What is told of the locations of a planet (Locations, shared by the specs: SystemData.Copy) in the key of a spec by
+		 * itself, not by its text: other told locations another key. Regression: its text made for each object each time the
+		 * scene was made again, the grids and the plants of the locations of Terra each time.
+		 */
+		var specTexts = typeof WeakMap === 'function' ? new WeakMap() : null;
+		var specTextNext = 0;
+
+		function specText (key, value) {
+			var known;
+
+			if (key !== 'Locations' || !value || typeof value !== 'object' || !specTexts) return value;
+
+			known = specTexts.get(value);
+
+			if (!known) {
+				known = '#locations:' + ++specTextNext;
+
+				specTexts.set(value, known);
+			}
+
+			return known;
+		}
+
 		function composeObjects () {
 			var specs = [];
 			var byID = {};
@@ -1138,7 +1162,7 @@ Elemenx.Component('Scene', {
 			});
 
 			function build (spec) {
-				var key = spec.Restored ? '' : JSON.stringify([spec.Kind, spec.Parent, spec.Values, spec.Traits, spec.Parts, scene.Overrides[spec.ID] || null]);
+				var key = spec.Restored ? '' : JSON.stringify([spec.Kind, spec.Parent, spec.Values, spec.Traits, spec.Parts, scene.Overrides[spec.ID] || null], specText);
 				var kept = key && made[spec.ID] && made[spec.ID].Key === key ? made[spec.ID].Object : null;
 				var object = kept || (spec.Restored ? JSON.parse(JSON.stringify(spec.Restored)) : make(spec));
 
@@ -1402,12 +1426,31 @@ Elemenx.Component('Scene', {
 
 		/*
 		 * A fragment shader of a land kept within an outline (engine.Ring): uClips sides of uClip, each [a, b, c] of its own
-		 * place (vPlace): a pixel with a x + b z + c under 0 is left out; its main run as it was within.
+		 * place (vPlace): a pixel with a x + b z + c under 0 is left out; its main run as it was within. Under a model laid in
+		 * (engine.InsertCut): where uInsertMask over the square uInsertBox [x, z, half, on] is set, left out too.
 		 */
+		/*
+		 * The uniforms of the land of a field under the model laid into it (insertCut: Field.Inserted.Cut): its mask made a
+		 * texture once (of this renderer), else none. Regression: the ground under the floors of a model, where it rose to a
+		 * wall or past a floor, was seen through it: cones of rock out of the floor, stripes on the walls.
+		 */
+		engine.InsertCut = function (field) {
+			var cut = field && field.Inserted && field.Inserted.Cut;
+			if (!cut)
+				return {uInsertBox: [0, 0, 0, 0]};
+
+			if (!cut.Texture || cut.Renderer !== renderer) {
+				cut.Texture = renderer.Texture({Width: cut.Side, Height: cut.Side, Data: cut.Data}, {Single: true});
+				cut.Renderer = renderer;
+			}
+
+			return {uInsertMask: cut.Texture, uInsertBox: [cut.X, cut.Z, cut.Half, 1]};
+		};
+
 		engine.Clipped = function (fragment) {
 			var at = fragment.lastIndexOf('void main() {');
 
-			return fragment.slice(0, at) + 'void clippedMain() {' + fragment.slice(at + 13) + '\nuniform vec4 uClip[6];\nuniform float uClips;\nvoid main() {\n\tfor (int i = 0; i < 6; i++) {\n\t\tif (float(i) < uClips && dot(uClip[i].xy, vPlace.xz) + uClip[i].z < 0.0) discard;\n\t}\n\tclippedMain();\n}\n';
+			return fragment.slice(0, at) + 'void clippedMain() {' + fragment.slice(at + 13) + '\nuniform vec4 uClip[6];\nuniform float uClips;\nuniform sampler2D uInsertMask;\nuniform vec4 uInsertBox;\nvoid main() {\n\tif (uInsertBox.w > 0.5) {\n\t\tvec2 cutAt = (vPlace.xz - uInsertBox.xy) / (2.0 * uInsertBox.z) + 0.5;\n\t\tif (all(greaterThan(cutAt, vec2(0.0))) && all(lessThan(cutAt, vec2(1.0))) && texture(uInsertMask, cutAt).r > 0.5) discard;\n\t}\n\tfor (int i = 0; i < 6; i++) {\n\t\tif (float(i) < uClips && dot(uClip[i].xy, vPlace.xz) + uClip[i].z < 0.0)discard;\n\t}\n\tclippedMain();\n}\n';
 		};
 
 		/*
@@ -2958,6 +3001,13 @@ Elemenx.Component('Scene', {
 		 * by them and its highways between those, each made in a worker, or those of its data (its vectors) when it has them.
 		 */
 		function planetOf (object) {
+			var state = planetState(object);
+
+			return state ? state.Options : null;
+		}
+
+		/* planetOf and whether all that is laid on it is there now (Settled: nothing more to come of its rivers, settlements, highways). */
+		function planetState (object) {
 			var base = planetBase(object);
 			var made;
 			var towns;
@@ -2968,24 +3018,26 @@ Elemenx.Component('Scene', {
 			base = planets.Vectored(base);
 			made = riversOf(object, base);
 
-			if (made && !made.Ready) return base;
+			if (made && !made.Ready)
+				return {Options: base, Settled: false};
 
 			if (made) base.Rivers = made.Key;
-			else if (typeof base.Rivers !== 'string') return base;
+			else if (typeof base.Rivers !== 'string') return {Options: base, Settled: true};
 
 			towns = laid(object, 'Towns', base, 'Settlements');
 
-			if (towns && !towns.Ready) return base;
+			if (towns && !towns.Ready)
+				return {Options: base, Settled: false};
 
 			if (towns) base.Settlements = towns.Key;
-			else if (typeof base.Settlements !== 'string') return base;
+			else if (typeof base.Settlements !== 'string') return {Options: base, Settled: true};
 
 			roads = laid(object, 'Highways', base, 'Highways');
 
 			if (roads && roads.Ready)
 				base.Highways = roads.Key;
 
-			return base;
+			return {Options: base, Settled: !roads || roads.Ready};
 		}
 
 		/*
@@ -3150,11 +3202,27 @@ Elemenx.Component('Scene', {
 			if (!planet)
 				return null;
 
-			if (kept && kept.At === scene.Frames && kept.Object === object && kept.Planet === planet && kept.Radius === object.Radius) return copied(kept.Made);
+			if (kept && kept.At === scene.Frames && kept.Object === object && kept.Planet === planet && kept.Radius === object.Radius) return baseCopy(kept.Made);
 
 			bases[object.ID] = {At: scene.Frames, Object: object, Planet: planet, Radius: object.Radius, Made: planetMade(object, planet)};
 
-			return copied(bases[object.ID].Made);
+			return baseCopy(bases[object.ID].Made);
+		}
+
+		/*
+		 * A copy of the options of a planet (copied), what is told of its locations (Locations: their grounds, their plants)
+		 * shared: no one changes it through the options (SceneLocations works on copies of its own; a change of it is told
+		 * to the Surface of the body, its base made again). Regression: copied for each ask, many a frame, it was a gigabyte
+		 * a second of garbage on Terra (the grids and the plants of Blood Gulch and Infinity), the page heap swinging by 600 MB.
+		 */
+		function baseCopy (made) {
+			var copy = {};
+
+			Object.keys(made).forEach(function (key) {
+				copy[key] = key === 'Locations' ? made[key] : copied(made[key]);
+			});
+
+			return copy;
 		}
 
 		/* A copy of plain objects and lists, all the way down (a typed list and a text kept: no one changes them). */
@@ -3185,6 +3253,13 @@ Elemenx.Component('Scene', {
 		}
 
 		engine.PlanetOptions = planetOf;
+
+		/* Whether all that is laid on the planet of a body is made (true of a body of no planet): a location waits for it. */
+		engine.PlanetSettled = function (object) {
+			var state = planetState(object);
+
+			return !state || state.Settled;
+		};
 
 		/*
 		 * The numbers of the climate and the winds of a planet of its envelope (Cells, Warm, Contrast, Lapse), only those not as
@@ -5345,11 +5420,11 @@ Elemenx.Component('Scene', {
 			shells();
 
 			/*
-			 * The streets of the settlements of the cells of the ring (RingStreets) and the silhouettes of their houses
-			 * (RingSilhouettes): with what stands still, made again as they change.
+			 * The streets of the settlements of the cells of the ring (RingStreets), the silhouettes of their houses
+			 * (RingSilhouettes) and the models laid into them (ringInserts): with what stands still, made again as they change.
 			 */
 			var ringStreets = engine.RingStreets ? engine.RingStreets() : {Key: '', Streets: []};
-			var ringHouses = engine.RingSilhouettes ? engine.RingSilhouettes() : [];
+			var ringHouses = (engine.RingSilhouettes ? engine.RingSilhouettes() : []).concat(ringInserts());
 			var ringKey = ringStreets.Key + '#' + ringHouses.map(function (houses) {
 				return houses.Shape + '~' + (library.Revisions ? library.Revisions[houses.Shape] || 0 : 0) + '@' + houses.World.join(',') + ':' + houses.Turn.join(',');
 			}).join('|');
@@ -6006,7 +6081,8 @@ Elemenx.Component('Scene', {
 		function asked (name) {
 			scene.Asked[name] = true;
 
-			if (scene.WasPrepared && !scene.Preparing && engine.Prepare)
+			/* Asked for before (PlantsAhead), on its way: waited for, no veil for it. */
+			if (scene.WasPrepared && !scene.Preparing && engine.Prepare && !(scene.Fetching && scene.Fetching[name]))
 				engine.Prepare(true);
 		}
 
@@ -6048,7 +6124,7 @@ Elemenx.Component('Scene', {
 		 * workers; what is sown is sown again when it comes, an object drawn by it); simple, or a name of no species, the name
 		 * (a species of no plant of the simple style, an aspen: the one it stands for, its Simple, a birch).
 		 */
-		engine.PlantShape = function (name) {
+		engine.PlantShape = function (name, ahead) {
 			var flora;
 			var styled;
 			var plain;
@@ -6071,8 +6147,13 @@ Elemenx.Component('Scene', {
 
 			if (library.Ready(styled)) return styled;
 
-			if (!scene.Asked[styled]) {
+			scene.Fetching = scene.Fetching || {};
+
+			if (!scene.Asked[styled] && !ahead)
 				asked(styled);
+
+			if (!scene.Fetching[styled]) {
+				scene.Fetching[styled] = true;
 
 				library.Load(styled, function (error) {
 					if (error) {
@@ -6086,6 +6167,25 @@ Elemenx.Component('Scene', {
 			}
 
 			return plain;
+		};
+
+		/*
+		 * The plants of the lands of a ground about to come (a location a ship goes down to, SceneLanding), grown before it
+		 * comes: asked for with no veil, as PlantShape(name, true) does. Regression: the plants of a location were asked for
+		 * only once it came, and the scene went behind a veil for them.
+		 */
+		engine.PlantsAhead = function (field) {
+			var registry = self.$Service('SceneBiomes');
+
+			(field && (field.Options && field.Options.Biomes || field.Biomes) || []).forEach(function (entry) {
+				var biome = registry.Get(typeof entry === 'string' ? entry : entry.Biome || entry.Name);
+
+				(biome && biome.Scatter || []).forEach(function (rule) {
+					[].concat(rule.Shapes || []).forEach(function (shape) {
+						engine.PlantShape(shape, true);
+					});
+				});
+			});
 		};
 
 		function modelOf (object, settings) {
@@ -6174,6 +6274,7 @@ Elemenx.Component('Scene', {
 					uMetallic: material.Metallic,
 					uRoughness: material.Roughness,
 					uEmissive: material.Emissive,
+					uEmissiveNight: material.NightGlow ? 1 : 0,
 					uClearcoat: material.Clearcoat || 0,
 					uGlass: material.Alpha === 'BLEND' ? material.Transmission || 0 : 0,
 					uCoatRough: material.CoatRoughness || 0,
@@ -7860,9 +7961,9 @@ Elemenx.Component('Scene', {
 					renderer.Draw(merged ? merged.Mesh : shadowShape(name, list), moved(list, list.Skinned ? gpu.SkinDepth : gpu.ManyDepth, 'Depth'), Object.assign({uViewProjection: matrix, uWind: scene.Gust || 0, uOrigin: originOf(list), uPalette: list.Skinned ? palette(list.Skinned) : undefined, uJointOffset: list.Offset}, movedValues(list)), {Cull: 'none'});
 				});
 
-				var clips = ringClips(function (side) {
+				var clips = Object.assign(ringClips(function (side) {
 					return side.Plane;
-				});
+				}), engine.InsertCut(ground && ground.Field));
 
 				(nodes || []).forEach(function (node) {
 					if (nodeSeen(node, sees))
@@ -7879,7 +7980,7 @@ Elemenx.Component('Scene', {
 
 					if (!cell.Shown || !cell.Map) return;
 
-					values = {uViewProjection: matrix, uTurn: cell.Map.Turn, uMorph: [0, 0], uClip: cell.Clip.concat(new Array(24).fill(0)).slice(0, 24), uClips: Math.min(6, cell.Clip.length / 4)};
+					values = Object.assign({uViewProjection: matrix, uTurn: cell.Map.Turn, uMorph: [0, 0], uClip: cell.Clip.concat(new Array(24).fill(0)).slice(0, 24), uClips: Math.min(6, cell.Clip.length / 4)}, engine.InsertCut(cell.Field));
 
 					one.Nodes.forEach(function (node) {
 						var at = cell.Map.Point(node.Center[0], node.Center[2]);
@@ -8293,9 +8394,13 @@ Elemenx.Component('Scene', {
 				if (scene.Ground)
 					dropGround();
 
-				/* Made before it came (PrefetchGround): its field and the squares the eye needs first. */
+				/*
+				 * Made before it came (PrefetchGround): its field and the squares the eye needs first. Found by its text with none of
+				 * what a field adds to its options (groundText). Regression: the options of a World read once had its lands added,
+				 * and the ground made before never matched.
+				 */
 				var options = site ? null : Object.assign({}, settings, sketch ? {Sketch: sketch} : {}, {Compute: self.Compute || 'auto'});
-				var text = options ? JSON.stringify(options) : '';
+				var text = options ? groundText(options) : '';
 				var ahead = options && scene.Prefetch && scene.Prefetch.Text === text ? scene.Prefetch : null;
 
 				scene.Prefetch = null;
@@ -8328,6 +8433,11 @@ Elemenx.Component('Scene', {
 			}
 
 			scene.Ground.SketchOf = sketch;
+
+			/* The model laid into it (a location of a model of a planet: Insert of SceneLocations), once it has come. */
+			if (!site)
+				insertStep(scene.Ground);
+
 			scene.Ground.SketchVersion = scene.Version;
 
 			/* The waves of the sea, wilder in the rain (in steps of a tenth), made again only when its state changes. */
@@ -8565,6 +8675,20 @@ Elemenx.Component('Scene', {
 
 			ground.Recarved = null;
 
+			/*
+			 * A model laid in: laid again into the new field (insertStep: its floors, its cut as its Edits now leave it), its
+			 * object as it is, the mask of the cut before let go. Regression: the field made again had none of it, the model
+			 * never laid again (Insert kept), nothing more sown under it, the land drawn through its floors.
+			 */
+			if (ground.Insert) {
+				if (ground.Field.Inserted && ground.Field.Inserted.Cut && ground.Field.Inserted.Cut.Texture) {
+					ground.Field.Inserted.Cut.Texture.Destroy();
+					ground.Field.Inserted.Cut.Texture = null;
+				}
+
+				ground.Insert = undefined;
+			}
+
 			ground.Field = terrain.Flat(Object.assign({}, settings, sketch ? {Sketch: sketch} : {}, {Compute: self.Compute || 'auto'}));
 			ground.Sketched = sketched;
 			/* What was dug is of its key too: what stands and grows there is set again. */
@@ -8600,6 +8724,10 @@ Elemenx.Component('Scene', {
 		}
 
 		function dropGround () {
+			/* The model laid into it goes with it (laid again if it comes back: its field keeps its floors). */
+			if (scene.Ground.Insert && scene.Objects[scene.Ground.Insert.ID])
+				self.Remove(scene.Ground.Insert.ID);
+
 			/* Of a location with a ring round it: kept a while among its spares (the cell beside it may be it next). */
 			if (ringSpare(scene.Ground)) {
 				scene.Ground = null;
@@ -8618,6 +8746,507 @@ Elemenx.Component('Scene', {
 				scene.Ground.WaterMesh.Destroy();
 
 			scene.Ground = null;
+		}
+
+		/*
+		 * The model laid into a ground (an item of its sketch of the type insert: Model, Size, Turn, Depth, Points its outline;
+		 * a location of a model of a planet, SceneLocations.Insert), once it has come: an object of the scene of the ground
+		 * (of the ground: Generated) at its own size times Size, turned by Turn, in the middle, sunk into the ground round it
+		 * (its top as high as the lowest of that, over the ground lowered under it by Depth); its field the floors of the model
+		 * where the model is (Height, Walkable, Slope, Normal, the ways over it), the ground elsewhere. ground.Insert: the
+		 * object, null with none.
+		 */
+		function insertStep (ground) {
+			var field = ground.Field;
+			var item;
+
+			if (ground.Insert !== undefined || !field || field.Whole) return;
+
+			item = insertItem(field);
+
+			if (!item) {
+				ground.Insert = null;
+
+				return;
+			}
+
+			if (insertReady(item))
+				ground.Insert = insertOf(ground, item);
+		}
+
+		/* Its object, added after the frame (as the streets of the roads are), while it is still the ground of the scene. */
+		function insertAdd (ground, spec) {
+			view.setTimeout(function () {
+				if (scene.Ground === ground && !scene.Gone && !scene.Objects[spec.ID])
+					self.Add(spec);
+			}, 0);
+		}
+
+		/* Its parts at its size (Size), turned as it stands (piece.Rest), and their box: once a model and size. */
+		var insertParts = {};
+
+		function insertModel (item) {
+			var scale = number(item.Size, 1);
+			var key = item.Model + '@' + scale;
+			var made = insertParts[key];
+			var low = [Infinity, Infinity, Infinity];
+			var high = [-Infinity, -Infinity, -Infinity];
+			var parts;
+
+			if (made)
+				return made;
+
+			parts = library.Make(item.Model).Pieces.map(function (piece) {
+				/* A model of a file turned as it stands in it (Rest); one built is as it is made. */
+				var placed = meshes.Transform(piece.Placed || piece.Geometry, math.Multiply(math.Scaling(scale, scale, scale), piece.Rest || math.Identity()));
+
+				return {Positions: placed.Positions, Normals: placed.Normals, Indices: placed.Indices, Soft: !!piece.Material && piece.Material.Alpha === 'BLEND'};
+			});
+
+			parts.forEach(function (part) {
+				var p = part.Positions;
+				var i;
+
+				for (i = 0; i < p.length; i += 3) {
+					low[0] = Math.min(low[0], p[i]);
+					low[1] = Math.min(low[1], p[i + 1]);
+					low[2] = Math.min(low[2], p[i + 2]);
+					high[0] = Math.max(high[0], p[i]);
+					high[1] = Math.max(high[1], p[i + 1]);
+					high[2] = Math.max(high[2], p[i + 2]);
+				}
+			});
+
+			made = insertParts[key] = {Parts: parts, Low: low, High: high, Middle: [(low[0] + high[0]) / 2, (low[2] + high[2]) / 2]};
+
+			return made;
+		}
+
+		/*
+		 * Where the model of an item stands on a field (height(x, z): its ground as it is): {Base (the height of its lowest
+		 * point), X, Z (where its own origin is), Facing (degrees), Turn (radians)}, the same on the ground of the scene and on
+		 * a cell of the ring. Sunk into the ground round it, its top as high as the lowest of that (the outer sides of its
+		 * cliffs, made to be seen from within, under the ground: on its outline, the points of its item, 8 m out of it, past
+		 * the edge of what is lowered), and over all the ground under it (within its outline, lowered by Depth). Regression:
+		 * its top as high as the highest round it, it stood over the lower ground there, a shell seen from under.
+		 */
+		function insertPlace (item, model, height) {
+			var turn = number(item.Turn, 0) * Math.PI / 180;
+			var c = Math.cos(turn);
+			var s = Math.sin(turn);
+			var points = item.Points || [];
+			var rim = Infinity;
+			var under = -Infinity;
+			var u;
+			var v;
+
+			/* Told by its item (SceneLocations.InsertBase: its top meeting the ground round it, the ground made to meet it). */
+			if (item.Base !== undefined && item.Base !== '')
+				return {Base: number(item.Base, 0), X: -(model.Middle[0] * c + model.Middle[1] * s), Z: -(model.Middle[1] * c - model.Middle[0] * s), Facing: number(item.Turn, 0), Turn: turn};
+
+			function within (x, z) {
+				var inside = false;
+				var i;
+				var j;
+
+				for (i = 0, j = points.length - 1; i < points.length; j = i++) {
+					if (points[i][1] > z !== points[j][1] > z && x < (points[j][0] - points[i][0]) * (z - points[i][1]) / (points[j][1] - points[i][1]) + points[i][0])
+						inside = !inside;
+				}
+
+				return inside;
+			}
+
+			points.forEach(function (point) {
+				var far = Math.hypot(point[0], point[1]) || 1;
+
+				rim = Math.min(rim, height(point[0] * (far + 8) / far, point[1] * (far + 8) / far));
+			});
+
+			for (u = -1; u <= 1; u += 0.05) {
+				for (v = -1; v <= 1; v += 0.05) {
+					var x = u * (model.High[0] - model.Low[0]) / 2;
+					var z = v * (model.High[2] - model.Low[2]) / 2;
+					if (within(x * c + z * s, z * c - x * s))
+						under = Math.max(under, height(x * c + z * s, z * c - x * s));
+				}
+			}
+
+			if (under === -Infinity)
+				under = height(0, 0);
+
+			if (rim === Infinity)
+				rim = under + model.High[1] - model.Low[1];
+
+			return {Base: Math.max(rim - (model.High[1] - model.Low[1]), under + 1), X: -(model.Middle[0] * c + model.Middle[1] * s), Z: -(model.Middle[1] * c - model.Middle[0] * s), Facing: number(item.Turn, 0), Turn: turn};
+		}
+
+		/* The item of a model laid into a field (of its sketch: of the type insert), or null. */
+		function insertItem (field) {
+			var item = null;
+
+			(field && field.Options && field.Options.Sketch && field.Options.Sketch.Layers || []).forEach(function (layer) {
+				(layer.Items || []).forEach(function (one) {
+					if (one.Type === 'insert' && one.Model && !item)
+						item = one;
+				});
+			});
+
+			return item;
+		}
+
+		/*
+		 * Its model asked for: true when it has come. quiet: fetched with no veil (Fetching: a model of a cell of the ring, or of
+		 * the ground about to come, PrefetchGround); the ground of the scene waits for it under a veil (asked) only when it was
+		 * not on its way. Regression: the model of a location beside, seen in the ring, put a veil of 30 s over the scene as
+		 * the ship touched down, and that of the location itself came only as it was entered.
+		 */
+		function insertReady (item, quiet) {
+			if (!library.Has(item.Model))
+				library.Define(item.Model, {URL: item.Model, Fit: false, Merge: true});
+
+			if (library.Ready(item.Model)) return true;
+
+			scene.Fetching = scene.Fetching || {};
+
+			if (!quiet && !scene.Asked[item.Model])
+				asked(item.Model);
+
+			if (!scene.Fetching[item.Model]) {
+				scene.Fetching[item.Model] = true;
+
+				library.Load(item.Model, function (error) {
+					if (error)
+						scene.Broken[item.Model] = true;
+
+					scene.Version++;
+				});
+			}
+
+			return false;
+		}
+
+		/*
+		 * Where the land is left out under a model laid in (engine.InsertCut): {X, Z, Half, Side, Data, Top} a square of bytes round
+		 * the middle of its outline, 255 within the outline (and 3 m past it) where the model (a floor or a wall) is over the ground
+		 * under it (its Ground grid, item.Data) by more than 0.2 m, grown a texel; null of no grid. Where the ground is over
+		 * the model (a roof of no top) or the model has none (a hole), the land is drawn. Top: the height of the top of the model
+		 * at each texel it covers the land at, NaN at the others. model, place: as insertOf has them.
+		 */
+		function insertCut (item, model, place) {
+			/* Its grid as its Edits leave it (raise, lower, smooth); hide and show of them below. */
+			var edited = item.Data && item.Data.Heights ? terrain.InsertEdited(item.Data, item.Edits) : null;
+			var grid = edited ? edited.Heights : item.Data;
+			var points = item.Points || [];
+			var geometry = self.$Service('Geometry');
+			var half = 0;
+			var side;
+			var cell;
+			var tops;
+			var centres;
+			var inside;
+			var data;
+			var row;
+			var column;
+			var c = Math.cos(place.Turn);
+			var s = Math.sin(place.Turn);
+
+			if (!grid || !grid.length || points.length < 3) return null;
+
+			points.forEach(function (point) {
+				half = Math.max(half, Math.abs(point[0]) + 5, Math.abs(point[1]) + 5);
+			});
+
+			side = Math.min(1024, Math.ceil(half * 2 / 0.6));
+			cell = half * 2 / side;
+			tops = new Float32Array(side * side).fill(-Infinity);
+			centres = new Float32Array(side * side).fill(-Infinity);
+			inside = new Uint8Array(side * side);
+			data = new Uint8Array(side * side);
+
+			/*
+			 * The highest of a triangle at the middles of the texels under it (Top: what grows stands on it, eased between them;
+			 * the highest of a texel is over its middle where it slopes). A wall (no area seen from over it) has none.
+			 */
+			function centred (a, b, e) {
+				var area = (b[0] - a[0]) * (e[2] - a[2]) - (e[0] - a[0]) * (b[2] - a[2]);
+				var i0;
+				var i1;
+				var j0;
+				var j1;
+				var i;
+				var j;
+
+				if (Math.abs(area) < 1e-6) return;
+
+				i0 = Math.max(0, Math.floor((Math.min(a[0], b[0], e[0]) + half) / cell - 0.5));
+				i1 = Math.min(side - 1, Math.ceil((Math.max(a[0], b[0], e[0]) + half) / cell - 0.5));
+				j0 = Math.max(0, Math.floor((Math.min(a[2], b[2], e[2]) + half) / cell - 0.5));
+				j1 = Math.min(side - 1, Math.ceil((Math.max(a[2], b[2], e[2]) + half) / cell - 0.5));
+
+				for (j = j0; j <= j1; j++) {
+					for (i = i0; i <= i1; i++) {
+						var x = (i + 0.5) * cell - half;
+						var z = (j + 0.5) * cell - half;
+						var wb = ((x - a[0]) * (e[2] - a[2]) - (e[0] - a[0]) * (z - a[2])) / area;
+						var we = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / area;
+						var y = a[1] + (b[1] - a[1]) * wb + (e[1] - a[1]) * we;
+						if (wb >= -1e-4 && we >= -1e-4 && wb + we <= 1 + 1e-4 && y > centres[j * side + i])
+							centres[j * side + i] = y;
+					}
+				}
+			}
+
+			/* The highest of the model over each texel (of the scene: Base at its lowest point), a point of it every half texel. */
+			model.Parts.forEach(function (part) {
+				var p = part.Positions;
+				var indices = part.Indices && part.Indices.length ? part.Indices : null;
+				var count = indices ? indices.length / 3 : p.length / 9;
+				var t;
+
+				for (t = 0; t < count; t++) {
+					var corners = [0, 1, 2].map(function (k) {
+						var at = indices ? indices[t * 3 + k] : t * 3 + k;
+						var dx = p[at * 3] - model.Middle[0];
+						var dz = p[at * 3 + 2] - model.Middle[1];
+
+						/* Of the model into the ground: local turned back. */
+						return [dx * c + dz * s, place.Base + p[at * 3 + 1] - model.Low[1], dz * c - dx * s];
+					});
+					var a = corners[0];
+					var b = corners[1];
+					var e = corners[2];
+					var normal = [(b[1] - a[1]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[1] - a[1]), (b[2] - a[2]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[2] - a[2]), (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0])];
+					var size = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+					var steps;
+					var u;
+					var v;
+
+					/* Walls too: the land behind a steep wall was seen through it (stripes on the walls of Blood Gulch). */
+					if (!size) continue;
+
+					steps = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]) + Math.abs(b[2] - a[2]), Math.abs(e[0] - a[0]) + Math.abs(e[2] - a[2]), Math.abs(e[0] - b[0]) + Math.abs(e[2] - b[2])) / (cell * 0.5)));
+
+					for (u = 0; u <= steps; u++) {
+						for (v = 0; v <= steps - u; v++) {
+							var w = steps - u - v;
+							var i = Math.floor(((a[0] * w + b[0] * u + e[0] * v) / steps + half) / cell);
+							var j = Math.floor(((a[2] * w + b[2] * u + e[2] * v) / steps + half) / cell);
+							var y = (a[1] * w + b[1] * u + e[1] * v) / steps;
+							if (i >= 0 && j >= 0 && i < side && j < side && y > tops[j * side + i])
+								tops[j * side + i] = y;
+						}
+					}
+
+					centred(a, b, e);
+				}
+			});
+
+			/* Within the outline, row by row (where its sides cross the row, odd and even). */
+			for (row = 0; row < side; row++) {
+				var z = (row + 0.5) * cell - half;
+				var crossings = [];
+				var k;
+
+				for (k = 0; k < points.length; k++) {
+					var from = points[k];
+					var to = points[(k + 1) % points.length];
+					if ((from[1] > z) !== (to[1] > z))
+						crossings.push(from[0] + (z - from[1]) / (to[1] - from[1]) * (to[0] - from[0]));
+				}
+
+				crossings.sort(function (one, other) {
+					return one - other;
+				});
+
+				for (k = 0; k + 1 < crossings.length; k += 2) {
+					for (column = Math.max(0, Math.ceil((crossings[k] + half) / cell - 0.5)); column < side && (column + 0.5) * cell - half <= crossings[k + 1]; column++)
+						inside[row * side + column] = 1;
+				}
+			}
+
+			/*
+			 * And 3 m past it (the ground there still that of its grid): where its rim stands a little over the outline, the land
+			 * met it in slivers along the crest. Grown along the rows, then along the columns.
+			 */
+			[1, side].forEach(function (step) {
+				var was = new Uint8Array(inside);
+				var reach = Math.ceil(3 / cell);
+				var index;
+				var d;
+
+				for (index = 0; index < side * side; index++) {
+					if (!was[index]) continue;
+
+					for (d = -reach; d <= reach; d++) {
+						var other = index + d * step;
+						if (other >= 0 && other < side * side && (step === side || Math.floor(other / side) === Math.floor(index / side)))
+							inside[other] = 1;
+					}
+				}
+			});
+
+			for (row = 0; row < side; row++) {
+				for (column = 0; column < side; column++) {
+					var index = row * side + column;
+					var under;
+
+					if (!inside[index] || tops[index] === -Infinity) continue;
+
+					under = geometry.Grid(grid, item.Data.Side || item.Side, item.Data.Radius || item.GridRadius, (column + 0.5) * cell - half, (row + 0.5) * cell - half);
+
+					if (under.Inside && tops[index] > under.Value + 0.2)
+						data[index] = 255;
+				}
+			}
+
+			/* What is hidden and shown by hand (hide, show of its Edits), past what the model gives. */
+			if ((item.Edits || []).some(function (edit) {
+				return edit.Mode === 'hide' || edit.Mode === 'show';
+			}))
+				for (row = 0; row < side; row++) {
+					for (column = 0; column < side; column++) {
+						var hidden = terrain.Hidden(item.Edits, (column + 0.5) * cell - half, (row + 0.5) * cell - half);
+						if (hidden !== -1)
+							data[row * side + column] = hidden ? 255 : 0;
+					}
+				}
+
+			/* The top of the model where it covers the land (Top: what grows there stands on it, SceneSower.Surfaced), NaN elsewhere. */
+			var top = new Float32Array(side * side);
+
+			for (row = 0; row < side * side; row++)
+				top[row] = !data[row] ? NaN : centres[row] > -Infinity ? centres[row] : tops[row];
+
+			/* Grown a texel within the outline: the land by the foot of a floor is not seen through its seam. */
+			var grown = new Uint8Array(data);
+
+			for (row = 1; row < side - 1; row++) {
+				for (column = 1; column < side - 1; column++) {
+					if (data[row * side + column] || !inside[row * side + column]) continue;
+
+					if (data[row * side + column - 1] || data[row * side + column + 1] || data[(row - 1) * side + column] || data[(row + 1) * side + column])
+						grown[row * side + column] = 255;
+				}
+			}
+
+			return {X: 0, Z: 0, Half: half, Side: side, Data: grown, Top: top};
+		}
+
+		function insertOf (ground, item) {
+			var field = ground.Field;
+			var made = field.Inserted;
+			var id = (ground.ID || 'ground') + '-insert';
+			var model;
+			var place;
+			var plain;
+			var floors;
+			var c;
+			var s;
+
+			/* A field laid before (a cell of the ring taken as the ground): its model again, its floors as they are. */
+			if (made) {
+				insertAdd(ground, Object.assign({}, made.Spec, {ID: id, Parent: ground.ID || '', Values: Object.assign({}, made.Spec.Values, {Generated: ground.ID || ''})}));
+
+				return {ID: id, Base: made.Base};
+			}
+
+			model = insertModel(item);
+			plain = {Height: field.Height, Walkable: field.Walkable, Slope: field.Slope, Normal: field.Normal};
+			place = insertPlace(item, model, function (x, z) {
+				return plain.Height.call(field, x, z);
+			});
+			floors = terrain.FromModel(model.Parts, {});
+			c = Math.cos(place.Turn);
+			s = Math.sin(place.Turn);
+
+			/* A point of the ground in the model ([x, z] of its own), as a Facing turns: x to (cos, -sin), z to (sin, cos). */
+			function local (x, z) {
+				return [x * c - z * s + model.Middle[0], x * s + z * c + model.Middle[1]];
+			}
+
+			function inside (at) {
+				return at[0] >= model.Low[0] && at[0] <= model.High[0] && at[1] >= model.Low[2] && at[1] <= model.High[2];
+			}
+
+			/* Its floor at a point, or null: of the model (its floors are of their height over its lowest point). */
+			function floorOf (x, z, y) {
+				var at = local(x, z);
+				var hint = y === undefined ? undefined : y - place.Base;
+				if (!inside(at) || !floors.Stands(at[0], at[1], hint)) return null;
+
+				return place.Base + floors.Height(at[0], at[1], hint);
+			}
+
+			field.Height = function (x, z, y) {
+				var found = floorOf(x, z, y);
+
+				return found === null ? plain.Height.apply(field, arguments) : found;
+			};
+
+			field.Walkable = function (x, z, rules) {
+				var at = local(x, z);
+				if (inside(at))
+					return floors.Walkable(at[0], at[1]) && field.Slope(x, z) <= (rules && rules.MaxSlope !== undefined ? rules.MaxSlope : 0.45);
+
+				return plain.Walkable.apply(field, arguments);
+			};
+
+			field.Slope = function (x, z) {
+				if (floorOf(x, z) === null)
+					return plain.Slope.apply(field, arguments);
+
+				return 1 - field.Normal(x, z)[1];
+			};
+
+			field.Normal = function (x, z) {
+				var here = floorOf(x, z);
+				var e = 0.5;
+
+				if (here === null)
+					return plain.Normal.apply(field, arguments);
+
+				return vectors.Normalize([field.Height(x - e, z, here + 1) - field.Height(x + e, z, here + 1), 2 * e, field.Height(x, z - e, here + 1) - field.Height(x, z + e, here + 1)]);
+			};
+
+			/* The model: its middle at the middle of the ground, its lowest point at Base; of the ground (its size in metres); the land left out under it (Cut). */
+			field.Inserted = {Base: place.Base, Cut: insertCut(item, model, place), Spec: {ID: id, Kind: '', Parent: ground.ID || '', Values: {X: place.X, Y: place.Z, Facing: place.Facing, Model: item.Model, Generated: ground.ID || ''}, Traits: {Model: {Shape: item.Model, Size: number(item.Size, 1)}, Insert: {Y: place.Base - model.Low[1]}}}};
+
+			insertAdd(ground, field.Inserted.Spec);
+
+			return {ID: id, Base: place.Base};
+		}
+
+		/*
+		 * The models laid into the cells of the ring (insertItem of each), drawn turned into the frame of the scene by their Map
+		 * as what stands still: [{ID, Shape, World, Turn, Size}], each where it stands on its cell (insertPlace of its field).
+		 * Regression: a location of a model beside was a hole of its ground lowered, rocks round it.
+		 */
+		function ringInserts () {
+			var ring = scene.Ring;
+			var drawn = [];
+
+			(ring && ring.Drawn || []).forEach(function (one) {
+				var cell = one.Cell;
+				var item = cell.Shown && cell.Map ? insertItem(cell.Field) : null;
+				var at;
+
+				if (!item || !insertReady(item, true)) return;
+
+				if (!cell.InsertPlace || cell.InsertPlace.Item !== item) {
+					var model = insertModel(item);
+
+					cell.InsertPlace = {Item: item, Model: model, Place: insertPlace(item, model, function (x, z) {
+						return cell.Field.Height(x, z);
+					})};
+				}
+
+				at = cell.Map.Point(cell.InsertPlace.Place.X, cell.InsertPlace.Place.Z);
+
+				drawn.push({ID: 'ring-insert:' + cell.Cell, Shape: item.Model, World: [at[0], cell.InsertPlace.Place.Base - cell.InsertPlace.Model.Low[1], at[1]], Turn: math.Rotation([0, 1, 0], cell.Map.Turn + cell.InsertPlace.Place.Turn), Values: {}, Size: number(item.Size, 1)});
+			});
+
+			return drawn;
 		}
 
 		/* A location is a model of a file, at its own size: true when it has come. */
@@ -8883,6 +9512,15 @@ Elemenx.Component('Scene', {
 
 			if (trait(object, 'Road') || trait(object, 'Barrier') || trait(object, 'Pipe')) {
 				object.World = [0, 0, 0];
+				object.Position = object.World;
+				object.Relative = [0, 0, 0];
+
+				return;
+			}
+
+			/* The model laid into a ground (insertOf): as high as it was laid. */
+			if (trait(object, 'Insert')) {
+				object.World = [number(object.Values.X, 0), number(trait(object, 'Insert').Y, 0), number(object.Values.Y, 0)];
 				object.Position = object.World;
 				object.Relative = [0, 0, 0];
 
@@ -9534,8 +10172,9 @@ Elemenx.Component('Scene', {
 			if (focus && focus.World && keys.Follow !== false)
 				ground.Target = scene.Hero === focus.ID ? [focus.World[0], ground.Target[1], focus.World[2]] : vectors.Lerp(ground.Target, focus.World, 1 - Math.exp(-elapsed * 6));
 
-			ground.Target[0] = Math.max(-field.Size / 2, Math.min(field.Size / 2, ground.Target[0]));
-			ground.Target[2] = Math.max(-field.Size / 2, Math.min(field.Size / 2, ground.Target[2]));
+			/* Within its ground (Bound: a place of a planet goes on past its edge, the cells round it). */
+			ground.Target[0] = Math.max(-groundBound(field), Math.min(groundBound(field), ground.Target[0]));
+			ground.Target[2] = Math.max(-groundBound(field), Math.min(groundBound(field), ground.Target[2]));
 
 			ground.Target[1] = scene.Hero && focus ? ground.Target[1] + (focus.World[1] + focus.Size * 0.8 - ground.Target[1]) * (1 - Math.exp(-elapsed * 8)) : ground.Held && !focus ? ground.Target[1] : Math.max(0, field.Height(ground.Target[0], ground.Target[2]));
 			scene.Distance += (scene.Wanted - scene.Distance) * (1 - Math.exp(-elapsed * 9));
@@ -9956,6 +10595,34 @@ Elemenx.Component('Scene', {
 		 * The squares of the ground in view, the finer the nearer the eye; each made once, a few a frame. given: a ground of
 		 * the ring round a location (engine.Ring), at: the eye in its own frame, until: no square asked past that time (-1: none).
 		 */
+		/* How far from the middle of a field it is ground: its Bound, half its Size for one of none. */
+		function groundBound (field) {
+			return field.Bound === undefined ? field.Size / 2 : field.Bound;
+		}
+
+		/*
+		 * How far the grid of a square (32 cells across) of a field is from the ground it stands for, in metres: the ground at
+		 * points between its corners against what the grid makes of them there, the most of nine. Level ground: nothing; a
+		 * ridge, a cliff, a cut: much.
+		 */
+		function groundError (field, x, z, size) {
+			var cell = size / 32;
+			var most = 0;
+			var i;
+
+			for (i = 0; i < 9; i++) {
+				var gx = Math.floor((i % 3 + 0.5) / 3 * 32);
+				var gz = Math.floor((Math.floor(i / 3) + 0.5) / 3 * 32);
+				var x0 = x - size / 2 + gx * cell;
+				var z0 = z - size / 2 + gz * cell;
+				var grid = (field.Height(x0, z0) + field.Height(x0 + cell, z0) + field.Height(x0, z0 + cell) + field.Height(x0 + cell, z0 + cell)) / 4;
+
+				most = Math.max(most, Math.abs(field.Height(x0 + cell / 2, z0 + cell / 2) - grid));
+			}
+
+			return most;
+		}
+
 		function groundPatches (given, at, until) {
 			var ground = given || scene.Ground;
 			var eye = at || scene.Eye;
@@ -9989,27 +10656,8 @@ Elemenx.Component('Scene', {
 				return x.toFixed(3) + ':' + z.toFixed(3) + ':' + level;
 			}
 
-			/*
-			 * How far the grid of a square (32 cells across) is from the ground it stands for, in metres: the ground at points
-			 * between its corners against what the grid makes of them there, the most of nine. Level ground: nothing; a ridge,
-			 * a cliff, a cut: much.
-			 */
 			function errorOf (x, z, size) {
-				var cell = size / 32;
-				var most = 0;
-				var i;
-
-				for (i = 0; i < 9; i++) {
-					var gx = Math.floor((i % 3 + 0.5) / 3 * 32);
-					var gz = Math.floor((Math.floor(i / 3) + 0.5) / 3 * 32);
-					var x0 = x - size / 2 + gx * cell;
-					var z0 = z - size / 2 + gz * cell;
-					var grid = (field.Height(x0, z0) + field.Height(x0 + cell, z0) + field.Height(x0, z0 + cell) + field.Height(x0 + cell, z0 + cell)) / 4;
-
-					most = Math.max(most, Math.abs(field.Height(x0 + cell / 2, z0 + cell / 2) - grid));
-				}
-
-				return most;
+				return groundError(field, x, z, size);
 			}
 
 			/* The first square at once, the others of noise by a worker; each knows the height of its middle. */
@@ -10172,10 +10820,24 @@ Elemenx.Component('Scene', {
 			if (until === -1)
 				missing = [];
 
-			missing.some(function (one) {
+			/*
+			 * Those made before it came (PrefetchGround) first, as many as the time lets, whatever the workers have to do: they
+			 * need none. Regression: behind a full queue of the workers one a frame was taken, half a minute of a veil for them.
+			 */
+			function inHand (one) {
+				return !!(ground.Prefetched && !field.Roads && ground.Prefetched[keyOf(one.X, one.Z, one.Level)]);
+			}
+
+			missing = missing.filter(inHand).concat(missing.filter(function (one) {
+				return !inHand(one);
+			}));
+
+			missing.some(function (one, index) {
+				var next = missing[index + 1];
+
 				build(one.X, one.Z, one.Size, one.Level, one.Near);
 
-				return window.performance.now() - building > 4 || until && window.performance.now() > until || field.Options && terrain.Work().Waiting() > 8;
+				return window.performance.now() - building > 4 || until && window.performance.now() > until || !!next && !inHand(next) && field.Options && terrain.Work().Waiting() > 8;
 			});
 
 			return wanted;
@@ -10184,43 +10846,90 @@ Elemenx.Component('Scene', {
 		/*
 		 * A ground about to come (a location beside, SceneLanding): its field made now and the squares an eye at a point of it
 		 * needs, made by the workers, kept for it (scene.Prefetch): when it comes, they are there at once. world: its World;
-		 * eye: [x, y, z] on it.
+		 * eye: [x, y, z] on it; owner: the ID of the object of the ground it will be (its roads of its World are objects
+		 * named by it, made as the scene makes them: the roads over it as they will be). Regression: the ground of a location
+		 * landed on was made only once there, its roads of the objects of the scene, none before it came.
 		 */
-		engine.PrefetchGround = function (world, eye) {
+		engine.PrefetchGround = function (world, eye, owner) {
 			var made = self.$Service('SceneWorld').Make(world);
 			var settings;
 			var sketch;
 			var options;
 			var text;
 			var ahead;
+			var things;
+			var roadsAhead;
+			var laid;
 
 			if (!made.Ground || !renderer) return;
 
-			settings = Object.assign({}, made.Ground);
-			sketch = settings.Sketch || null;
+			/* The model laid into it (a location of a model) fetched on the way down too, with no veil: there when it comes. */
+			laid = insertItem({Options: {Sketch: made.Ground.Sketch}});
 
-			delete settings.Sketch;
+			if (laid)
+				insertReady(laid, true);
 
-			if (engine.RoadsSketch)
-				sketch = engine.RoadsSketch(settings, sketch);
-
-			if (settings.Footings && engine.FootingsSketch)
-				sketch = engine.FootingsSketch(settings, sketch);
-
-			options = Object.assign({}, settings, sketch ? {Sketch: sketch} : {}, {Compute: self.Compute || 'auto'});
-			text = JSON.stringify(options);
 			ahead = scene.Prefetch;
 
-			if (!ahead || ahead.Text !== text)
-				ahead = scene.Prefetch = {Text: text, Field: terrain.Flat(options), Pieces: {}, Asked: {}};
+			/* The same World for the same ground again (asked each second on the way down): as it was made, more squares asked. */
+			if (!ahead || ahead.World !== world || ahead.Owner !== owner) {
+				settings = Object.assign({}, made.Ground);
+				sketch = settings.Sketch || null;
+
+				delete settings.Sketch;
+
+				if (owner !== undefined && engine.RoadsAhead) {
+					things = made.Things.map(function (thing) {
+						var canon = engine.Canonical(Object.assign({}, thing.Values, {Kind: thing.Kind}), null, true);
+
+						return make({ID: owner + '-' + thing.ID, Kind: thing.Kind, Parent: '', Values: Object.assign({}, canon.Values, {Generated: owner}), Traits: canon.Traits, Parts: []});
+					});
+					roadsAhead = engine.RoadsAhead(settings, sketch, things);
+
+					/* Its roads still made in a worker: asked again later. */
+					if (!roadsAhead) return;
+
+					sketch = roadsAhead.Sketch;
+
+					if (roadsAhead.Carves.length)
+						settings.Carves = (settings.Carves || []).concat(roadsAhead.Carves);
+				}
+				else if (engine.RoadsSketch) {
+					sketch = engine.RoadsSketch(settings, sketch);
+				}
+
+				if (settings.Footings && engine.FootingsSketch)
+					sketch = engine.FootingsSketch(settings, sketch);
+
+				options = Object.assign({}, settings, sketch ? {Sketch: sketch} : {}, {Compute: self.Compute || 'auto'});
+				text = groundText(options);
+
+				if (!ahead || ahead.Text !== text)
+					ahead = scene.Prefetch = {Text: text, Field: terrain.Flat(options), Options: options, Pieces: {}, Asked: {}};
+
+				ahead.World = world;
+				ahead.Owner = owner;
+			}
+
+			options = ahead.Options;
 
 			if (ahead.Field.Whole) return;
 
-			/* As groundPatches goes down to the eye: each square near enough asks for its four parts. */
+			/*
+			 * As groundPatches goes down to the eye: each square it would split there (near it, or its grid seen off the ground
+			 * by more than a pixel and a half) asks for its four parts. Regression: asked only within a size and a half of the
+			 * eye, down to a level of 6, a third of the squares it wanted were made before it came.
+			 */
+			var focal = renderer.Height / Math.max(1, renderer.Ratio || 1) / (2 * Math.tan((scene.Camera.Fov || 45) * Math.PI / 360));
+
 			(function visit (x, z, size, level) {
 				var half = size / 2;
-				var near = vectors.Distance(eye, [x, Math.max(0, ahead.Field.Height(x, z)), z]);
-				if (level >= 6 || near >= size * 1.4) return;
+				var top = Math.max(0, ahead.Field.Height(x, z));
+				var near = vectors.Distance(eye, [Math.max(x - half, Math.min(x + half, eye[0])), top, Math.max(z - half, Math.min(z + half, eye[2]))]);
+
+				if (level >= 8) return;
+
+				if (!(near < size * 0.35 && level < 6) && !(near < size * 4 && groundError(ahead.Field, x, z, size) / Math.max(near, 1) * focal > 1.5)) return;
 
 				[[x - half / 2, z - half / 2], [x + half / 2, z - half / 2], [x - half / 2, z + half / 2], [x + half / 2, z + half / 2]].forEach(function (part) {
 					var key = part[0].toFixed(3) + ':' + part[1].toFixed(3) + ':' + (level + 1);
@@ -12186,8 +12895,8 @@ Elemenx.Component('Scene', {
 			if (!renderer.Ready(program) && program.Behind && renderer.Ready(gpu.LandOf(null, null)))
 				program = gpu.LandOf(null, null);
 
-			/* What grows on it far off, laid over it past the plants sown near the eye (canopyLaid). */
-			Object.assign(land, engine.CanopyValues());
+			/* What grows on it far off, laid over it past the plants sown near the eye (canopyLaid); left out under a model laid in. */
+			Object.assign(land, engine.CanopyValues(), engine.InsertCut(field));
 
 			/* Its own frame; within its outline on each side whose cell of the ring is drawn (else its margin past it). */
 			land.uTurn = 0;
@@ -12265,6 +12974,8 @@ Elemenx.Component('Scene', {
 				values.uTurn = cell.Map.Turn;
 				values.uClip = cell.Clip.concat(new Array(24).fill(0)).slice(0, 24);
 				values.uClips = Math.min(6, cell.Clip.length / 4);
+
+				Object.assign(values, engine.InsertCut(cell.Field));
 
 				if (tiles) {
 					values.uLandColor = tiles.Color;
@@ -19300,6 +20011,9 @@ Elemenx.Component('Scene', {
 				'uniform float uRoughness;',
 				'uniform float uScreenMirror;',
 				'uniform vec3 uEmissive;',
+				/* uEmissiveNight 1: its own glow lit by night (a window), dim by day as uNightGlow says (0 day, 1 night). */
+				'uniform float uEmissiveNight;',
+				'uniform float uNightGlow;',
 				'uniform float uClearcoat;',
 				'uniform float uWet;',
 				'uniform float uSnowed;',
@@ -19444,7 +20158,7 @@ Elemenx.Component('Scene', {
 				'	vec4 surface = texture(uMetalMap, vUV);',
 				'	float ownRough = uRoughness * surface.g;',
 				'	float ownMetal = uMetallic * surface.b;',
-				'	vec3 ownGlow = uEmissive * texture(uEmissiveMap, vUV).rgb;',
+				'	vec3 ownGlow = uEmissive * texture(uEmissiveMap, vUV).rgb * mix(1.0, 0.03 + 0.97 * uNightGlow, uEmissiveNight);',
 				'	ownGlow += uDissolveColor * weather_dissolve(vWorld, albedo) * 3.0;',
 				'	blueprintSurface(vWorld, n, vUV, albedo, base.a, ownRough, ownMetal, ownGlow, n);',
 				/* The leaves of a tree of a file are what is green of its textures: they turn, thin out to bare branches, blossom. */
@@ -19849,6 +20563,11 @@ Elemenx.Component('Scene', {
 				'	vec3 v = normalize(uCamera - vWorld);',
 				'	vec3 color = pow(min(vColor, vec3(1.0)), vec3(2.2));',
 				/*
+				 * What glows (a colour over 1: a lit window, a lamp) is glass, dark of itself: by day it shows little of its light.
+				 * Regression: the lit windows of a town were white by day, lit by the sun as a wall and glowing as by night.
+				 */
+				'	if (max(vColor.r, max(vColor.g, vColor.b)) > 1.0) color *= 0.08;',
+				/*
 				 * The leaves of a plant are what is green of it: in autumn they turn, each tree to a color of its own; they thin
 				 * out to bare branches as the year goes cold, and come back in spring with the flowers of some trees.
 				 */
@@ -19871,7 +20590,7 @@ Elemenx.Component('Scene', {
 				/* What it mirrors (MirrorCode): a little where it shines, as water where it is wet and looks up. */
 				'	float wetness = vWet.x > 0.5 ? clamp(vWet.x - 1.0, 0.0, 1.0) : uWet;',
 				'	float sleek = max(uShine > 20.0 ? 0.45 : 0.1, wetness * 0.9 * smoothstep(0.55, 0.95, normalize(vNormal).y));',
-				'	outColor = vec4(pow(color * light + hot * hot * 4.0 * (0.12 + 0.88 * uNightGlow), vec3(1.0 / 2.2)), uMoving > 0.5 ? 0.45 - sleek * 0.3 * 0.4 : 1.0 - sleek * 0.3 * 0.45);',
+				'	outColor = vec4(pow(color * light + hot * hot * 4.0 * (0.03 + 0.97 * uNightGlow), vec3(1.0 / 2.2)), uMoving > 0.5 ? 0.45 - sleek * 0.3 * 0.4 : 1.0 - sleek * 0.3 * 0.45);',
 				'}'
 			].join('\n'),
 

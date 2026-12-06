@@ -696,6 +696,44 @@ describe('Contract: ScenePlanet, a planet as one continuous function of a direct
 	});
 
 	/*
+	 * Where its ground is steep, few settle (Slope of blueprints/planet/settle): its settlements on ground flatter than those
+	 * of a graph that does not ask. Regression: towns on hillsides of 40%, their ground cut into steps.
+	 */
+	it('settles flatter ground first, of the slope of its graph of places to live', function () {
+		var options = {Seed: 'terra', Ocean: 0.62, Radius: 6371};
+		var planet = planets.Planet(options);
+		var graph = JSON.parse(JSON.stringify(Elemenx.Resources('Blueprints', 'ElemenxGraphics/planet/settle')));
+		var formula = graph.blocks.filter(function (block) {
+			return block.type === 'Formula';
+		})[0];
+
+		function slope (p) {
+			var east = Math.abs(p[1]) > 0.99 ? [1, 0, 0] : planets.Unit([p[2], 0, -p[0]]);
+			var north = [p[1] * east[2] - p[2] * east[1], p[2] * east[0] - p[0] * east[2], p[0] * east[1] - p[1] * east[0]];
+			var step = 0.4 / 6371;
+			var here = planet.Elevation(p, 0.2);
+
+			return Math.hypot(planet.Elevation(planets.Unit([p[0] + east[0] * step, p[1] + east[1] * step, p[2] + east[2] * step]), 0.2) - here, planet.Elevation(planets.Unit([p[0] + north[0] * step, p[1] + north[1] * step, p[2] + north[2] * step]), 0.2) - here) / 400;
+		}
+
+		function mean (towns) {
+			return towns.reduce(function (sum, town) {
+				return sum + slope(town.Point);
+			}, 0) / towns.length;
+		}
+
+		expect(formula.properties[0].value).toContain('Slope');
+
+		formula.properties[0].value = formula.properties[0].value.replace(' * (0.1 + 0.9 * saturate(1 - (Slope - 0.06) / 0.24))', '');
+
+		var flat = planets.Settlements(options, 3000).Settlements;
+		var any = planets.Settlements(Object.assign({}, options, {SettleGraph: graph}), 3000).Settlements;
+
+		expect(flat.length).toBeGreaterThan(20);
+		expect(mean(flat)).toBeLessThan(mean(any) * 0.8);
+	});
+
+	/*
 	 * Its settlements: where people would live on its land, a few cities, more towns, many villages, each apart from the
 	 * others by its size; their lights at night a spot round each on the faces of its globe, none far from them.
 	 */

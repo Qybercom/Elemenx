@@ -38,10 +38,26 @@ Elemenx.Trait('SceneRoadNetwork', {
 
 		/* The streets of the settlements of a sketch as specs of roads; they come of the sketch alone, so the same sketch gives the same ones. */
 		function streetsOf (sketch) {
-			var items = [];
-			var made = [];
+			var made;
 
 			if (state.StreetsOf === sketch) return state.Streets;
+
+			made = streetsMade(sketch);
+			state.StreetsOf = sketch;
+			state.Streets = made;
+			state.StreetIDs = {};
+
+			made.forEach(function (street) {
+				state.StreetIDs[street.ID] = true;
+			});
+
+			return made;
+		}
+
+		/* The same, of the sketch alone: the network of the scene as it was. */
+		function streetsMade (sketch) {
+			var items = [];
+			var made = [];
 
 			(sketch && sketch.Layers || []).forEach(function (layer) {
 				if (layer.Visible !== false && layer.Visible !== 'false')
@@ -57,14 +73,6 @@ Elemenx.Trait('SceneRoadNetwork', {
 					if (street.Points && street.Points.length > 1)
 						made.push({ID: 'street-' + item.ID + '-' + index, Type: street.Road || streetTypes[item.Kind] || 'street', Width: Number(street.Width) || 0, Points: street.Points, Closed: !!street.Closed});
 				});
-			});
-
-			state.StreetsOf = sketch;
-			state.Streets = made;
-			state.StreetIDs = {};
-
-			made.forEach(function (street) {
-				state.StreetIDs[street.ID] = true;
 			});
 
 			return made;
@@ -96,20 +104,20 @@ Elemenx.Trait('SceneRoadNetwork', {
 			}, 0);
 		}
 
-		function objects () {
-			return (scene.Order || []).filter(function (object) {
+		function objects (list) {
+			return (list || scene.Order || []).filter(function (object) {
 				return object.Traits && object.Traits.Road && (object.Traits.Road.Points || []).length > 1 && !state.StreetIDs[object.ID] && !state.RampIDs[object.ID];
 			});
 		}
 
-		function junctions () {
-			return (scene.Order || []).filter(function (object) {
+		function junctions (list) {
+			return (list || scene.Order || []).filter(function (object) {
 				return object.Traits && object.Traits.Junction;
 			});
 		}
 
-		function barriers () {
-			return (scene.Order || []).filter(function (object) {
+		function barriers (list) {
+			return (list || scene.Order || []).filter(function (object) {
 				return object.Traits && object.Traits.Barrier && (object.Traits.Barrier.Road || (object.Traits.Barrier.Points || []).length > 1);
 			});
 		}
@@ -127,20 +135,11 @@ Elemenx.Trait('SceneRoadNetwork', {
 			return {ID: object.ID, Type: given.Type, Points: given.Points, Closed: given.Closed === true || given.Closed === 'true', Width: given.Width, Height: given.Height, Bridges: given.Bridges, Tunnels: given.Tunnels, Structures: given.Structures, Clear: given.Clear, Cover: given.Cover, Shortest: given.Shortest, Follow: given.Follow, Grade: given.Grade, Elevated: given.Elevated, Viaducts: given.Viaducts, Bank: given.Bank, Barriers: given.Barriers, Along: given.Along, Marks: given.Marks, Straight: given.Straight, Segments: given.Segments, Radii: given.Radii};
 		}
 
-		/* The network again: the roads, their junctions, a model of each road, and the layer of the sketch under them. */
-		function make (found, settings, sketch, key, streets) {
-			var options = sketch ? Object.assign({}, settings, {Sketch: sketch}) : settings;
-			var field = terrain.Flat(options);
-			var ground = function (x, z) {
-				return Math.max(0, field.Height(x, z));
-			};
-			/* The ground as it is, under the sea too: the roads find the water they cross (a bridge over it). */
-			var level = function (x, z) {
-				return field.Height(x, z);
-			};
-			var pool = roads.Work();
-			var fences = barriers();
-			var network = roads.Network(found.map(function (object) {
+		/* The specs of the roads of the objects of list (else of the scene) as Network takes them, with their barriers, then the streets. */
+		function specsOf (found, list, streets) {
+			var fences = barriers(list);
+
+			return found.map(function (object) {
 				var made = spec(object);
 
 				made.Barriers = (made.Barriers || []).concat(fences.filter(function (fence) {
@@ -148,18 +147,52 @@ Elemenx.Trait('SceneRoadNetwork', {
 				}).map(barrier));
 
 				return made;
-			}).concat(streets || []), junctions().map(function (object) {
-				return {ID: object.ID, X: Number(object.Values.X) || 0, Z: Number(object.Values.Y) || 0, Radius: object.Traits.Junction.Radius, Surface: object.Traits.Junction.Surface, Kind: object.Traits.Junction.Form, Closed: object.Traits.Junction.Closed, Under: object.Traits.Junction.Under};
-			}), {Height: level});
-			var hash = random.Hash(key);
+			}).concat(streets || []);
+		}
 
-			state.Made = network.Roads;
-			state.Junctions = network.Junctions;
-			state.Interchanges = network.Interchanges || [];
-			state.Version++;
+		/* The junctions of the objects of list (else of the scene) as Network takes them. */
+		function junctionSpecs (list) {
+			return junctions(list).map(function (object) {
+				return {ID: object.ID, X: Number(object.Values.X) || 0, Z: Number(object.Values.Y) || 0, Radius: object.Traits.Junction.Radius, Surface: object.Traits.Junction.Surface, Kind: object.Traits.Junction.Form, Closed: object.Traits.Junction.Closed, Under: object.Traits.Junction.Under};
+			});
+		}
+
+		/*
+		 * The network again: the roads, their junctions, a model of each road, and the layer of the sketch under them; of the
+		 * objects of list (else those of the scene), into what holds them (else the network of the scene).
+		 */
+		function make (found, settings, sketch, key, streets, list, into, given) {
+			into = into || state;
+
+			/* A copy: a field adds to its options what it read (its relief, its lands), the settings of the ground kept as told. */
+			var options = Object.assign({}, settings, sketch ? {Sketch: sketch} : {});
+			/* Made only when it is asked: a network made in a worker (given) asks none of it in the page. */
+			var field = null;
+			var ground = function (x, z) {
+				field = field || terrain.Flat(options);
+
+				return Math.max(0, field.Height(x, z));
+			};
+			/* The ground as it is, under the sea too: the roads find the water they cross (a bridge over it). */
+			var level = function (x, z) {
+				field = field || terrain.Flat(options);
+
+				return field.Height(x, z);
+			};
+			var pool = roads.Work();
+			var fences = barriers(list);
+			var network = given || roads.Network(specsOf(found, list, streets), junctionSpecs(list), {Height: level});
+			var hash = random.Hash(key);
+			/* The ground the workers lay its models on: of the scene, or of the ground about to come (not to take the place of the other). */
+			var shared = into === state ? 'roads-ground' : 'roads-ahead';
+
+			into.Made = network.Roads;
+			into.Junctions = network.Junctions;
+			into.Interchanges = network.Interchanges || [];
+			into.Version++;
 
 			/* The ramps of its interchanges: roads of the network, drawn by objects of their own as the streets are. */
-			state.Ramps = network.Roads.filter(function (road) {
+			into.Ramps = network.Roads.filter(function (road) {
 				return road.Ramp;
 			}).map(function (road) {
 				return {ID: road.ID, Type: 'ramp', Points: road.Points.filter(function (point, index) {
@@ -168,14 +201,14 @@ Elemenx.Trait('SceneRoadNetwork', {
 					return [point.X, point.Z, point.Y];
 				})};
 			});
-			state.RampIDs = {};
+			into.RampIDs = {};
 
-			state.Ramps.forEach(function (one) {
-				state.RampIDs[one.ID] = true;
+			into.Ramps.forEach(function (one) {
+				into.RampIDs[one.ID] = true;
 			});
 
 			/* A barrier of a line of its own: a model of its own. */
-			state.Free = fences.filter(function (fence) {
+			into.Free = fences.filter(function (fence) {
 				return !fence.Traits.Barrier.Road;
 			}).map(function (fence) {
 				var made = roads.FreeBarrier(Object.assign(barrier(fence), {ID: fence.ID, Points: fence.Traits.Barrier.Points, Smooth: fence.Traits.Barrier.Smooth, Closed: fence.Traits.Barrier.Closed === true || fence.Traits.Barrier.Closed === 'true'}), {Height: ground});
@@ -183,7 +216,7 @@ Elemenx.Trait('SceneRoadNetwork', {
 				if (!models.Has(name))
 					models.Define(name, {URL: name, Asset: roads.Asset([made]), Fit: false, Type: 'prop'});
 
-				state.Names[fence.ID] = name;
+				into.Names[fence.ID] = name;
 
 				return made;
 			});
@@ -195,16 +228,16 @@ Elemenx.Trait('SceneRoadNetwork', {
 			if (!pool.Inline()) {
 				terrain.ShareGround(pool, options);
 
-				pool.Share('roads-ground', options);
+				pool.Share(shared, options);
 			}
 
-			state.Made.forEach(function (road) {
+			into.Made.forEach(function (road) {
 				var name = 'road:' + road.ID + ':' + hash;
-				var held = state.Junctions.filter(function (junction) {
+				var held = into.Junctions.filter(function (junction) {
 					return junction.Roads[0] === road.ID;
 				});
 
-				state.Names[road.ID] = name;
+				into.Names[road.ID] = name;
 
 				if (models.Has(name)) return;
 
@@ -216,14 +249,14 @@ Elemenx.Trait('SceneRoadNetwork', {
 
 				models.Define(name, {URL: name, Asset: roads.Asset([]), Fit: false, Type: 'prop'});
 
-				pool.Run('SceneRoads', 'AssetOf', [[road], {Ground: 'roads-ground', Junctions: held}], function (error, asset) {
+				pool.Run('SceneRoads', 'AssetOf', [[road], {Ground: shared, Junctions: held}], function (error, asset) {
 					models.Define(name, {URL: name, Asset: error ? roads.Asset([road], {Height: ground, Junctions: held}) : asset, Fit: false, Type: 'prop'});
 
 					engine.StillLater();
 				});
 			});
 
-			state.Sketch = {Layers: (sketch && sketch.Layers || []).concat([{ID: 'roads', Name: 'roads', Visible: true, Strength: 1, Items: roads.Sketch(state.Made, state.Junctions).map(function (item, index) {
+			into.Sketch = {Layers: (sketch && sketch.Layers || []).concat([{ID: 'roads', Name: 'roads', Visible: true, Strength: 1, Items: roads.Sketch(into.Made, into.Junctions).map(function (item, index) {
 				/* A little under the road: its squares, coarser than it, never show through it. */
 				return Object.assign(item, {ID: 'road-' + item.Road + '-' + index, Points: item.Points.map(function (point) {
 					return item.Type === 'road' ? [point[0], point[1], point[2] - 0.05] : point;
@@ -249,6 +282,80 @@ Elemenx.Trait('SceneRoadNetwork', {
 			}
 
 			return state.Carved;
+		};
+
+		/*
+		 * What the network is made of, as a text: the same text, the same network. None of what a field adds to the options it
+		 * read (its lands, its relief made): Regression: the options of a ground read once had its lands in them, and the
+		 * network made before it came (RoadsAhead) was never taken.
+		 */
+		function keyOf (settings, sketch, streets, found, list) {
+			return JSON.stringify([settings, sketch, streets, found.map(function (object) {
+				return [object.ID, object.Traits.Road];
+			}), junctions(list).map(function (object) {
+				return [object.ID, object.Values.X, object.Values.Y, object.Traits.Junction];
+			}), barriers(list).map(function (object) {
+				return [object.ID, object.Traits.Barrier];
+			})], function (name, value) {
+				return name === 'BiomeList' || name === 'ReliefSources' || name === 'ReliefWasm' || name === 'GraphCode' || name === 'ReliefKey' || name === 'ClimateKey' ? undefined : value;
+			});
+		}
+
+		/*
+		 * The roads of a ground about to come (Scene: PrefetchGround), of the objects its World makes (list, as the scene makes
+		 * them): {Sketch (as RoadsSketch gives it once they are in the scene), Carves (as RoadsCarves)}, or null while its
+		 * network is made in a worker (asked again later); the network of the scene as it was. When they come, RoadsSketch
+		 * takes the network made here, not made again.
+		 */
+		engine.RoadsAhead = function (settings, sketch, list) {
+			var streets = streetsMade(sketch);
+			var found = objects(list);
+			var pool = roads.Work();
+			var options;
+			var key;
+			var into;
+
+			if (!found.length && !barriers(list).length && !streets.length) return {Sketch: sketch, Carves: []};
+
+			key = keyOf(settings, sketch, streets, found, list);
+			into = state.Ahead && state.Ahead.Key === key ? state.Ahead : null;
+
+			/* Its network made in a worker (SceneRoads.NetworkOf): null till it comes, asked once. */
+			if (!into && !pool.Inline()) {
+				if (state.Asking === key) return null;
+
+				options = Object.assign({}, settings, sketch ? {Sketch: sketch} : {});
+				state.Asking = key;
+
+				terrain.ShareGround(pool, options);
+
+				pool.Share('roads-ahead', options);
+				pool.Run('SceneRoads', 'NetworkOf', [specsOf(found, list, streets), junctionSpecs(list), {Ground: 'roads-ahead'}], function (error, network) {
+					var made = {Key: key, Names: {}, Version: 0};
+
+					if (state.Asking !== key || scene.Gone) return;
+
+					state.Asking = null;
+
+					make(found, settings, sketch, key, streets, list, made, error ? null : network);
+
+					made.Carves = roads.Carves(made.Made, made.Junctions);
+					state.Ahead = made;
+				});
+
+				return null;
+			}
+
+			if (!into) {
+				into = {Key: key, Names: {}, Version: 0};
+
+				make(found, settings, sketch, key, streets, list, into);
+
+				into.Carves = roads.Carves(into.Made, into.Junctions);
+				state.Ahead = into;
+			}
+
+			return {Sketch: into.Made.length || into.Free.length ? into.Sketch : sketch, Carves: into.Carves};
 		};
 
 		engine.RoadsSketch = function (settings, sketch) {
@@ -277,13 +384,21 @@ Elemenx.Trait('SceneRoadNetwork', {
 				return sketch;
 			}
 
-			key = JSON.stringify([settings, sketch, streets, found.map(function (object) {
-				return [object.ID, object.Traits.Road];
-			}), junctions().map(function (object) {
-				return [object.ID, object.Values.X, object.Values.Y, object.Traits.Junction];
-			}), barriers().map(function (object) {
-				return [object.ID, object.Traits.Barrier];
-			})]);
+			key = keyOf(settings, sketch, streets, found);
+
+			/* Made before it came (RoadsAhead): taken as it is. */
+			if (key !== state.Key && state.Ahead && state.Ahead.Key === key) {
+				state.Key = key;
+
+				['Made', 'Junctions', 'Interchanges', 'Ramps', 'RampIDs', 'Free', 'Sketch'].forEach(function (name) {
+					state[name] = state.Ahead[name];
+				});
+
+				Object.assign(state.Names, state.Ahead.Names);
+
+				state.Version++;
+				state.Ahead = null;
+			}
 
 			if (key !== state.Key) {
 				state.Key = key;

@@ -212,6 +212,37 @@ describe('Contract: SceneCanopy, a ground seen from above drawn by the card', fu
 	});
 
 	/*
+	 * Nothing drawn while the card makes the program of its lands (Renderer.Ready false), all then. Regression: its first Draw
+	 * waited for the card to make it, the page still for 16 s of a ship coming down at 4 km.
+	 */
+	it('draws no picture while the card makes the program of its lands, waiting for nothing', function () {
+		var clipmap = canopy.Clipmap(renderer, {Lands: ['temperate'], Levels: 2, Side: 32, Finest: 2, Step: 8, Budget: 1e9, Tile: 32});
+		var ready = renderer.Ready;
+		var asked = 0;
+		var first;
+
+		renderer.Ready = function () {
+			asked++;
+
+			return false;
+		};
+
+		try {
+			first = clipmap.Update(0, 0);
+		}
+		finally {
+			renderer.Ready = ready;
+		}
+
+		expect(asked).toBeGreaterThan(0);
+		expect(first.Baked).toBe(0);
+		expect(first.Waiting).toBeGreaterThan(0);
+		expect(clipmap.Update(0, 0).Baked).toBe(first.Waiting);
+
+		clipmap.Destroy();
+	});
+
+	/*
 	 * Rings of pictures round a point: each level as the region of its window drawn at once (its texels where their world
 	 * index is modulo its side), moved by the strips it comes to alone; a shader reads the finest level that shows a point.
 	 */

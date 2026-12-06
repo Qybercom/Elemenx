@@ -2,6 +2,8 @@
 	"Order": 7,
 	"Title": "Avenue",
 	"Group": "street",
+	"Fall": 0.1,
+	"Walls": 2,
 	"Speed": 60,
 	"Strips": [
 		{

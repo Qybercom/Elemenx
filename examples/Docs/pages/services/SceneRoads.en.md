@@ -4,7 +4,7 @@
 SceneRoads: the roads of a scene, of any kind, and what they are made of: motorways, streets, country roads, tracks of a race, paths, runways and railways. A road is a line through its points and a type: its cross-section, strips from its left edge to its right one.
 
 - Surfaces: what a strip is made of, by name (asphalt, concrete, cobbles, paving, gravel, dirt, sand, grass, ballast, runoff, rumble, cycle, steel, wood, stone): {Color, Rough, Metal, Grip (1 holds as dry asphalt does), Drag (0: none), Material (its pattern: a material of SceneMaterials, none: plain)}. Surface(name, surface) adds one or replaces it, Surface(name) gives it.
-- Types: Define(name, type) adds one or replaces it, Type(name) gives it, Types() lists the names. A type is {Title, Group (road, street, path, race, air, rail), Strips: [{Kind (lane, shoulder, verge, kerb, sidewalk, median, parking, cycle, runoff, rumble, bed, ditch...), Width (m), Surface, Height (over the level of the road; a kerb, a sidewalk, the bed of a railway), Way (of a lane: 1 the way of the line, -1 back, 0 both), Left and Right (the marking of its edge: solid, dashed, double, dotted or none), Marking (its color)}], Rails ([{Offset (from the middle), Gauge (m)}]: rails on sleepers), Sleepers ({Step, Length, Surface}), Speed (km/h), Catenary (wires over it: a railway or a tram)}. Types of any Library come declared in $Provides ({SceneRoads: {Types: [...]}}).
+- Types: Define(name, type) adds one or replaces it, Type(name) gives it, Types() lists the names. A type is {Title, Group (road, street, path, race, air, rail), Strips: [{Kind (lane, shoulder, verge, kerb, sidewalk, median, parking, cycle, runoff, rumble, bed, ditch...), Width (m), Surface, Height (over the level of the road; a kerb, a sidewalk, the bed of a railway), Way (of a lane: 1 the way of the line, -1 back, 0 both), Left and Right (the marking of its edge: solid, dashed, double, dotted or none), Marking (its color)}], Rails ([{Offset (from the middle), Gauge (m)}]: rails on sleepers), Sleepers ({Step, Length, Surface}), Speed (km/h), Catenary (wires over it: a railway or a tram), Fall (how steeply it may lean across with the ground of a hillside, rise over run: a street 0.1; none: level across), Walls (the most of a cut or a bank by its edge in grass: what is more, a wall of stone at its edge; none: a bank of grass however high)}. Types of any Library come declared in $Provides ({SceneRoads: {Types: [...]}}).
 - Line(points, options): a road's line made smooth and even: points [[x, z] or [x, z, y]] through which it goes (Closed: a ring), sampled every Step metres (2): [{X, Y, Z, Way [x, z], Along (metres from its start), Bend}]; Height(x, z), when given, is the height of a point with none of its own; with Follow too (and no knot of a height of its own) the line keeps to the ground between its knots, smoothed over 40 m and no steeper than Grade.
 - Class(type): air, rail, motorway (a road of 110 km/h or more) or local, for the rules of how roads meet.
 - Grade(type): how steep a road of a type may climb (rise over run): its Grade, else by its kind and speed (a railway 2.5%, a runway 1.5%, a race track 6%, a road 5% from 110 km/h, 7% from 80, 9% under, a street 10%, a path 15%).
@@ -16,10 +16,12 @@ SceneRoads: the roads of a scene, of any kind, and what they are made of: motorw
 - Road(spec): a road made of {ID, Type, Points, Closed, Width (in place of the width of the type: its strips scaled), Height, Follow (false: not along the ground), Grade, Elevated ([[from, to, height]]: on a viaduct there, so high over the ground, 7), Viaducts (false: none found), Bank (8)} with its Line, its Width and its strips at their offsets ({Left, Right} from the middle). Over water (the ground under 0) a road keeps 5.5 m, on a bridge; on a bank higher than Bank it stands on a viaduct (Viaducts: false of the options of Network, none for all).
 - Near(road, x, z, hint): {Offset (from the middle, left below 0, across the way), Far (how far the point is from the line: past an end, more than its Offset), Along (the index of the point nearest), At (the metres from its start), Way, Y (of the road there)}; hint, the Along of a moment ago, looks only round it.
 - Under(roads, x, z, hints): what is under a point, the road on top: {Road (its ID), Strip (its kind), Surface, Height, Grip, Drag, Offset, Along} or null off every road.
-- Sketch(roads): the lines a ground is made level under ({Type: road, Points, Width, Shoulder}).
+- Sketch(roads): the lines a ground is made level under ({Type: road, Points, Width, Shoulder, Leans, Walls}).
+- Leaned(road, height, junctions): a road of a type with Fall leans across with the ground (Lean and Leaning of each of its points; Network does it); Walls(road, height): its walls of stone where its edge stands far over or under the ground.
 - Asset(roads): the roads as a model of SceneModels (Define(name, {URL: name, Asset, Fit: false})): their strips, the sides of what is raised, the markings, the rails and sleepers.
 - AssetOf(roads, options) is the same in a worker (Work(): the pool of its workers, made once, with the surfaces there are then): options {Ground (the options of the flat ground the piers of its bridges stand on, SceneTerrainGenerator.Flat, or the name a worker keeps them under by Share of Workers), Junctions}.
 - NetworkAsset(specs, options): the model of a network of roads given as specs (Network with no junctions of its own, then Asset), on the ground of options {Ground} as AssetOf: the streets of a settlement beside a location, in a worker whole.
+- NetworkOf(specs, junctions, options): the network of Network on the ground of options {Ground} as AssetOf, of data alone ({Roads, Junctions, Interchanges}): made in a worker for a ground about to come.
 
 The same functions run in Node: they read no page.
 
@@ -34,17 +36,20 @@ The same functions run in Node: they read no page.
 - `Class(type)`
 - `Road(spec, options)`
 - `Network(specs, given, options)`
+- `Leaned(road, height, junctions)`
 - `InterchangeForm(a, b, ending)`
 - `Meeting(a, b)`
 - `Clearance(type)`
 - `Near(road, x, z, hint)`
 - `Under(roads, x, z, hints)`
 - `Sketch(roads, junctions)`
+- `Walls(road, height)`
 - `Carves(roads, junctions)`
 - `TunnelGraph(roads, junctions)`
 - `Asset(roads, options)`
 - `AssetOf(roads, options)`
 - `NetworkAsset(specs, options)`
+- `NetworkOf(specs, given, options)`
 - `Work()`
 
 ## Tests
@@ -62,4 +67,4 @@ The same functions run in Node: they read no page.
 - [has barriers only where asked, of their kinds, sides and stretches, and they stop what drives into them from either side](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/scene-roads.test.js#L233) — `tests/regression/scene-roads.test.js`
 - [finds the junctions of a network where roads cross or end on one another, brings the roads to one level there and stops their paint](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/scene-roads.test.js#L261) — `tests/regression/scene-roads.test.js`
 
-+56 more in the same files
++59 more in the same files

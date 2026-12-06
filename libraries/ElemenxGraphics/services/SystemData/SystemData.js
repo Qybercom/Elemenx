@@ -9,7 +9,8 @@
  *   {Overrides: {id: {Values, Traits, Parent}}, Removed: [id], Added: [objects]}, Bodies: {id: planet data}}.
  * - Objects(data, key): its objects as a Scene draws them (System: {Objects}), its edits over what it was made of; a body
  *   with data (Manifest.Bodies: {id: {URL} or {Part: true}}) has the Data of its Surface named: the URL of its planet, or
- *   BodyKey(key, id), the key under which its planet is given to ScenePlanet (UseBodies).
+ *   BodyKey(key, id), the key under which its planet is given to ScenePlanet (UseBodies). Each a copy (Copy(value): all
+ *   the way down, what is told of the locations of a planet, Locations, shared).
  * - FromRecipe(recipe, settings) and Recipe(data, key): a system of the recipe of a Scene of space (Scene.Save, what
  *   SceneEditor edits: its seed, its Added, Removed and Overrides as its edits, its cosmos, time and cutscenes in its
  *   passport, Manifest.Scene) and back (Scene.Load).
@@ -26,7 +27,7 @@
 Elemenx.Service('SystemData', {
 	$Meta: {
 		Description: 'A star system as data: its passport, its tree of orbits to any depth, what was changed of it and the planets of its bodies, read and written by parts.',
-		Methods: ['Seeded(seed, options)', 'Make(source, settings)', 'FromRecipe(recipe, settings)', 'Recipe(data, key)', 'Objects(data, key)', 'Edit(data, id, changes)', 'Add(data, object)', 'Remove(data, id)', 'SetBody(data, id, planet)', 'Body(data, id, callback)', 'BodyKey(key, id)', 'UseBodies(key, data, callback)', 'Use(key, data)', 'DataOf(key)', 'Open(source, callback)', 'Write(data, store, callback, whole)', 'Save(data)', 'Pack(data, callback)']
+		Methods: ['Seeded(seed, options)', 'Make(source, settings)', 'FromRecipe(recipe, settings)', 'Recipe(data, key)', 'Objects(data, key)', 'Copy(value, key)', 'Edit(data, id, changes)', 'Add(data, object)', 'Remove(data, id)', 'SetBody(data, id, planet)', 'Body(data, id, callback)', 'BodyKey(key, id)', 'UseBodies(key, data, callback)', 'Use(key, data)', 'DataOf(key)', 'Open(source, callback)', 'Write(data, store, callback, whole)', 'Save(data)', 'Pack(data, callback)']
 	},
 
 	Sets: {},
@@ -107,6 +108,32 @@ Elemenx.Service('SystemData', {
 		};
 	},
 
+	/*
+	 * A copy of a spec of an object, all the way down, what is told of the locations of a planet (Locations: their grounds,
+	 * their plants) shared: no one changes it through a spec. Regression: copied by JSON for each object each time the scene
+	 * was made again, Terra and its locations of models were half a gigabyte of garbage as a ship landed.
+	 */
+	Copy: function (value, key) {
+		var self = this;
+		var made;
+
+		if (key === 'Locations' || !value || typeof value !== 'object') return value;
+
+		if (Array.isArray(value))
+			return value.map(function (one) {
+				return self.Copy(one);
+			});
+
+		made = {};
+
+		Object.keys(value).forEach(function (name) {
+			if (value[name] !== undefined && typeof value[name] !== 'function')
+				made[name] = self.Copy(value[name], name);
+		});
+
+		return made;
+	},
+
 	/* The key of the planet of a body of the system under key, as ScenePlanet keeps it. */
 	BodyKey: function (key, id) {
 		return 'system:' + key + ':' + id;
@@ -118,7 +145,7 @@ Elemenx.Service('SystemData', {
 		var removed = {};
 		var self = this;
 		var list = manifest.Origin && manifest.Origin.Kind === 'generated' ? this.Seeded(manifest.Origin.Seed, manifest.Origin.Options) : (data.Objects || []).map(function (spec) {
-			return JSON.parse(JSON.stringify(spec));
+			return self.Copy(spec);
 		});
 
 		(edits.Removed || []).forEach(function (id) {
@@ -126,7 +153,7 @@ Elemenx.Service('SystemData', {
 		});
 
 		list = list.concat((edits.Added || []).map(function (spec) {
-			return JSON.parse(JSON.stringify(spec));
+			return self.Copy(spec);
 		})).filter(function (spec) {
 			return !removed[spec.ID];
 		});
@@ -181,7 +208,7 @@ Elemenx.Service('SystemData', {
 		 */
 		var told = origin.Kind === 'generated' && origin.Options && Object.keys(origin.Options).length > 0;
 		var added = (told ? this.Objects(data, key) : (data.Objects || []).concat(edits.Added || [])).map(function (spec) {
-			return self.Bodied(JSON.parse(JSON.stringify(spec)), manifest, key);
+			return self.Bodied(self.Copy(spec), manifest, key);
 		});
 		var recipe = {Version: 1, Seed: origin.Kind === 'generated' && !told ? origin.Seed : '', Cosmos: scene.Cosmos === undefined ? null : scene.Cosmos, Time: Number(scene.Time) || 0, Travels: [], Added: added, Removed: told ? [] : (edits.Removed || []).slice(), Overrides: told ? {} : JSON.parse(JSON.stringify(edits.Overrides || {}))};
 

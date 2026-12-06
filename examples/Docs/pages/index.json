@@ -2213,6 +2213,14 @@
 					"Library": "ElemenxGraphics"
 				},
 				{
+					"ID": "SceneFill",
+					"Title": {
+						"en": "SceneFill"
+					},
+					"Group": "game",
+					"Library": "ElemenxGraphics"
+				},
+				{
 					"ID": "SceneMark",
 					"Title": {
 						"en": "SceneMark"

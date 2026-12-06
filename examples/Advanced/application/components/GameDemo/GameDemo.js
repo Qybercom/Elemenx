@@ -82,6 +82,9 @@ Elemenx.Component('GameDemo', {
 	GameCar: 'mclaren',
 	GameTrackSeed: 0,
 	GameTab: 'flight',
+	/* The areas of the ground whose fill can be set (Scene: Fills), the one chosen (GameFillsWatch). */
+	GameFills: [],
+	GameFillID: '',
 	GameGait: 'walk',
 	GameGaitGraph: null,
 	/* The mannequin made again of a gait graph changed (SceneMannequin.Define), '' the one of the library. */
@@ -97,7 +100,10 @@ Elemenx.Component('GameDemo', {
 		{Value: 'hills', Label: 'Green Hills'},
 		{Value: 'peaks', Label: 'High Peaks'},
 		{Value: 'river', Label: 'Great River'},
-		{Value: 'base', Label: 'Sea Base'}
+		{Value: 'base', Label: 'Sea Base'},
+		/* Locations of models (terra.json: Locations of Kind model), laid into the ground of Terra, rocks round them. */
+		{Value: 'gulch', Label: 'Blood Gulch'},
+		{Value: 'infinity', Label: 'Infinity'}
 	],
 	GameSite: 'hills',
 	GameWeapon: 'rifle',
@@ -154,6 +160,8 @@ Elemenx.Component('GameDemo', {
 			return scene;
 		};
 
+		this.GameFillsWatch(scene);
+
 		/* A scene begins in orbit, whatever level the last one was left at. */
 		this.$Service('GameState').Set({Level: 'orbit'});
 
@@ -195,6 +203,65 @@ Elemenx.Component('GameDemo', {
 		/* Where the ship goes and what it aims at (the Ether). */
 		this.$Ether.On('travel', 'me', this.GameGoing.bind(this));
 		this.$Ether.On('aim', '', this.GameAimed.bind(this));
+	},
+
+	/*
+	 * The areas of the ground the scene is on whose fill can be set (Scene: Fills: a location of a model, Blood Gulch or
+	 * Infinity of Terra), looked at once a second: the tab Fill of the Ribbon is there while there is one, the walker in it
+	 * the trigger of it.
+	 */
+	GameFillsWatch: function (scene) {
+		var self = this;
+		var clock = window.setInterval(function () {
+			var fills;
+
+			if (!self.$Element().isConnected) {
+				window.clearInterval(clock);
+
+				return;
+			}
+
+			fills = scene.Fills();
+
+			if (JSON.stringify(fills) === JSON.stringify(self.GameFills)) return;
+
+			self.GameFills = fills;
+
+			if (!fills.some(function (one) {
+				return one.ID === self.GameFillID;
+			}))
+				self.GameFillID = fills.length ? fills[0].ID : '';
+
+			if (!fills.length && self.GameTab === 'fill')
+				self.GameTab = 'flight';
+		}, 1000);
+	},
+
+	/* The areas to choose from: each by the name of its model. */
+	GameFillOptions: function () {
+		return this.GameFills.map(function (one) {
+			return {Value: one.ID, Label: (one.Model.split('/').pop() || one.ID).replace('.glb', '')};
+		});
+	},
+
+	/* The fill of an area as it grows, of GameFills: the one chosen. */
+	GameFill: function () {
+		var id = this.GameFillID;
+
+		return this.GameFills.filter(function (one) {
+			return one.ID === id;
+		})[0] || null;
+	},
+
+	/* The fill of the area chosen set (SceneFill: {Fill}, null its own back): sown again at once, told to Terra. */
+	GameFilled: function (event) {
+		var scene = this.GameScene ? this.GameScene() : null;
+		var fill = event && event.detail !== undefined ? event.detail : event;
+
+		if (!scene || !this.GameFillID) return;
+
+		this.GameNote = scene.Refill(this.GameFillID, fill ? fill.Fill : null) ? 'the fill of the area set: sown again' : 'no area to fill here';
+		this.GameFills = scene.Fills();
 	},
 
 	/* Calls then() once ready() is true, looked at four times a second while the demo is on the page. */

@@ -4,7 +4,10 @@
  * material graph of the Blueprints Service: the values a level gives one graph) and the graph itself under the view.
  * Under the view too, as tabs: the relief of a ground (Relief, a generator graph; From the library starts it as the
  * ground is) and the rule of a Scatter (Graph); the inspector tells what the lands by climate of a ground (Biomes) leave
- * bare (SceneBiomes.Check).
+ * bare (SceneBiomes.Check). Of a ground with a model laid in (an item insert of its sketch, a location of a model), its
+ * sketch has the brushes Under the model too (ground-hide, ground-show, ground-raise, ground-lower, ground-smooth, of
+ * UnderRadius and UnderAmount): each one more of the Edits of that item, apart from its grid (InsertOf, UnderEdit); of one
+ * with Plants, the tool Fill: a row of what grows on it (SceneFill, the Fill of that item: FillOf, Refilled).
  * Value is its document {Version, Scene (the recipe of Scene.Save), Name}; change emits it after each action, select
  * {ID}, play {Playing}. A document with no Scene starts as a ground under a sun. Kinds lists the kinds to add (by default those of objects that stand on a ground).
  * The view (as Unreal): the right button held looks round, with W A S D going and Q E going down and up (Shift faster);
@@ -120,8 +123,15 @@ Elemenx.Component('SceneEditor', {
 		{Kind: 'stroke', Key: 'graphics.sceneEditor.kinds.stroke', Types: ['raise', 'lower', 'flatten', 'smooth']},
 		{Kind: 'line', Key: 'graphics.sceneEditor.kinds.line', Types: ['ridge', 'valley', 'canyon', 'cave', 'river', 'road', 'cliff', 'row', 'fence', 'hedge', 'wall', 'powerline', 'street', 'citywall', 'triggerline']},
 		{Kind: 'area', Key: 'graphics.sceneEditor.kinds.area', Types: ['plateau', 'basin', 'lake', 'terraces', 'swamp', 'beach', 'floodplain', 'dunes', 'erosion', 'biome', 'mask', 'forest', 'meadow', 'clearing', 'bushes', 'thicket', 'jungle', 'sequoia', 'fields', 'orchard', 'settlement', 'square', 'district', 'trigger', 'zone', 'collider']},
-		{Kind: 'circle', Key: 'graphics.sceneEditor.kinds.circle', Types: ['mountain', 'crater', 'stamp', 'hall', 'overhang', 'marker', 'landmark', 'triggerpoint']}
+		{Kind: 'circle', Key: 'graphics.sceneEditor.kinds.circle', Types: ['mountain', 'crater', 'stamp', 'hall', 'overhang', 'marker', 'landmark', 'triggerpoint']},
+		/* Of the ground under a model laid in (its insert): brushes into its Edits, apart from its grid (SceneTerrainGenerator.InsertEdited). */
+		{Kind: 'under', Key: 'graphics.sceneEditor.kinds.under', Types: ['ground-hide', 'ground-show', 'ground-raise', 'ground-lower', 'ground-smooth']}
 	],
+	/* How wide a brush of the ground under a model is (metres) and how much it does (metres; of smooth, a half of it, at most 1). */
+	UnderRadius: 6,
+	UnderAmount: 2,
+	/* The row of what grows on the model laid in (FillOf, SceneFill) open. */
+	FillOpen: false,
 
 	/*
 	 * The fields of each type of item of a sketch, with their first values: the Defaults of its type of the ground
@@ -1064,8 +1074,11 @@ Elemenx.Component('SceneEditor', {
 	/* The choices of its lists (Select): the types of the sketch by their groups, the types and parts of roads. */
 	SketchOptions: function () {
 		var options = [];
+		var under = !!this.InsertOf(this.Ground() ? this.SketchOf() : {Layers: []});
 
 		this.SketchGroups.forEach(function (group) {
+			if (group.Kind === 'under' && !under) return;
+
 			group.Types.forEach(function (type) {
 				options.push({Value: type, Label: type, Group: Elemenx.Locale.Text(group.Key)});
 			});
@@ -2449,6 +2462,79 @@ Elemenx.Component('SceneEditor', {
 		return made;
 	},
 
+	/* The item of the model laid into the ground of a sketch (its insert), or null. */
+	InsertOf: function (sketch) {
+		var found = null;
+
+		(sketch.Layers || []).forEach(function (layer) {
+			(layer.Items || []).forEach(function (item) {
+				if (item.Type === 'insert' && !found)
+					found = item;
+			});
+		});
+
+		return found;
+	},
+
+	/*
+	 * A brush of the ground under a model laid in (hide, show, raise, lower, smooth) drawn along points: one more of the
+	 * Edits of its insert, its UnderRadius, its UnderAmount (of smooth, a half of it, at most 1).
+	 */
+	UnderEdit: function (mode, points) {
+		var sketch = this.SketchOf();
+		var item = this.InsertOf(sketch);
+		if (!item) return;
+
+		item.Edits = (item.Edits || []).concat([{Mode: mode, Points: points, Radius: this.UnderRadius, Amount: mode === 'smooth' ? Math.min(1, this.UnderAmount / 2) : this.UnderAmount}]);
+
+		this.SaveSketch(sketch);
+	},
+
+	/*
+	 * What grows on the model laid into its ground (its insert with Plants, SceneLocations.Insert): {Fill (as it grows, of the
+	 * scene: Fills), Given (its insert tells its own)}; null of none. The tool Fill and its row (SceneFill) are there then.
+	 */
+	FillOf: function () {
+		var item = this.InsertOf(this.SketchOf());
+		var scene = this.Own().Scene;
+		var found;
+		var fill;
+
+		if (!item || !item.Plants) return null;
+
+		found = (scene && scene.Fills ? scene.Fills() : []).filter(function (one) {
+			return one.ID === item.ID;
+		})[0];
+		/* Its own Fill over what grows: shown at once, before the scene has its ground again. */
+		fill = JSON.parse(JSON.stringify(found ? found.Fill : {}));
+
+		Object.keys(item.Fill || {}).forEach(function (key) {
+			fill[key] = Object.assign({}, fill[key] || {}, item.Fill[key]);
+		});
+
+		return {Fill: fill, Given: !!item.Fill};
+	},
+
+	FillToggled: function () {
+		this.FillOpen = !this.FillOpen;
+	},
+
+	/* What grows on it set (SceneFill: {Fill}, null its own back): the Fill of its insert, in its sketch (undone as any change of it). */
+	Refilled: function (event) {
+		var given = event && event.detail !== undefined ? event.detail : event;
+		var sketch = this.SketchOf();
+		var item = this.InsertOf(sketch);
+		if (!item) return;
+
+		item.Fill = given && given.Fill ? given.Fill : null;
+
+		this.SaveSketch(sketch);
+	},
+
+	UnderSized: function (key, value) {
+		this[key] = Math.max(key === 'UnderRadius' ? 0.5 : 0, Number(value && value.target ? value.target.value : value) || 0);
+	},
+
 	/* A stamp carries the heights round its source, from 0 at their lowest to 1 at their highest; its Height their span. */
 	StampOf: function (at, radius) {
 		var field = this.Own().Scene.Scene().Ground.Field;
@@ -2482,7 +2568,7 @@ Elemenx.Component('SceneEditor', {
 
 		if (!point) return;
 
-		if (kind === 'stroke') own.Draft = {Type: this.SketchType, Points: [point]};
+		if (kind === 'stroke' || kind === 'under') own.Draft = {Type: this.SketchType, Points: [point]};
 		else if (kind === 'circle') own.Draft = {Type: this.SketchType, At: point, Radius: this.SketchFields[this.SketchType].Radius, Source: own.Draft && own.Draft.Source};
 	},
 
@@ -2498,10 +2584,10 @@ Elemenx.Component('SceneEditor', {
 
 		if (!point) return;
 
-		if (draft.Points && this.SketchKind(draft.Type) === 'stroke') {
+		if (draft.Points && (this.SketchKind(draft.Type) === 'stroke' || this.SketchKind(draft.Type) === 'under')) {
 			last = draft.Points[draft.Points.length - 1];
 
-			if (Math.hypot(point[0] - last[0], point[1] - last[1]) >= Math.max(0.5, (this.SketchFields[draft.Type].Radius || 8) * 0.4))
+			if (Math.hypot(point[0] - last[0], point[1] - last[1]) >= Math.max(0.5, (this.SketchKind(draft.Type) === 'under' ? this.UnderRadius : this.SketchFields[draft.Type].Radius || 8) * 0.4))
 				draft.Points.push(point);
 		}
 		else if (draft.At) {
@@ -2524,6 +2610,14 @@ Elemenx.Component('SceneEditor', {
 			return;
 		}
 
+		if (kind === 'under' && draft && draft.Points) {
+			own.Draft = null;
+
+			this.UnderEdit(draft.Type.replace('ground-', ''), draft.Points);
+
+			return;
+		}
+
 		/* A stamp: its first press takes the ground there, its second sets it down. */
 		if (kind === 'circle' && draft && draft.At) {
 			if (draft.Type === 'stamp' && !draft.Source) {
@@ -2539,7 +2633,7 @@ Elemenx.Component('SceneEditor', {
 			return;
 		}
 
-		if (!point || kind === 'stroke' || kind === 'circle') return;
+		if (!point || kind === 'stroke' || kind === 'under' || kind === 'circle') return;
 
 		/* A line or an area: a point a press, and a press again on its last point ends it. */
 		if (!draft || !draft.Points || draft.Type !== this.SketchType)
@@ -2689,6 +2783,11 @@ Elemenx.Component('SceneEditor', {
 			layer.Items.forEach(function (item) {
 				parts.push(shape(item, self.SketchKind(item.Type), 'type-' + item.Type + (layer.ID === self.SketchLayer ? ' current' : '')));
 			});
+		});
+
+		/* The brushes of the ground under a model laid in, each along its line. */
+		((this.InsertOf(sketch) || {}).Edits || []).forEach(function (edit) {
+			parts.push(shape(edit, 'under', 'type-ground-' + edit.Mode));
 		});
 
 		if (draft)

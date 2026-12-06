@@ -1,0 +1,416 @@
+{
+	"version": 1,
+	"type": "generator",
+	"name": "insert",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "sketch-insert-area-0",
+			"type": "Area",
+			"x": 260,
+			"y": 110,
+			"properties": []
+		},
+		{
+			"id": "sketch-insert-input-1",
+			"type": "Input",
+			"x": 0,
+			"y": 110,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Points"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-2",
+			"type": "Input",
+			"x": 0,
+			"y": 220,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "X"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-3",
+			"type": "Input",
+			"x": 0,
+			"y": 330,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Z"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-level-4",
+			"type": "Level",
+			"x": 260,
+			"y": 330,
+			"properties": []
+		},
+		{
+			"id": "sketch-insert-input-5",
+			"type": "Input",
+			"x": 0,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "HullLevels"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-6",
+			"type": "Input",
+			"x": 0,
+			"y": 550,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "H"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-7",
+			"type": "Input",
+			"x": 0,
+			"y": 660,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Low"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-8",
+			"type": "Input",
+			"x": 0,
+			"y": 770,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Band"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-9",
+			"type": "Input",
+			"x": 0,
+			"y": 880,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "S"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-formula-10",
+			"type": "Formula",
+			"x": 520,
+			"y": 110,
+			"properties": [
+				{
+					"key": "Expression",
+					"value": "H + ((Inside > 0.5 ? P + ((GI > 0.5 ? G : Low) - P) * min(1, max(0, E / max(0.000001, Ramp))) * min(1, max(0, E / max(0.000001, Ramp))) * (3 - 2 * min(1, max(0, E / max(0.000001, Ramp)))) : (GI > 0.5 ? G : P) + (min(max(L, min((GI > 0.5 ? G : P), H)), max((GI > 0.5 ? G : P), H)) - (GI > 0.5 ? G : P)) * min(1, max(0, E / max(0.000001, Near))) * min(1, max(0, E / max(0.000001, Near))) * (3 - 2 * min(1, max(0, E / max(0.000001, Near))))) - H) * (Inside > 0.5 ? 1 : (E < Band ? (0.5 + 0.5 * cos(min(1, max(0, E / max(0.000001, Band))) * 3.141592653589793)) : 0)) * S"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-result-11",
+			"type": "Result",
+			"x": 780,
+			"y": 110,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Height"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-12",
+			"type": "Input",
+			"x": 0,
+			"y": 990,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Hull"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-level-13",
+			"type": "Level",
+			"x": 260,
+			"y": 550,
+			"properties": []
+		},
+		{
+			"id": "sketch-insert-input-14",
+			"type": "Input",
+			"x": 0,
+			"y": 1100,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Levels"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-15",
+			"type": "Input",
+			"x": 0,
+			"y": 1210,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Near"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-16",
+			"type": "Input",
+			"x": 0,
+			"y": 1320,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Ramp"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-grid-17",
+			"type": "Grid",
+			"x": 260,
+			"y": 770,
+			"properties": []
+		},
+		{
+			"id": "sketch-insert-input-18",
+			"type": "Input",
+			"x": 0,
+			"y": 1430,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Data"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-19",
+			"type": "Input",
+			"x": 0,
+			"y": 1540,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Side"
+				}
+			]
+		},
+		{
+			"id": "sketch-insert-input-20",
+			"type": "Input",
+			"x": 0,
+			"y": 1650,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "GridRadius"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "sketch-insert-link-0",
+			"p1": "sketch-insert-input-1-out-Value",
+			"p2": "sketch-insert-area-0-in-Points",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-1",
+			"p1": "sketch-insert-input-2-out-Value",
+			"p2": "sketch-insert-area-0-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-2",
+			"p1": "sketch-insert-input-3-out-Value",
+			"p2": "sketch-insert-area-0-in-Z",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-3",
+			"p1": "sketch-insert-input-12-out-Value",
+			"p2": "sketch-insert-level-4-in-Points",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-4",
+			"p1": "sketch-insert-input-2-out-Value",
+			"p2": "sketch-insert-level-4-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-5",
+			"p1": "sketch-insert-input-3-out-Value",
+			"p2": "sketch-insert-level-4-in-Z",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-6",
+			"p1": "sketch-insert-input-5-out-Value",
+			"p2": "sketch-insert-level-4-in-Levels",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-7",
+			"p1": "sketch-insert-area-0-out-Inside",
+			"p2": "sketch-insert-formula-10-in-Inside",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-8",
+			"p1": "sketch-insert-area-0-out-Distance",
+			"p2": "sketch-insert-formula-10-in-E",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-9",
+			"p1": "sketch-insert-level-4-out-Level",
+			"p2": "sketch-insert-formula-10-in-L",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-10",
+			"p1": "sketch-insert-input-6-out-Value",
+			"p2": "sketch-insert-formula-10-in-H",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-11",
+			"p1": "sketch-insert-input-7-out-Value",
+			"p2": "sketch-insert-formula-10-in-Low",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-12",
+			"p1": "sketch-insert-input-8-out-Value",
+			"p2": "sketch-insert-formula-10-in-Band",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-13",
+			"p1": "sketch-insert-input-9-out-Value",
+			"p2": "sketch-insert-formula-10-in-S",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-14",
+			"p1": "sketch-insert-formula-10-out-Value",
+			"p2": "sketch-insert-result-11-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-20",
+			"p1": "sketch-insert-input-1-out-Value",
+			"p2": "sketch-insert-level-13-in-Points",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-21",
+			"p1": "sketch-insert-input-14-out-Value",
+			"p2": "sketch-insert-level-13-in-Levels",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-22",
+			"p1": "sketch-insert-input-2-out-Value",
+			"p2": "sketch-insert-level-13-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-23",
+			"p1": "sketch-insert-input-3-out-Value",
+			"p2": "sketch-insert-level-13-in-Z",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-24",
+			"p1": "sketch-insert-level-13-out-Level",
+			"p2": "sketch-insert-formula-10-in-P",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-25",
+			"p1": "sketch-insert-input-15-out-Value",
+			"p2": "sketch-insert-formula-10-in-Near",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-40",
+			"p1": "sketch-insert-input-16-out-Value",
+			"p2": "sketch-insert-formula-10-in-Ramp",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-41",
+			"p1": "sketch-insert-input-18-out-Value",
+			"p2": "sketch-insert-grid-17-in-Data",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-42",
+			"p1": "sketch-insert-input-19-out-Value",
+			"p2": "sketch-insert-grid-17-in-Side",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-43",
+			"p1": "sketch-insert-input-20-out-Value",
+			"p2": "sketch-insert-grid-17-in-Radius",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-44",
+			"p1": "sketch-insert-input-2-out-Value",
+			"p2": "sketch-insert-grid-17-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-45",
+			"p1": "sketch-insert-input-3-out-Value",
+			"p2": "sketch-insert-grid-17-in-Z",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-46",
+			"p1": "sketch-insert-grid-17-out-Value",
+			"p2": "sketch-insert-formula-10-in-G",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-insert-link-47",
+			"p1": "sketch-insert-grid-17-out-Inside",
+			"p2": "sketch-insert-formula-10-in-GI",
+			"kind": "value"
+		}
+	]
+}

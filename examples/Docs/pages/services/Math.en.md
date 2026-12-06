@@ -35,16 +35,16 @@ Math: the numbers of space, the same in a page, in a worker and in Node, for wha
 ## Tests
 
 - [turns by the own Math in the run of a graph, in its Code and in its IR, to the bit](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/blueprints-ir.test.js#L201) — `tests/regression/blueprints-ir.test.js`
-- [reads the kernel language into the IR: constants, declarations, for, ?:, the operators of bits; what is wrong by its line and column](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L71) — `tests/regression/compilers-wasm.test.js`
-- [wraps whole numbers round as the hash of the Noise Service does](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L94) — `tests/regression/compilers-wasm.test.js`
-- [has its own Math, as near as a unit of the last place to the browser's, its edges as js has them](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L123) — `tests/regression/compilers-wasm.test.js`
-- [makes wasm of the IR that gives the very numbers of its js](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L159) — `tests/regression/compilers-wasm.test.js`
-- [runs a function over many points in one call (Batch): the numbers of each run one after another](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L181) — `tests/regression/compilers-wasm.test.js`
-- [keeps a function that calls itself from going deeper than MaxDepth, as its js does](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L221) — `tests/regression/compilers-wasm.test.js`
-- [says what of a module is not of numbers: its js runs it](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L230) — `tests/regression/compilers-wasm.test.js`
-- [makes its module off the thread when given a callback](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L246) — `tests/regression/compilers-wasm.test.js`
-- [makes as many modules as it is asked, all of one memory](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L262) — `tests/regression/compilers-wasm.test.js`
-- [takes lists of numbers (float\[\]): in js arrays, in wasm the memory, the same numbers; a vector by an index](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L273) — `tests/regression/compilers-wasm.test.js`
-- [says a list of numbers of a module is not for wasm, and keeps it once in js](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L322) — `tests/regression/compilers-wasm.test.js`
+- [reads the kernel language into the IR: constants, declarations, for, ?:, the operators of bits; what is wrong by its line and column](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L72) — `tests/regression/compilers-wasm.test.js`
+- [wraps whole numbers round as the hash of the Noise Service does](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L95) — `tests/regression/compilers-wasm.test.js`
+- [has its own Math, as near as a unit of the last place to the browser's, its edges as js has them](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L124) — `tests/regression/compilers-wasm.test.js`
+- [gives the numbers of a function of its module to another in registers, nothing made on the heap](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L165) — `tests/regression/compilers-wasm.test.js`
+- [makes a sine and a cosine of one function, the very numbers they were](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L228) — `tests/regression/compilers-wasm.test.js`
+- [makes wasm of the IR that gives the very numbers of its js](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L251) — `tests/regression/compilers-wasm.test.js`
+- [runs a function over many points in one call (Batch): the numbers of each run one after another](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L273) — `tests/regression/compilers-wasm.test.js`
+- [keeps a function that calls itself from going deeper than MaxDepth, as its js does](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L313) — `tests/regression/compilers-wasm.test.js`
+- [says what of a module is not of numbers: its js runs it](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L322) — `tests/regression/compilers-wasm.test.js`
+- [makes its module off the thread when given a callback](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L338) — `tests/regression/compilers-wasm.test.js`
+- [makes as many modules as it is asked, all of one memory](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L354) — `tests/regression/compilers-wasm.test.js`
 
-+54 more in the same files
++57 more in the same files

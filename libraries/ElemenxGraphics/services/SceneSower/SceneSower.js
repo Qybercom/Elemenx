@@ -6,12 +6,13 @@
  *   the ground and the rules: a worker makes the field once for it), Options (of the field of the ground,
  *   SceneTerrainGenerator.Flat), Roads (painted on it), Kept (the cells of 4 by 4 where a house of a village stands:
  *   ['x:z']), Rules (of Scatter, of a biome, of a sketch: Shapes, Density, Size, MinHeight, MaxHeight, MaxSlope, Cover,
- *   Patch, Clumps, Seed, Passability, Blocks, Reach, Grid, Area, Line, Rows, Spacing, Gap, Way, Fit, Gates ([{X, Z, Radius}]: a line is open there), Fixed, Biome (the
+ *   Patch, Clumps, Seed, Passability, Blocks, Reach, Grid, Area, Line, Rows, Spacing, Gap, Way, Fit, Gates ([{X, Z, Radius}]: a line is open there), Fixed ([{X, Z, Turn, Model, Variant, Size (metres) or Scale (of its own size)}]), Biome (the
  *   land of a ground of lands by their climate it grows in), Under (floor or ceiling: on the floor or the roof of a cave under
  *   the ground of a volume, Under(field, place, ceiling), none under the sky), Source (of a graph, below), Parameters (of its graph)), Free
  *   ({Areas, Lines}: where the sketch keeps the ground free; Wild {Areas, Lines}: where what grows wild does not, a rule of
  *   a land: Biome), Models ({name: {Size, Keys (the Key of SceneModels.Make of
- *   each of 16 variants)}}), Size (of a square, 48), and in the page Field (the field itself, not made again)}. It gives
+ *   each of 16 variants)}}), Size (of a square, 48), Surface (the top of a model laid into the ground, Surfaced: what grows
+ *   there stands on it), and in the page Field (the field itself, not made again)}. It gives
  *   {Squares: [{X, Z, Lists ({key: {Places, Extra (Float32Array, four numbers a thing), Count, Reach}}), Center}], Blocked
  *   (the cells of 2 by 2 what was sown stops the way through), Things}.
  * - A rule of a graph: Graph, a generator of Blueprints that tells where a thing grows and how, in place of MinHeight,
@@ -19,14 +20,15 @@
  *   ground), Random and Other (numbers of 0 to 1 of the place); results Grow (true, or a number over 0.5), Size (in sizes of
  *   its model), Turn (radians), Shape (the index of one of its Shapes), each left to the rule when it is not there.
  *   Compile(rules), in the page, makes each graph JavaScript (Source) for a worker; LibraryScatter(rule) the graph of a
- *   rule as it is sown with none, the very same things: what an editor starts from.
+ *   rule as it is sown with none, the very same things: what an editor starts from; LibraryValues(rule) the numbers it is
+ *   filled with (the source of a rule of none kept by them: made once for the same numbers).
  * - Work(): the pool of its workers, made once.
  * The same functions run in Node: they read no page.
  */
 Elemenx.Service('SceneSower', {
 	$Meta: {
 		Description: 'What the Scatter of a Scene sows in squares of a ground, worked out in workers: the same things for the same seed.',
-		Methods: ['Sow(job)', 'Under(field, place, ceiling)', 'Compile(rules)', 'LibraryScatter(rule)', 'Work()']
+		Methods: ['Sow(job)', 'Under(field, place, ceiling)', 'Surfaced(field, surface)', 'Compile(rules)', 'LibraryScatter(rule)', 'LibraryValues(rule)', 'LibraryKey(values)', 'Work()']
 	},
 
 	/* The workers of the sowing: the field of the ground made as the page makes it, the noise and the chances of Models. */
@@ -111,6 +113,10 @@ Elemenx.Service('SceneSower', {
 
 		if (!job.Field && job.Roads && job.Roads.length)
 			field = Object.assign(Object.create(field), {Roads: job.Roads});
+
+		/* A model laid into the ground (Surface): what grows on it stands on its top, not on the ground under it. */
+		if (!job.Field && job.Surface)
+			field = this.Surfaced(field, job.Surface);
 
 		this.Made = {Key: job.Key, Field: field, Kept: kept, Boxes: {}};
 
@@ -218,6 +224,72 @@ Elemenx.Service('SceneSower', {
 		}
 
 		return free(keep) && !(rule.Biome && wild && !free(wild));
+	},
+
+	/*
+	 * A field with the top of a model laid into it over its ground (surface {X, Z, Half, Side, Top}: a grid of Side by Side
+	 * round X, Z, Half metres each way, of the heights of the top of the model where it covers the ground, NaN where it does
+	 * not; Scene: Field.Inserted.Cut): its Height and its Slope there of that top, elsewhere of the ground. In the page the
+	 * field of the scene is so already.
+	 */
+	Surfaced: function (field, surface) {
+		var made = Object.create(field);
+		var top = surface.Top;
+		var side = surface.Side;
+		var half = surface.Half;
+
+		function on (x, z) {
+			var u = (x - surface.X + half) / (2 * half) * side - 0.5;
+			var v = (z - surface.Z + half) / (2 * half) * side - 0.5;
+			var i = Math.floor(u);
+			var j = Math.floor(v);
+			var a;
+			var b;
+			var c;
+			var d;
+
+			if (i < 0 || j < 0 || i >= side - 1 || j >= side - 1) return null;
+
+			a = top[j * side + i];
+			b = top[j * side + i + 1];
+			c = top[(j + 1) * side + i];
+			d = top[(j + 1) * side + i + 1];
+
+			/* By the edge of what it covers: its nearest cell, none of the ground under it mixed in. */
+			if (a !== a || b !== b || c !== c || d !== d) {
+				a = top[Math.round(v) * side + Math.round(u)];
+
+				return a === a ? a : null;
+			}
+
+			u -= i;
+			v -= j;
+
+			return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+		}
+
+		made.Height = function (x, z) {
+			var found = on(x, z);
+
+			return found === null ? field.Height.apply(field, arguments) : found;
+		};
+
+		made.Slope = function (x, z) {
+			var here = on(x, z);
+			var e = 2 * half / side;
+			var dx;
+			var dz;
+
+			if (here === null)
+				return field.Slope.apply(field, arguments);
+
+			dx = (made.Height(x + e, z) - made.Height(x - e, z)) / (2 * e);
+			dz = (made.Height(x, z + e) - made.Height(x, z - e)) / (2 * e);
+
+			return 1 - 1 / Math.sqrt(1 + dx * dx + dz * dz);
+		};
+
+		return made;
 	},
 
 	/* Where a building stands: the lowest of its corners, so no corner of it hangs over the ground. */
@@ -377,16 +449,34 @@ Elemenx.Service('SceneSower', {
 		return (rules || []).map(function (rule) {
 			var made;
 			var copy;
+			var library;
 
 			if (rule.Source || rule.Under || rule.Fixed) return rule;
 
-			/* A rule of no graph sows by the library graph (LibraryScatter): its own numbers, the one source of them. */
+			/*
+			 * A rule of no graph sows by the library graph (LibraryScatter): its own numbers, the one source of them, kept by them
+			 * (Regression: each rule read its graph and hashed it again for the code kept, a second and more for a location).
+			 */
+			library = rule.Graph ? null : 'library:' + JSON.stringify(self.LibraryKey(self.LibraryValues(rule))) + JSON.stringify(rule.Parameters || {});
+			self.Compiled = self.Compiled || {};
+
+			if (library && self.Compiled[library] !== undefined) {
+				copy = Object.assign({}, rule, {Source: self.Compiled[library]});
+
+				delete copy.Graph;
+
+				return copy;
+			}
+
 			if (!rule.Graph)
 				rule = Object.assign({}, rule, {Graph: self.LibraryScatter(rule)});
 
 			/* Of numbers: typed, its parameters those it runs with (Blueprints.NumericCode); else its Code. */
 			made = blueprints.NumericCode && blueprints.NumericCode(typeof rule.Graph === 'string' ? JSON.parse(rule.Graph) : rule.Graph, rule.Parameters || {}) || blueprints.Code(typeof rule.Graph === 'string' ? JSON.parse(rule.Graph) : rule.Graph);
 			copy = Object.assign({}, rule, {Source: made ? made.Source : null});
+
+			if (library)
+				self.Compiled[library] = copy.Source;
 
 			delete copy.Graph;
 
@@ -437,11 +527,26 @@ Elemenx.Service('SceneSower', {
 	 * all; the very same things grow of it. What an editor starts from to make a rule of its own.
 	 */
 	LibraryScatter: function (rule) {
-		var given = rule || {};
 		var blueprints = this.$Service('Blueprints');
 
+		return blueprints.Fill(blueprints.Read(Elemenx.Resources('Blueprints', 'ElemenxGraphics/scatter')), this.LibraryValues(rule));
+	},
+
+	/*
+	 * The numbers of the library graph that tell what it grows: its Seed is only that of the noise of its patches (Cover) and
+	 * its clumps (Clumps), none with a Cover of 1 and no clumps: one source then for every seed. Regression: each thing of a
+	 * street (220 of a town) made a source of its own as the ship came in, nearly two seconds of the page.
+	 */
+	LibraryKey: function (values) {
+		return values.Cover >= 1 && values.Clumps <= 0 ? Object.assign({}, values, {Seed: '*'}) : values;
+	},
+
+	/* The numbers of a rule its library graph is filled with (LibraryScatter). */
+	LibraryValues: function (rule) {
+		var given = rule || {};
+
 		/* Its tests that are not told hold everywhere: no MaxHeight, a Cover of 1, no Clumps. */
-		return blueprints.Fill(blueprints.Read(Elemenx.Resources('Blueprints', 'ElemenxGraphics/scatter')), {
+		return {
 			Seed: String(given.Seed === undefined ? given.ID : given.Seed),
 			MinHeight: given.MinHeight === undefined ? 1 : Number(given.MinHeight),
 			MaxHeight: given.MaxHeight === undefined ? 1000000000 : Number(given.MaxHeight),
@@ -449,7 +554,7 @@ Elemenx.Service('SceneSower', {
 			Cover: given.Cover === undefined ? 1 : Number(given.Cover),
 			Patch: Number(given.Patch) || 60,
 			Clumps: Math.min(1, Number(given.Clumps) || 0)
-		});
+		};
 	},
 
 	/* The height a thing of a rule stands at, at a place; null where it does not grow. */
@@ -607,7 +712,7 @@ Elemenx.Service('SceneSower', {
 					tone = random(0.86, 1.1);
 
 					/* A piece that joins the next (a fence, a hedge, a wall) is as long as the step; the others as their Size says. */
-					large = fixed && rule.Fit ? Number(rule.Spacing) : rule.Fixed ? place[4].Size || info.Size : fixed && rule.Line ? info.Size : info.Size * random(Number(scale[0]), Number(scale[1]));
+					large = fixed && rule.Fit ? Number(rule.Spacing) : rule.Fixed ? place[4].Size || info.Size * (Number(place[4].Scale) || 1) : fixed && rule.Line ? info.Size : info.Size * random(Number(scale[0]), Number(scale[1]));
 					turn = fixed ? place[2] : grid ? Math.floor(random(0, 4)) * Math.PI / 2 : random(0, Math.PI * 2);
 
 					/* What a graph tells of its size and its turn, over the chance. */

@@ -74,7 +74,7 @@
 			"properties": [
 				{
 					"key": "Expression",
-					"value": "H + (L - H) * (D <= Width / 2 ? 1 : (0.5 + 0.5 * cos(min(1, max(0, (D - Width / 2) / max(0.000001, Bank))) * 3.141592653589793))) * S"
+					"value": "H + ((D <= Width / 2 ? (L + G * Q * min(D, Width / 2)) : (L + G * Q * Width / 2 + (Walls > 0 ? (H - L - G * Q * Width / 2 > 0 ? 1 : -1) * max(0, abs(H - L - G * Q * Width / 2) - Walls) : 0))) - H) * (D <= Width / 2 ? 1 : (0.5 + 0.5 * cos(min(1, max(0, (D - Width / 2) / max(0.000001, min(Bank * 4, max(Bank, abs(H - (L + G * Q * Width / 2 + (Walls > 0 ? (H - L - G * Q * Width / 2 > 0 ? 1 : -1) * max(0, abs(H - L - G * Q * Width / 2) - Walls) : 0))) * 2.5))))) * 3.141592653589793))) * S"
 				}
 			]
 		},
@@ -137,6 +137,37 @@
 					"value": "Height"
 				}
 			]
+		},
+		{
+			"id": "sketch-street-input-12",
+			"type": "Input",
+			"x": 0,
+			"y": 990,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Leans"
+				}
+			]
+		},
+		{
+			"id": "sketch-street-input-13",
+			"type": "Input",
+			"x": 0,
+			"y": 1100,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Walls"
+				}
+			]
+		},
+		{
+			"id": "sketch-street-level-14",
+			"type": "Level",
+			"x": 260,
+			"y": 660,
+			"properties": []
 		}
 	],
 	"links": [
@@ -222,6 +253,48 @@
 			"id": "sketch-street-link-13",
 			"p1": "sketch-street-formula-6-out-Value",
 			"p2": "sketch-street-result-11-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-15",
+			"p1": "sketch-street-input-13-out-Value",
+			"p2": "sketch-street-formula-6-in-Walls",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-16",
+			"p1": "sketch-street-input-1-out-Value",
+			"p2": "sketch-street-level-14-in-Points",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-17",
+			"p1": "sketch-street-input-12-out-Value",
+			"p2": "sketch-street-level-14-in-Levels",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-18",
+			"p1": "sketch-street-input-2-out-Value",
+			"p2": "sketch-street-level-14-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-19",
+			"p1": "sketch-street-input-3-out-Value",
+			"p2": "sketch-street-level-14-in-Z",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-20",
+			"p1": "sketch-street-level-14-out-Level",
+			"p2": "sketch-street-formula-6-in-G",
+			"kind": "value"
+		},
+		{
+			"id": "sketch-street-link-21",
+			"p1": "sketch-street-line-0-out-Side",
+			"p2": "sketch-street-formula-6-in-Q",
 			"kind": "value"
 		}
 	]

@@ -13,7 +13,9 @@
  *   a sidewalk, the bed of a railway), Way (of a lane: 1 the way of the line, -1 back, 0 both), Left and Right (the
  *   marking of its edge: solid, dashed, double, dotted or none), Marking (its color)}], Rails ([{Offset (from the
  *   middle), Gauge (m)}]: rails on sleepers), Sleepers ({Step, Length, Surface}), Speed (km/h), Catenary (wires over
- *   it: a railway or a tram)}. Types of any Library come declared in $Provides ({SceneRoads: {Types: [...]}}).
+ *   it: a railway or a tram), Fall (how steeply it may lean across with the ground of a hillside, rise over run: a street
+ *   0.1; none: level across), Walls (the most of a cut or a bank by its edge in grass: what is more, a wall of stone at its
+ *   edge; none: a bank of grass however high)}. Types of any Library come declared in $Provides ({SceneRoads: {Types: [...]}}).
  * - Line(points, options): a road's line made smooth and even: points [[x, z] or [x, z, y]] through which it goes
  *   (Closed: a ring), sampled every Step metres (2): [{X, Y, Z, Way [x, z], Along (metres from its start), Bend}];
  *   Height(x, z), when given, is the height of a point with none of its own; with Follow too (and no knot of a height of
@@ -48,7 +50,9 @@
  *   Way, Y (of the road there)}; hint, the Along of a moment ago, looks only round it.
  * - Under(roads, x, z, hints): what is under a point, the road on top: {Road (its ID), Strip (its kind), Surface,
  *   Height, Grip, Drag, Offset, Along} or null off every road.
- * - Sketch(roads): the lines a ground is made level under ({Type: road, Points, Width, Shoulder}).
+ * - Sketch(roads): the lines a ground is made level under ({Type: road, Points, Width, Shoulder, Leans, Walls}).
+ * - Leaned(road, height, junctions): a road of a type with Fall leans across with the ground (Lean and Leaning of each of
+ *   its points; Network does it); Walls(road, height): its walls of stone where its edge stands far over or under the ground.
  * - Asset(roads): the roads as a model of SceneModels (Define(name, {URL: name, Asset, Fit: false})): their strips,
  *   the sides of what is raised, the markings, the rails and sleepers.
  * - AssetOf(roads, options) is the same in a worker (Work(): the pool of its workers, made once, with the surfaces there are
@@ -56,12 +60,14 @@
  *   the name a worker keeps them under by Share of Workers), Junctions}.
  * - NetworkAsset(specs, options): the model of a network of roads given as specs (Network with no junctions of its own, then
  *   Asset), on the ground of options {Ground} as AssetOf: the streets of a settlement beside a location, in a worker whole.
+ * - NetworkOf(specs, junctions, options): the network of Network on the ground of options {Ground} as AssetOf, of data alone
+ *   ({Roads, Junctions, Interchanges}): made in a worker for a ground about to come.
  * The same functions run in Node: they read no page.
  */
 Elemenx.Service('SceneRoads', {
 	$Meta: {
 		Description: 'The roads of a scene, of any kind: motorways, streets, country roads, race tracks, paths, runways and railways, their cross-sections, lines and models.',
-		Methods: ['Surface(name, surface)', 'Define(name, type)', 'Type(name)', 'Types()', 'Line(points, options)', 'Road(spec)', 'Grade(type)', 'Class(type)', 'Meeting(a, b)', 'Clearance(type)', 'InterchangeForm(a, b, ending)', 'InterchangeGraph(form, settings)', 'InterchangePlaces(form, settings)', 'Network(specs, junctions, options)', 'JunctionAt(junctions, x, z)', 'JunctionSurface(junction, x, z)', 'JunctionWalks(junction)', 'Near(road, x, z, hint)', 'Under(roads, x, z, hints)', 'BarrierHit(roads, x, z, fromX, fromZ, hints, size)', 'FreeBarrier(spec, options)', 'Sketch(roads, junctions)', 'Carves(roads, junctions)', 'TunnelGraph(roads, junctions)', 'TunnelLamps(road)', 'Asset(roads, options)', 'AssetOf(roads, options)', 'NetworkAsset(specs, options)', 'Work()']
+		Methods: ['Surface(name, surface)', 'Define(name, type)', 'Type(name)', 'Types()', 'Line(points, options)', 'Road(spec)', 'Grade(type)', 'Class(type)', 'Meeting(a, b)', 'Clearance(type)', 'InterchangeForm(a, b, ending)', 'InterchangeGraph(form, settings)', 'InterchangePlaces(form, settings)', 'Network(specs, junctions, options)', 'JunctionAt(junctions, x, z)', 'JunctionSurface(junction, x, z)', 'JunctionWalks(junction)', 'Near(road, x, z, hint)', 'Under(roads, x, z, hints)', 'BarrierHit(roads, x, z, fromX, fromZ, hints, size)', 'FreeBarrier(spec, options)', 'Sketch(roads, junctions)', 'Leaned(road, height, junctions)', 'Walls(road, height)', 'Carves(roads, junctions)', 'TunnelGraph(roads, junctions)', 'TunnelLamps(road)', 'Asset(roads, options)', 'AssetOf(roads, options)', 'NetworkAsset(specs, options)', 'NetworkOf(specs, junctions, options)', 'Work()']
 	},
 
 	$OnCreate: function () {
@@ -773,7 +779,61 @@ Elemenx.Service('SceneRoads', {
 			});
 		}
 
+		/* A street on a hillside leans across with it (Fall of its type). */
+		if (settings.Height)
+			made.forEach(function (road) {
+				self.Leaned(road, settings.Height, junctions);
+			});
+
 		return {Roads: made, Junctions: junctions, Interchanges: interchanges};
+	},
+
+	/*
+	 * How a road of a type that may lean across (Fall) leans at each of its points (Lean: the rise a metre across it, to its
+	 * right): as the ground under its edges does (height(x, z)), no more than its Fall, eased over a few metres along it;
+	 * level on a bridge or in a tunnel, and near a junction it meets (Leaning: how much it leans of that, 0 to 1). Regression:
+	 * a street level across on a hillside cut a wall of bare earth into it on one side, a bank of earth on the other.
+	 */
+	Leaned: function (road, height, junctions) {
+		var self = this;
+		var fall = Number(road.Type.Fall) || 0;
+		var points = road.Points;
+		var half = road.Width / 2;
+		var meets = (junctions || []).filter(function (junction) {
+			return junction.Roads.indexOf(road.ID) !== -1;
+		});
+
+		if (!(fall > 0) || points.length < 2) return;
+
+		var raw = points.map(function (point) {
+			var right = Math.max(0, height(point.X + point.Way[1] * half, point.Z - point.Way[0] * half));
+			var left = Math.max(0, height(point.X - point.Way[1] * half, point.Z + point.Way[0] * half));
+
+			return Math.max(-fall, Math.min(fall, (right - left) / (2 * half)));
+		});
+
+		points.forEach(function (point, index) {
+			var sum = 0;
+			var count = 0;
+			var k;
+
+			for (k = Math.max(0, index - 3); k <= Math.min(points.length - 1, index + 3); k++) {
+				sum += raw[k];
+				count++;
+			}
+
+			var weight = self.SpanAt(road, point.Along) ? 0 : 1;
+
+			meets.forEach(function (junction) {
+				var far = Math.hypot(point.X - junction.X, point.Z - junction.Z) - (junction.Radius || half);
+				var t = Math.max(0, Math.min(1, (far - 2) / 6));
+
+				weight = Math.min(weight, t * t * (3 - 2 * t));
+			});
+
+			point.Leaning = weight;
+			point.Lean = sum / count * weight;
+		});
 	},
 
 	/*
@@ -2316,7 +2376,7 @@ Elemenx.Service('SceneRoads', {
 				way = [wayX / size, wayZ / size];
 				offset = (x - px) * way[1] - (z - pz) * way[0];
 				at = from.Along + Math.hypot(px - from.X, pz - from.Z);
-				y = from.Y + (to.Y - from.Y) * part;
+				y = from.Y + (to.Y - from.Y) * part + ((from.Lean || 0) + ((to.Lean || 0) - (from.Lean || 0)) * part) * offset;
 			}
 		});
 
@@ -2371,16 +2431,20 @@ Elemenx.Service('SceneRoads', {
 		}).forEach(function (road) {
 			var points = road.Points.concat(road.Closed ? [Object.assign({}, road.Points[0], {Along: road.Points[road.Points.length - 1].Along + Math.hypot(road.Points[0].X - road.Points[road.Points.length - 1].X, road.Points[0].Z - road.Points[road.Points.length - 1].Z)})] : []);
 			var piece = [];
+			var leans = [];
 
 			function close () {
 				if (piece.length > 1)
 					/*
 					 * A ramp: its ground level 3 m out of each side and on 4 m more. Regression: a ramp narrow and bent round a hill
 					 * was under the coarse squares of the ground seen from afar, that went over it from the hill to its edge.
+					 * A street that leans (Leaned) leans its ground as it does (Leans: of each point), a wall of stone where its
+					 * edge is far over or under it (Walls).
 					 */
-					items.push({Type: 'road', Road: road.ID, Points: piece, Width: road.Ramp ? road.Width + 6 : road.Width, Shoulder: road.Ramp ? 4 : 2});
+					items.push({Type: 'road', Road: road.ID, Points: piece, Width: road.Ramp ? road.Width + 6 : road.Width, Shoulder: road.Ramp ? 4 : 2, Leans: leans, Walls: Number(road.Type.Walls) || 0});
 
 				piece = [];
+				leans = [];
 			}
 
 			points.forEach(function (point) {
@@ -2391,6 +2455,7 @@ Elemenx.Service('SceneRoads', {
 				}
 
 				piece.push([point.X, point.Z, point.Y + road.Height]);
+				leans.push(point.Lean || 0);
 			});
 
 			close();
@@ -2618,7 +2683,7 @@ Elemenx.Service('SceneRoads', {
 			for (at = barrier.From + step / 2; at < barrier.To; at += step) {
 				var place = self.At(road, at);
 				var side = [place.Way[1], -place.Way[0]];
-				var y = place.Y + road.Height;
+				var y = place.Y + road.Height + place.Lean * o;
 
 				if (barrier.Kind === 'tyres') {
 					put(Math.round(at / step) % 2 ? 'barrier-tyres' : 'barrier-tyres-white' + tint, self.Box([place.X + side[0] * o, y + h / 2, place.Z + side[1] * o], [0.7, h, 0.7], place.Way));
@@ -2653,11 +2718,14 @@ Elemenx.Service('SceneRoads', {
 			var point = points[i % count];
 			var way = point.Way;
 			var y = point.Y + road.Height + lift;
+			var lean = point.Lean || 0;
+			var up = Math.sqrt(1 + lean * lean);
 			var at = made.Positions.length / 3;
 			var along = road.Closed && i === count ? points[count - 1].Along + Math.hypot(points[0].X - points[count - 1].X, points[0].Z - points[count - 1].Z) : point.Along;
 
-			made.Positions.push(point.X + way[1] * from, y, point.Z - way[0] * from, point.X + way[1] * to, y, point.Z - way[0] * to);
-			made.Normals.push(0, 1, 0, 0, 1, 0);
+			/* Leaning across as the road does (Lean: a street on a hillside), its normal with it. */
+			made.Positions.push(point.X + way[1] * from, y + lean * from, point.Z - way[0] * from, point.X + way[1] * to, y + lean * to, point.Z - way[0] * to);
+			made.Normals.push(-way[1] * lean / up, 1 / up, way[0] * lean / up, -way[1] * lean / up, 1 / up, way[0] * lean / up);
 			made.UVs.push(from / 4, along / 4, to / 4, along / 4);
 
 			if (i < steps && (!keep || keep(point, i)))
@@ -2680,7 +2748,7 @@ Elemenx.Service('SceneRoads', {
 			var way = point.Way;
 			var x = point.X + way[1] * offset;
 			var z = point.Z - way[0] * offset;
-			var y = point.Y + road.Height;
+			var y = point.Y + road.Height + (point.Lean || 0) * offset;
 			var at = made.Positions.length / 3;
 
 			made.Positions.push(x, y + top, z, x, y + bottom, z);
@@ -2694,6 +2762,67 @@ Elemenx.Service('SceneRoads', {
 		}
 
 		return made;
+	},
+
+	/*
+	 * The walls of stone along a road of a type with Walls, where the ground just out of its edge (height(x, z)) is 0.3 m or
+	 * more over or under its edge (its ground laid by Sketch: what is past Walls a step there): holding back the ground cut
+	 * for it, or holding it up over the ground under it, 0.4 m thick, a coping 0.35 m over the higher of the two, 0.4 m down
+	 * into the lower; none on a bridge or in a tunnel.
+	 * Pieces of each side ({Positions, Normals, UVs, Indices}), seen from both sides.
+	 */
+	Walls: function (road, height) {
+		var self = this;
+		var walls = Number(road.Type.Walls) || 0;
+		var strips = road.Strips;
+		var pieces = [];
+
+		if (!(walls > 0) || !height || !strips.length || road.Points.length < 2) return pieces;
+
+		[[strips[0].Left, -1, strips[0].Height || 0], [strips[strips.length - 1].Right, 1, strips[strips.length - 1].Height || 0]].forEach(function (edge) {
+			var made = {Positions: [], Normals: [], UVs: [], Indices: []};
+			var out = edge[1];
+			var inner = edge[0] + out * 0.05;
+			var outer = edge[0] + out * 0.45;
+			var before = false;
+
+			road.Points.forEach(function (point) {
+				var side = [point.Way[1], -point.Way[0]];
+				var edgeY = point.Y + road.Height + (point.Lean || 0) * edge[0] + edge[2];
+				var reach = edge[0] + out * 0.15;
+				var ground = Math.max(0, height(point.X + side[0] * reach, point.Z + side[1] * reach));
+				var walled = !self.SpanAt(road, point.Along) && Math.abs(ground - edgeY) > 0.3;
+				var low = Math.min(edgeY, ground) - 0.4;
+				var high = Math.max(edgeY, ground) + 0.35;
+				var at = made.Positions.length / 3;
+				var face = [side[0] * out, 0, side[1] * out];
+
+				/* Its face to the road, its face out, its top. */
+				made.Positions.push(point.X + side[0] * inner, low, point.Z + side[1] * inner, point.X + side[0] * inner, high, point.Z + side[1] * inner);
+				made.Normals.push(-face[0], 0, -face[2], -face[0], 0, -face[2]);
+				made.Positions.push(point.X + side[0] * outer, low, point.Z + side[1] * outer, point.X + side[0] * outer, high, point.Z + side[1] * outer);
+				made.Normals.push(face[0], 0, face[2], face[0], 0, face[2]);
+				made.Positions.push(point.X + side[0] * inner, high, point.Z + side[1] * inner, point.X + side[0] * outer, high, point.Z + side[1] * outer);
+				made.Normals.push(0, 1, 0, 0, 1, 0);
+				made.UVs.push(0, point.Along / 2, (high - low) / 2, point.Along / 2, 0, point.Along / 2, (high - low) / 2, point.Along / 2, 0, point.Along / 2, 0.2, point.Along / 2);
+
+				if (walled && before) {
+					[0, 2, 4].forEach(function (k) {
+						var a = at - 6 + k;
+						var b = at + k;
+
+						made.Indices.push(a, b, a + 1, a + 1, b, b + 1, a, a + 1, b, a + 1, b + 1, b);
+					});
+				}
+
+				before = walled;
+			});
+
+			if (made.Indices.length)
+				pieces.push(made);
+		});
+
+		return pieces;
 	},
 
 	/* Many pieces made one. */
@@ -3310,7 +3439,7 @@ Elemenx.Service('SceneRoads', {
 		return {Nodes: list, Ways: ways};
 	},
 
-	/* The point of a road at metres from its start. */
+	/* The point of a road at metres from its start (Lean: how much it rises a metre across it, to its right; Leaned). */
 	At: function (road, metres) {
 		var points = road.Points;
 		var low = 0;
@@ -3331,7 +3460,7 @@ Elemenx.Service('SceneRoads', {
 		to = points[high];
 		part = Math.max(0, Math.min(1, (metres - from.Along) / ((to.Along - from.Along) || 1)));
 
-		return {X: from.X + (to.X - from.X) * part, Y: from.Y + (to.Y - from.Y) * part, Z: from.Z + (to.Z - from.Z) * part, Way: from.Way};
+		return {X: from.X + (to.X - from.X) * part, Y: from.Y + (to.Y - from.Y) * part, Z: from.Z + (to.Z - from.Z) * part, Way: from.Way, Lean: (from.Lean || 0) + ((to.Lean || 0) - (from.Lean || 0)) * part};
 	},
 
 	Asset: function (roads, options) {
@@ -3406,6 +3535,11 @@ Elemenx.Service('SceneRoads', {
 			/* Of concrete, or of the surface it tells (a bridge of stone arches). */
 			self.Structures(road, settings.Height).forEach(function (piece) {
 				add(piece.Surface ? 'structure-' + piece.Surface : 'structure', self.Surface(piece.Surface || 'concrete'), piece);
+			});
+
+			/* Its walls of stone, darker and older than its bridges, where its edge stands far over or under the ground beside it (Walls of its type). */
+			self.Walls(road, settings.Height).forEach(function (piece) {
+				add('structure-wall', Object.assign({}, self.Surface('stone'), {Color: [0.4, 0.37, 0.32]}), piece);
 			});
 
 			/*
@@ -3540,6 +3674,22 @@ Elemenx.Service('SceneRoads', {
 		return this.Asset(network.Roads, {Junctions: network.Junctions, Height: field ? function (x, z) {
 			return Math.max(0, field.Height(x, z));
 		} : null});
+	},
+
+	/*
+	 * The network of roads given as specs and junctions (as Network takes them) on a ground (Ground: its options or the name
+	 * they are shared under, as AssetOf), made in a worker: {Roads, Junctions, Interchanges} as Network makes them, of numbers
+	 * and texts alone. What a ground about to come (SceneRoadNetwork: RoadsAhead) is laid with, the page not waiting for it.
+	 */
+	NetworkOf: function (specs, given, options) {
+		var settings = options || {};
+		var ground = typeof settings.Ground === 'string' ? this.$Shared(settings.Ground) : settings.Ground;
+		var field = ground ? this.$Service('SceneTerrainGenerator').Field('Flat', ground) : null;
+		var network = this.Network(specs || [], given || [], {Height: field ? function (x, z) {
+			return field.Height(x, z);
+		} : null});
+
+		return {Roads: network.Roads, Junctions: network.Junctions, Interchanges: network.Interchanges || []};
 	},
 
 	/* The workers of the models of roads: all of this Service, the ground of noise for the height of their piers. */

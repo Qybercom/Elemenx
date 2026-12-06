@@ -7,6 +7,8 @@ Today a planet is code: `ScenePlanet.Make(options)` is one continuous function o
 
 Decisions of 2026-11-13: the simulation (climate, erosion) runs only at generation for now, its state kept apart so it can run in game time later; a planet comes from a local file and from the network; the size of a planet has no limit; the rules of detail end as Blueprints.
 
+How the ground of a planet is drawn as one from orbit to the grass, and its locations of models (their outline, the ground under them, what grows on them): [PLANET-GROUND.md](PLANET-GROUND.md).
+
 ## A planet is
 
 | Part | What it holds | Kept as |

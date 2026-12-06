@@ -35,6 +35,13 @@
 	background: var(--elemenx-surface-raised);
 }
 
+/* What grows on the model laid into the ground (SceneFill): a row of its own under the tools. */
+.elemenx-scene-editor-fill {
+	flex-basis: 100%;
+	padding-block: 2px;
+	border-top: 1px solid var(--elemenx-border);
+}
+
 .elemenx-scene-editor-group {
 	display: flex;
 	align-items: center;

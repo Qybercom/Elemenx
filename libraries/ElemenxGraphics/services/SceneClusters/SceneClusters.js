@@ -59,8 +59,10 @@ Elemenx.Service('SceneClusters', {
 		var colors = geometry.Colors && geometry.Colors.length ? Array.prototype.slice.call(geometry.Colors) : new Array(positions.length).fill(1);
 		var uvs = geometry.UVs && geometry.UVs.length ? Array.prototype.slice.call(geometry.UVs) : new Array(positions.length / 3 * 2).fill(0);
 		var source = geometry.Indices && geometry.Indices.length ? geometry.Indices : null;
-		var welds = {};
+		var welds = new Map();
 		var weld = [];
+		/* The three corners of a simpler face by threes (simpler), used again. */
+		var places = new Float64Array(9);
 		var box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
 		var indices = [];
 		var clusters = [];
@@ -68,15 +70,37 @@ Elemenx.Service('SceneClusters', {
 		var current;
 		var i;
 
-		/* The weld of a point: points at the same place are one (a flat face has points of its own at each corner). */
+		/*
+		 * The weld of a point: points at the same place are one (a flat face has points of its own at each corner); of the
+		 * tenths of a millimetre of its place, x, then y, then z (no text of each point: the same welds).
+		 */
 		function welded (at) {
-			var key = Math.round(positions[at * 3] * 1e4) + ':' + Math.round(positions[at * 3 + 1] * 1e4) + ':' + Math.round(positions[at * 3 + 2] * 1e4);
-			if (welds[key] === undefined)
-				welds[key] = welded.Count = (welded.Count || 0) + 1;
+			var x = Math.round(positions[at * 3] * 1e4);
+			var y = Math.round(positions[at * 3 + 1] * 1e4);
+			var z = Math.round(positions[at * 3 + 2] * 1e4);
+			var plane = welds.get(x);
+			var row;
+			var id;
 
-			weld[at] = welds[key];
+			if (!plane)
+				welds.set(x, plane = new Map());
 
-			return welds[key];
+			row = plane.get(y);
+
+			if (!row)
+				plane.set(y, row = new Map());
+
+			id = row.get(z);
+
+			if (id === undefined) {
+				id = welded.Count = (welded.Count || 0) + 1;
+
+				row.set(z, id);
+			}
+
+			weld[at] = id;
+
+			return id;
 		}
 
 		for (i = 0; i < positions.length / 3; i++) {
@@ -152,63 +176,99 @@ Elemenx.Service('SceneClusters', {
 			return made;
 		}
 
-		/* A new point of a simpler face: at a place, of a color and a place on its pictures (uv), its normal that of its face. */
-		function point (place, color, normal, uv) {
-			var at = positions.length / 3;
-
-			positions.push(place[0], place[1], place[2]);
-			normals.push(normal[0], normal[1], normal[2]);
-			colors.push(color[0], color[1], color[2]);
-			uvs.push(uv[0], uv[1]);
-
-			welded(at);
-
-			return at;
-		}
-
 		/*
 		 * A group made simpler: its corners within a cell made one (their mean place and color), those of its border kept;
 		 * the faces that lost a corner gone, each the same face once. The cell doubled till half its triangles are gone (or
 		 * no more can go). Gives {Tris, Cell}, or null where it would not be much simpler.
 		 */
 		function simpler (tris, bounds, below) {
-			var edges = {};
+			/* Its edges by the welds of their ends, the lower first (a number of both, no text of each): how many faces have each. */
+			var edges = new Map();
 			var border = {};
 			/* From a little more than the error of its clusters, at most four times it (or an eighth of the group): each level a step coarser, never all of it at once. */
 			var cell = Math.max(below * 1.5, bounds[3] / 64);
 			var most = Math.max(below * 4, bounds[3] / 8);
 			var best = null;
+			var side;
 
 			tris.forEach(function (tri) {
-				[[0, 1], [1, 2], [2, 0]].forEach(function (pair) {
-					var a = weld[tri[pair[0]]];
-					var b = weld[tri[pair[1]]];
-					var key = a < b ? a + ':' + b : b + ':' + a;
+				for (side = 0; side < 3; side++) {
+					var a = weld[tri[side]];
+					var b = weld[tri[(side + 1) % 3]];
+					var key = Math.min(a, b) * 67108864 + Math.max(a, b);
 
-					edges[key] = (edges[key] || 0) + 1;
-				});
+					edges.set(key, (edges.get(key) || 0) + 1);
+				}
 			});
 
-			Object.keys(edges).forEach(function (key) {
-				if (edges[key] !== 1) return;
+			edges.forEach(function (count, key) {
+				if (count !== 1) return;
 
-				key.split(':').forEach(function (one) {
-					border[one] = true;
-				});
+				border[Math.floor(key / 67108864)] = true;
+				border[key % 67108864] = true;
 			});
 
+			/*
+			 * The cells of a size: each a number (of the list Cells), a corner of the border one of its own, the others by the
+			 * cell of the grid they are in (Grid: x, then y, then z); a face the numbers of its three cells, each face once.
+			 * Regression: a text was made of each corner and of each face at each size tried, a gigabyte a minute of a worker
+			 * of a landing, its heap half a gigabyte. The same cells and faces as by their texts.
+			 */
 			function at (cellSize) {
-				var cells = {};
+				var cells = [];
+				var grid = new Map();
+				var borders = new Map();
 				var faces = [];
-				var seen = {};
+				var seen = new Set();
+				var many = tris.length * 3 + 1;
 
 				function target (corner) {
 					var w = weld[corner];
-					var key = border[w] ? 'b' + w : Math.round(positions[corner * 3] / cellSize) + ':' + Math.round(positions[corner * 3 + 1] / cellSize) + ':' + Math.round(positions[corner * 3 + 2] / cellSize);
-					var one = cells[key];
-					if (!one)
-						one = cells[key] = {Sum: [0, 0, 0], Color: [0, 0, 0], UV: [0, 0], Count: 0, Fixed: border[w] ? corner : -1};
+					var id;
+					var plane;
+					var row;
+					var x;
+					var y;
+					var z;
+					var one;
 
+					if (border[w]) {
+						id = borders.get(w);
+
+						if (id === undefined) {
+							id = cells.length;
+
+							borders.set(w, id);
+
+							cells.push({Sum: [0, 0, 0], Color: [0, 0, 0], UV: [0, 0], Count: 0, Fixed: corner});
+						}
+					}
+					else {
+						x = Math.round(positions[corner * 3] / cellSize);
+						y = Math.round(positions[corner * 3 + 1] / cellSize);
+						z = Math.round(positions[corner * 3 + 2] / cellSize);
+						plane = grid.get(x);
+
+						if (!plane)
+							grid.set(x, plane = new Map());
+
+						row = plane.get(y);
+
+						if (!row)
+							plane.set(y, row = new Map());
+
+						id = row.get(z);
+
+						if (id === undefined) {
+							id = cells.length;
+
+							row.set(z, id);
+
+							cells.push({Sum: [0, 0, 0], Color: [0, 0, 0], UV: [0, 0], Count: 0, Fixed: -1});
+						}
+					}
+
+					one = cells[id];
 					one.Sum[0] += positions[corner * 3];
 					one.Sum[1] += positions[corner * 3 + 1];
 					one.Sum[2] += positions[corner * 3 + 2];
@@ -219,27 +279,41 @@ Elemenx.Service('SceneClusters', {
 					one.UV[1] += uvs[corner * 2 + 1];
 					one.Count++;
 
-					return key;
+					return id;
 				}
 
 				tris.forEach(function (tri) {
 					var a = target(tri[0]);
 					var b = target(tri[1]);
 					var c = target(tri[2]);
+					var low;
+					var high;
 					var key;
 
 					if (a === b || b === c || a === c) return;
 
-					key = [a, b, c].slice().sort().join('|');
+					/* Its three cells in their order, one number of them. */
+					low = Math.min(a, b, c);
+					high = Math.max(a, b, c);
+					key = (low * many + (a + b + c - low - high)) * many + high;
 
-					if (seen[key]) return;
+					if (seen.has(key)) return;
 
-					seen[key] = true;
+					seen.add(key);
 
 					faces.push([a, b, c]);
 				});
 
-				return {Cells: cells, Faces: faces};
+				return {Cells: cells, Faces: faces, Grid: grid};
+			}
+
+			/* The number of the cell of a size a corner off the border is in, of the grid of at(); -1 with none. */
+			function cellOf (made, corner, cellSize) {
+				var plane = made.Grid.get(Math.round(positions[corner * 3] / cellSize));
+				var row = plane ? plane.get(Math.round(positions[corner * 3 + 1] / cellSize)) : null;
+				var id = row ? row.get(Math.round(positions[corner * 3 + 2] / cellSize)) : undefined;
+
+				return id === undefined ? -1 : id;
 			}
 
 			while (cell <= most) {
@@ -260,33 +334,60 @@ Elemenx.Service('SceneClusters', {
 
 			tris.forEach(function (tri) {
 				tri.forEach(function (corner) {
-					var w = weld[corner];
-					var key = border[w] ? null : Math.round(positions[corner * 3] / cell) + ':' + Math.round(positions[corner * 3 + 1] / cell) + ':' + Math.round(positions[corner * 3 + 2] / cell);
-					var one = key ? best.Cells[key] : null;
+					var id = border[weld[corner]] ? -1 : cellOf(best, corner, cell);
+					var one = id >= 0 ? best.Cells[id] : null;
 					if (one)
 						moved = Math.max(moved, Math.hypot(positions[corner * 3] - one.Sum[0] / one.Count, positions[corner * 3 + 1] - one.Sum[1] / one.Count, positions[corner * 3 + 2] - one.Sum[2] / one.Count));
 				});
 			});
 
 			/* Each face of points of its own: the place of a cell its mean (a point of the border where it was), its normal that of the face. */
+			/*
+			 * Of numbers alone (places: its three corners by threes, used again), each corner a new point: its place, the normal of the face, the mean color and uv of its cell.
+			 * Regression: lists of each corner, its color and its uv, a kilobyte a face.
+			 */
 			return {Cell: moved, Tris: best.Faces.map(function (face) {
-				var places = face.map(function (key) {
-					var one = best.Cells[key];
+				var made = [0, 0, 0];
+				var k;
 
-					return one.Fixed >= 0 ? [positions[one.Fixed * 3], positions[one.Fixed * 3 + 1], positions[one.Fixed * 3 + 2]] : [one.Sum[0] / one.Count, one.Sum[1] / one.Count, one.Sum[2] / one.Count];
-				});
-				var u = [places[1][0] - places[0][0], places[1][1] - places[0][1], places[1][2] - places[0][2]];
-				var v = [places[2][0] - places[0][0], places[2][1] - places[0][1], places[2][2] - places[0][2]];
-				var n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-				var length = Math.hypot(n[0], n[1], n[2]) || 1;
+				for (k = 0; k < 3; k++) {
+					var one = best.Cells[face[k]];
 
-				n = [n[0] / length, n[1] / length, n[2] / length];
+					places[k * 3] = one.Fixed >= 0 ? positions[one.Fixed * 3] : one.Sum[0] / one.Count;
+					places[k * 3 + 1] = one.Fixed >= 0 ? positions[one.Fixed * 3 + 1] : one.Sum[1] / one.Count;
+					places[k * 3 + 2] = one.Fixed >= 0 ? positions[one.Fixed * 3 + 2] : one.Sum[2] / one.Count;
+				}
 
-				return face.map(function (key, k) {
-					var one = best.Cells[key];
+				var ux = places[3] - places[0];
+				var uy = places[4] - places[1];
+				var uz = places[5] - places[2];
+				var vx = places[6] - places[0];
+				var vy = places[7] - places[1];
+				var vz = places[8] - places[2];
+				var nx = uy * vz - uz * vy;
+				var ny = uz * vx - ux * vz;
+				var nz = ux * vy - uy * vx;
+				var length = Math.hypot(nx, ny, nz) || 1;
 
-					return point(places[k], [one.Color[0] / one.Count, one.Color[1] / one.Count, one.Color[2] / one.Count], n, one.Fixed >= 0 ? [uvs[one.Fixed * 2], uvs[one.Fixed * 2 + 1]] : [one.UV[0] / one.Count, one.UV[1] / one.Count]);
-				});
+				nx = nx / length;
+				ny = ny / length;
+				nz = nz / length;
+
+				for (k = 0; k < 3; k++) {
+					var cellOne = best.Cells[face[k]];
+					var at = positions.length / 3;
+
+					positions.push(places[k * 3], places[k * 3 + 1], places[k * 3 + 2]);
+					normals.push(nx, ny, nz);
+					colors.push(cellOne.Color[0] / cellOne.Count, cellOne.Color[1] / cellOne.Count, cellOne.Color[2] / cellOne.Count);
+					uvs.push(cellOne.Fixed >= 0 ? uvs[cellOne.Fixed * 2] : cellOne.UV[0] / cellOne.Count, cellOne.Fixed >= 0 ? uvs[cellOne.Fixed * 2 + 1] : cellOne.UV[1] / cellOne.Count);
+
+					welded(at);
+
+					made[k] = at;
+				}
+
+				return made;
 			})};
 		}
 

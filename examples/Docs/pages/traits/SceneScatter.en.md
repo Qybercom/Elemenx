@@ -7,7 +7,7 @@ The Biomes of the World of a ground (lands by their climate, SceneWorld) bring t
 
 The things live in squares of the ground, typed arrays made in workers (SceneSower), the nearest first. Each square in view gives its things to the stream of their model and level: near the whole model, farther two simpler ones (SceneModels.Levels), far a picture baked from all sides that is lit as the model is (Renderer.Target). The streams are made again only when the view moved, so a still view costs no work, and a few draws show them all.
 
-Methods: Sown() ({Things, Squares, Waiting (the squares not sown yet, those in a worker among them), Draws, Blades}), SownNear(x, z, radius) (what is sown round a point: [{Model, X, Y, Z, Size, Turn, Key}]), ChangeSown(key, changes) (a thing sown changed by hand, made so again each time it is sown: {Remove, Model, X, Z, Turn, Size}; null forgets the change; kept in Save), UnlinkSown(key) (a thing sown made an object of the scene of its own, kind thing, where it stood: its ID; it is sown no more).
+Methods: Sown() ({Things, Squares, Waiting (the squares not sown yet, those in a worker among them), Draws, Blades}), SownNear(x, z, radius) (what is sown round a point: [{Model, X, Y, Z, Size, Turn, Key}]), ChangeSown(key, changes) (a thing sown changed by hand, made so again each time it is sown: {Remove, Model, X, Z, Turn, Size}; null forgets the change; kept in Save), UnlinkSown(key) (a thing sown made an object of the scene of its own, kind thing, where it stood: its ID; it is sown no more). Fills() (the areas of the ground whose fill can be set, its models laid in with Plants: [{ID, Model, Fill (as it grows: Grass, Bushes, Trees), Given (its own Fill, or null)}]), Refill(id, fill) (the Fill of one of them, null its own back: sown again at once, the ground as it is; of a location of a planet told to it too, the same when it is entered again; false of none).
 
 ## Methods
 
@@ -15,3 +15,5 @@ Methods: Sown() ({Things, Squares, Waiting (the squares not sown yet, those in a
 - `SownNear()`
 - `ChangeSown()`
 - `UnlinkSown()`
+- `Fills()`
+- `Refill()`

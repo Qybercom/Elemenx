@@ -193,9 +193,25 @@ Elemenx.Service('SceneMaterials', {
 
 		lines.push('\tif (total > 0.0) {', '\t\tcolor = mix(color, sum / total, min(1.0, cover));', '\t\theight = high / total * min(1.0, cover);', '\t}');
 
-		/* What is steep: the face of a cliff, its beds of the height in the world; under it, at a gentler slope, scree. */
-		if (textured.indexOf('cliff') !== -1)
+		/*
+		 * What is steep: the face of a cliff, its beds of the height in the world; under it, at a gentler slope, scree. Not over
+		 * the snow its corners have (their weights lay it by the slope already, held round a model laid in: Painted). Regression:
+		 * a patch of brown scree on the snow by the rim of a model, where the ground went down to a low pass.
+		 */
+		if (textured.indexOf('cliff') !== -1) {
+			var snowy = names.slice(0, count).map(function (name, index) {
+				var material = self.Defined[name];
+
+				return name === 'snow' || material && material.Texture === 'snow' ? 'o' + index : null;
+			}).filter(Boolean);
+			if (snowy.length)
+				lines.push('\tvec3 bare = color;', '\tfloat bareHeight = height;');
+
 			lines.push('\tlandCliff(' + textured.indexOf('cliff') + '.0, ' + Number(this.$Service('SceneTextures').Get('cliff').Metres).toFixed(4) + ', ' + textured.indexOf('dirt') + '.0, ' + Number(this.$Service('SceneTextures').Get('dirt').Metres).toFixed(4) + ', place, color, height);');
+
+			if (snowy.length)
+				lines.push('\tfloat snowed = clamp(' + snowy.join(' + ') + ', 0.0, 1.0);', '\tcolor = mix(color, bare, snowed);', '\theight = mix(height, bareHeight, snowed);');
+		}
 
 		/* Under rock (a cave, a tunnel): its rock, from all three sides. */
 		if (textured.indexOf('cave-rock') !== -1)

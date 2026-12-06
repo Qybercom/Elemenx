@@ -15,7 +15,11 @@
  * its throttle, R and F its nose, A and D turn it); the command Landing then takes it down from there, and a key of flight
  * takes it over from its plan at any time. Low over the point the location of it (SceneLocations of the planet of the body,
  * or one of noise for a body of no planet) is made the ground of the scene, what is of space away, and the ship goes on into
- * it as fast as it came, hangs at Hover, comes down straight and sets down. TakeOff(ship) lifts it as a craft that hangs, it
+ * it as fast as it came (not before the planet has its rivers, settlements and highways, made in workers after it: held
+ * over the point at Low till then on a planned way down, a minute at most), hangs at Hover, comes down straight and sets down.
+ * On a planned way down the location of its point is made before it comes (under 12 km: its ground, its roads, the squares
+ * the eye needs along its way, its plants), and it goes in with no veil, what is still to come drawn coarser meanwhile.
+ * TakeOff(ship) lifts it as a craft that hangs, it
  * goes forward and up, leaves the location at Exit (flown up by hand too), and climbs through the air to its Parking orbit,
  * where it is a ship of space again, as fast as it went. In the air of a location A and D turn it, W and S its speed, C and
  * X up and down, Shift faster. The view is the one round a ship in space all the way (the mouse turns it, the wheel brings it
@@ -56,6 +60,8 @@ Elemenx.Trait('SceneLanding', {
 
 		/* Where it changes from the surface to a location coming down (km over the ground). */
 		var LOW = 0.6;
+		/* Under this (km over the ground) on its way down: the location of its point made before it comes (fetchAhead). */
+		var AHEAD = 12;
 
 		/*
 		 * How a landing looks as it goes (blueprints/landing/look; LandingLookGraph of the scene or its Graphs['landing/look'] in
@@ -426,6 +432,7 @@ Elemenx.Trait('SceneLanding', {
 			var heat;
 			var look;
 			var thick = body && body.Look ? body.Look.Atmosphere[3] : 0;
+			var waiting = false;
 
 			/* A key of flight takes it over (the graph of phases: air-keys). */
 			choose(hero, 'air-keys', {Manual: !!landing.Manual, Keyed: Math.max(Math.abs(throttle), Math.abs(nose), Math.abs(turn))});
@@ -471,11 +478,26 @@ Elemenx.Trait('SceneLanding', {
 			air.Point = point;
 			air.Height += step * Math.sin(air.Gamma);
 
+			/*
+			 * Not into the location till all that is laid on the planet is made (its rivers, settlements, highways: they come
+			 * from workers a while after the planet), held over it at LOW, a minute at most; by hand it goes in (ringFresh makes
+			 * it again when they come). Regression: a location entered before them had none of them, the cells round it had, and
+			 * going back over the outline its ground was made again.
+			 */
+			if (!going && !landing.Manual && engine.PlanetSettled && !engine.PlanetSettled(body) && (landing.Settling || 0) < 60) {
+				landing.Settling = (landing.Settling || 0) + elapsed;
+				waiting = true;
+			}
+
+			/* On its way down to its point: the location there made before it comes (fetchAhead). */
+			if (!going && !landing.Manual && !waiting && over < AHEAD)
+				fetchAhead(hero, body, elapsed);
+
 			/* Never into the ground: over the surface down to LOW, where the location is. */
 			ground = Math.max(0, field.Elevation(point));
 			over = air.Height - ground;
 
-			if (over < LOW && going)
+			if (over < LOW && (going || waiting))
 				air.Height = ground + LOW;
 
 			at = vectors.Scale(point, radius + air.Height);
@@ -506,8 +528,8 @@ Elemenx.Trait('SceneLanding', {
 			/* Its plan down: high its entry, low its approach (air-phase). */
 			choose(hero, 'air-phase', {Manual: !!landing.Manual, Going: !!going, Over: over});
 
-			/* Down low: the location under it (air-low). */
-			var taken = choose(hero, 'air-low', {Manual: !!landing.Manual, Going: !!going, Over: over, Point: point});
+			/* Down low: the location under it (air-low), once the planet has all it lays on it. */
+			var taken = waiting ? null : choose(hero, 'air-low', {Manual: !!landing.Manual, Going: !!going, Over: over, Point: point});
 			if (taken && taken.End) return;
 
 			/* High: in space again, a plan up to its parking orbit, the player out of the air (air-high). */
@@ -852,10 +874,19 @@ Elemenx.Trait('SceneLanding', {
 			hero.Size = hero.Located;
 
 			/* Its ground and its sun of the scene as ever (Parent null: what is added into a location is else of its ground). */
+			/* Its World as told, before the scene reads it (and adds to it what it reads): what ringFresh compares. */
+			scene.Location.WorldText = JSON.stringify(world);
+
 			self.Add('ground', {ID: ground, World: world, Generated: true, Parent: null});
 			self.Add('sun', {ID: light, Parent: null, Elevation: sun.Elevation, Azimuth: sun.Azimuth, Disc: sun.Disc, Moon: sun.Moon, MoonElevation: sun.MoonElevation, MoonAzimuth: sun.MoonAzimuth, MoonPhase: sun.MoonPhase, MoonSize: sun.MoonSize, Generated: true});
 
-			engine.Prepare(true);
+			/*
+			 * No veil: its ground made before it came (fetchAhead), what is still to come drawn coarser meanwhile, the far ground
+			 * round it; its programs asked for at once (Warm). Regression: the scene went behind a veil for half a minute and more
+			 * as the ship came in.
+			 */
+			if (engine.Warm)
+				engine.Warm();
 
 			hero.Size = hero.Located;
 
@@ -973,6 +1004,42 @@ Elemenx.Trait('SceneLanding', {
 			return !!(lead.Aboard && lead.Aboard.Vehicle === hero.ID || lead.World && engine.InsideOf && engine.InsideOf(lead.World) === hero.ID);
 		}
 
+		/*
+		 * The Fill of the model laid into the location the scene is in (Scene: Refill), told to its planet (the Surface of its
+		 * body: the same when it is entered again): the World it gives laid as the World of its ground at once, as the planet
+		 * now is (no new ground of it: its heights the same, nor a ring made again). false where it is no location of a model
+		 * of a planet told so (then the World of the ground alone is changed).
+		 */
+		engine.LocationFill = function (id, fill) {
+			var located = scene.Location;
+			var locations = self.$Service('SceneLocations');
+			var body = located && located.Planet ? scene.Objects[located.Body] : null;
+			var surface = body && body.Traits.Surface;
+			var told = surface && surface.Planet && surface.Planet.Locations ? surface.Planet.Locations[located.ID] : null;
+			var laid = located ? scene.Objects[located.Ground] : null;
+			var planet;
+			var location;
+
+			if (!told || told.Kind !== 'model' || !laid || !laid.Traits.Terrain) return false;
+
+			surface.Planet.Locations[located.ID] = Object.assign({}, told, {Fill: fill});
+
+			if (scene.PlanetBases)
+				delete scene.PlanetBases[body.ID];
+
+			planet = planetOf(body);
+			location = planet ? locations.Location(planet, located.ID) : null;
+
+			if (!location || !location.World) return false;
+
+			laid.Traits.Terrain.World = location.World;
+			located.WorldText = JSON.stringify(location.World);
+			located.WorldStamp = located.RingStamp = locations.Stamp(planet);
+			scene.Version++;
+
+			return true;
+		};
+
 		/* A hero not of a ship flying, each frame on a ground (Scene: CrossStep). */
 		engine.CrossStep = function (elapsed) {
 			var hero = scene.Hero ? scene.Objects[scene.Hero] : null;
@@ -982,6 +1049,58 @@ Elemenx.Trait('SceneLanding', {
 
 			veilStep(hero, elapsed);
 		};
+
+		/*
+		 * The location a ship goes down to, made before it comes (its ground and its roads once, Scene PrefetchGround; its
+		 * plants, PlantsAhead, and the code of their rules, ScatterAhead; the squares an eye LOW over its point needs, then
+		 * each second those under the ship on its way there): going in at LOW it is there, not made then behind a veil.
+		 * Regression: the ground of the location was made only when the ship came in, half a minute and more of squares
+		 * behind the veil.
+		 */
+		function fetchAhead (hero, body, elapsed) {
+			var landing = hero.Landing;
+			var planet = planetOf(body);
+			var locations = self.$Service('SceneLocations');
+			var surface = scene.Surface;
+			var ahead = landing.Ahead;
+			var target;
+			var id;
+			var location;
+			var half;
+			var at;
+
+			if (!planet || !landing.Target || !engine.PrefetchGround || !surface) return;
+
+			if (!ahead) {
+				target = latLon(landing.Target);
+				id = locations.At(planet, target.Latitude, target.Longitude);
+				location = locations.Location(planet, id);
+
+				ahead = landing.Ahead = {ID: id, World: location.World, Frame: siteFrame(location.Place, body.Radius * 1000), Half: number(location.Place.Size, 4000) / 2, Clock: 0, Target: true};
+			}
+
+			/* Once a second: the squares an eye LOW over its point needs, then over the ground under the ship (within the location: where it comes in). */
+			ahead.Clock -= elapsed;
+
+			if (ahead.Clock > 0) return;
+
+			ahead.Clock = 1;
+			at = ahead.Frame.Local(ahead.Target ? landing.Target : landing.Point);
+			half = ahead.Half;
+			at = [clamp(at[0], -half, half), clamp(at[1], -half, half)];
+
+			engine.PrefetchGround(ahead.World, [at[0], (Math.max(0, surface.Field.Elevation(ahead.Frame.Direction(at[0], at[1]))) + LOW) * 1000, at[1]], hero.ID + '-location');
+
+			/* Its plants grown before it comes too (Scene: PlantsAhead), once. */
+			if (ahead.Target && engine.PlantsAhead && scene.Prefetch)
+				engine.PlantsAhead(scene.Prefetch.Field);
+
+			/* The code of the rules of what grows on it, one a second (SceneScatter: ScatterAhead). */
+			if (!ahead.Target && engine.ScatterAhead && scene.Prefetch)
+				engine.ScatterAhead(scene.Prefetch.Field);
+
+			ahead.Target = false;
+		}
 
 		/*
 		 * Near the outline and going out of it: the location it goes into made before it comes (its ground and the squares
@@ -1079,6 +1198,9 @@ Elemenx.Trait('SceneLanding', {
 			placeGone(located);
 
 			self.Remove(located.Ground);
+
+			scene.Location.WorldText = JSON.stringify(location.World);
+
 			self.Add('ground', {ID: located.Ground, World: location.World, Generated: true, Parent: null});
 
 			/*
@@ -1099,12 +1221,20 @@ Elemenx.Trait('SceneLanding', {
 		/*
 		 * The ring made again when what makes the ground of the planet changed (its rivers, settlements or highways came: its
 		 * Stamp another), looked at every 20 steps: its cells of before have not what the location beside has now, and going over
-		 * to one the ground would be made again.
+		 * to one the ground would be made again. The location itself too, when its World is not what the planet makes of it now
+		 * (it was entered before they came): made again, its ground with it, dark only if it keeps waiting. Regression: the
+		 * ground under the eye had none of the rivers and settlements the cells round it had (they ended at its outline), and
+		 * going back over to it from the cell beside its ground was made again.
 		 */
 		function ringFresh () {
 			var located = scene.Location;
 			var body = located && located.Planet ? scene.Objects[located.Body] : null;
+			var locations = self.$Service('SceneLocations');
 			var planet;
+			var stamp;
+			var location;
+			var laid;
+			var text;
 
 			if (!body || located.RingStamp === undefined) return;
 
@@ -1114,7 +1244,30 @@ Elemenx.Trait('SceneLanding', {
 
 			planet = planetOf(body);
 
-			if (planet && self.$Service('SceneLocations').Stamp(planet) !== located.RingStamp) {
+			if (!planet) return;
+
+			stamp = locations.Stamp(planet);
+
+			if (stamp !== located.WorldStamp) {
+				located.WorldStamp = stamp;
+				location = locations.Location(planet, located.ID);
+				laid = scene.Objects[located.Ground];
+				text = location.World ? JSON.stringify(location.World) : '';
+
+				/*
+				 * The same ground of the scene, what stands on it kept on it: its World another (the scene makes its ground again),
+				 * by the text it was given (WorldText: the scene adds pins to a World it reads). Regression: compared with the World
+				 * read, it was another each time, the ground of every location made again a few seconds after it came.
+				 */
+				if (text && laid && text !== located.WorldText) {
+					located.WorldText = text;
+					laid.Traits.Terrain.World = location.World;
+
+					engine.Prepare(true);
+				}
+			}
+
+			if (stamp !== located.RingStamp) {
 				engine.Ring(null);
 
 				ringOf();
@@ -1205,7 +1358,8 @@ Elemenx.Trait('SceneLanding', {
 				World: function (id) {
 					var location = locations.Location(planet, id);
 
-					return location.Kind === 'model' ? null : location.World;
+					/* A location of a model too: the ground of the planet there, lowered under its model, rocks round it (SceneLocations: Insert). */
+					return location.World;
 				}
 			});
 		}
@@ -1774,12 +1928,22 @@ Elemenx.Trait('SceneLanding', {
 			else if (hero.Landing && hero.Landing.Phase === 'transfer' && hero.Ship) transferStep(hero, elapsed);
 			else if (!(hero.Orbiting && orbitStep(hero, keys, elapsed))) space(hero, keys, elapsed);
 
-			/* Not on a way far at once: a tunnel of warp goes through the air of a body (out of normal space), a jump out of it comes out first. */
-			if (!scene.Ground && !scene.Surface && !hero.Landing && hero.Ship && !hero.Travel)
+			/*
+			 * Not on a way far at once: a tunnel of warp goes through the air of a body (out of normal space), a jump out of it comes
+			 * out first. Only the ship of the player: the air of a body is the view of the scene. Regression: a wingman on its
+			 * autopilot, by the top of the air, took the view into the air and came down into a location of its own, the ship of
+			 * the player left in its transfer for ever.
+			 */
+			if (!scene.Ground && !scene.Surface && !hero.Landing && hero.Ship && !hero.Travel && heroShip(hero))
 				airborne(hero);
 
 			offer();
 		};
+
+		/* The ship of the player: the hero itself, or the ship the hero walks in (SceneAboard: Afoot) or sits in. */
+		function heroShip (hero) {
+			return scene.Hero === hero.ID || !!(scene.Afoot && scene.Afoot[scene.Hero] && scene.Afoot[scene.Hero].Vehicle === hero.ID) || !!(scene.Seated && scene.Seated[scene.Hero] && scene.Seated[scene.Hero].Vehicle === hero.ID);
+		}
 
 		/* Flown by hand down to the top of the air of a body it can come down on: in the air over its surface, the player flying on. */
 		function airborne (hero) {
@@ -1883,7 +2047,7 @@ Elemenx.Trait('SceneLanding', {
 			 * pilot out of the seat took the control back to the ship, the walker stood still in it all the way down.
 			 */
 			/* Nor who sits at a console of it (ShipCommand from a console): the ship comes down by itself under them. */
-			if (scene.Hero !== hero.ID && !(scene.Afoot && scene.Afoot[scene.Hero] && scene.Afoot[scene.Hero].Vehicle === hero.ID) && !(scene.Seated && scene.Seated[scene.Hero] && scene.Seated[scene.Hero].Vehicle === hero.ID))
+			if (!heroShip(hero))
 				engine.Control(hero.ID);
 
 			under = vectors.Normalize(toBody(body, vectors.Normalize(vectors.Subtract(hero.World || vectors.Add(body.World, [0, 0, body.Size * 2]), body.World))));

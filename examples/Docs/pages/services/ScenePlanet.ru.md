@@ -95,4 +95,4 @@ SurfaceType(type) — тип поверхности тела из resources/plan
 - [gives how the ground of a face leans: level over the sea, down its slopes on land, the same in a worker](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/ScenePlanet/ScenePlanet.test.js#L173) — `libraries/ElemenxGraphics/services/ScenePlanet/ScenePlanet.test.js`
 - [paints a piece of a globe in a worker byte for byte as in the page, and turns a pixel into a direction and back](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/ScenePlanet/ScenePlanet.test.js#L238) — `libraries/ElemenxGraphics/services/ScenePlanet/ScenePlanet.test.js`
 
-+55 ещё в тех же файлах
++56 ещё в тех же файлах

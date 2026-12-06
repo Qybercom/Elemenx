@@ -783,6 +783,77 @@ describe('Contract: SceneEditor, a game scene edited as Unreal edits a level', f
 		})[0].Values.Generated).toBe('ground-world-0');
 		expect(JSON.stringify(scene.Save().Added)).not.toContain('/house-');
 	});
+	/*
+	 * Of a ground with a model laid in (a location of a model), the brushes Under the model: each one more of the Edits of
+	 * its insert, apart from its grid; a ground of none has none of them.
+	 */
+	it('brushes the ground under a model laid in into the Edits of its insert, of its width and amount', async function () {
+		var mounted = await mount();
+		var editor = mounted.Editor;
+		var types = function () {
+			return editor.SketchOptions().map(function (option) {
+				return option.Value;
+			});
+		};
+		var edits;
+
+		expect(types()).not.toContain('ground-hide');
+		expect(editor.InsertOf(editor.SketchOf())).toBe(null);
+
+		editor.Change('ground', {World: Elemenx.Service('SceneWorld').Library({Size: 400, Height: 12, Water: 0.15, Seed: 'editor', Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 20, Extent: [40, 40], Ground: {Side: 3, Radius: 30, Heights: [0, 0, 0, 0, 0, 0, 0, 0, 0]}}, 2)]}})});
+
+		await tick(30);
+
+		expect(types()).toEqual(expect.arrayContaining(['ground-hide', 'ground-show', 'ground-raise', 'ground-lower', 'ground-smooth']));
+		expect(editor.SketchKind('ground-raise')).toBe('under');
+
+		editor.UnderEdit('hide', [[0, 0], [4, 0]]);
+		editor.UnderSized('UnderRadius', 3);
+		editor.UnderSized('UnderAmount', 1);
+		editor.UnderEdit('smooth', [[2, 2]]);
+
+		edits = editor.InsertOf(editor.SketchOf()).Edits;
+
+		expect(edits).toEqual([{Mode: 'hide', Points: [[0, 0], [4, 0]], Radius: 6, Amount: 2}, {Mode: 'smooth', Points: [[2, 2]], Radius: 3, Amount: 0.5}]);
+		/* Its grid as it was: the edits apart from it. */
+		expect(editor.InsertOf(editor.SketchOf()).Data.Heights).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2]);
+
+		/* Undone as one each. */
+		editor.Undo();
+
+		expect(editor.InsertOf(editor.SketchOf()).Edits.length).toBe(1);
+		/* Of no Plants: no tool Fill. */
+		expect(editor.FillOf()).toBe(null);
+	});
+
+	/* Of a model laid in with Plants, the tool Fill: what grows on it as it grows, set into the Fill of its insert, undone as one. */
+	it('sets what grows on a model laid in with Plants into the Fill of its insert, of the row Fill', async function () {
+		var mounted = await mount();
+		var editor = mounted.Editor;
+
+		editor.Change('ground', {World: Elemenx.Service('SceneWorld').Library({Size: 400, Height: 12, Water: 0.15, Seed: 'editor', Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 20, Extent: [40, 40], Ground: {Side: 3, Radius: 30, Heights: [0, 0, 0, 0, 0, 0, 0, 0, 0]}, Plants: {Side: 3, Radius: 30, Cover: 'gICAgICAgICA'}}, 2)]}})});
+
+		await tick(30);
+
+		expect(editor.FillOf()).toMatchObject({Given: false});
+
+		editor.FillToggled();
+		editor.Refilled({Fill: {Trees: {Density: 3}}});
+
+		expect(editor.FillOpen).toBe(true);
+		expect(editor.InsertOf(editor.SketchOf()).Fill).toEqual({Trees: {Density: 3}});
+		expect(editor.FillOf().Given).toBe(true);
+
+		/* Back to its own: null. */
+		editor.Refilled({Fill: null});
+
+		expect(editor.InsertOf(editor.SketchOf()).Fill).toBe(null);
+
+		editor.Undo();
+
+		expect(editor.InsertOf(editor.SketchOf()).Fill).toEqual({Trees: {Density: 3}});
+	});
+
 	/* Regression: a new document (no Scene) loaded into an editor left the scene of the one before (New of the Game editor did nothing). */
 	it('makes a new document anew in the scene: a star system in place of the ground, a ground in place of the system', async function () {
 		var mounted = await mount();

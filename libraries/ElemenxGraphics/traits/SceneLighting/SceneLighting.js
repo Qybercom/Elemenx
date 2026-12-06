@@ -2016,7 +2016,12 @@ Elemenx.Trait('SceneLighting', {
 				cloudShape,
 				'void main() {',
 				'	vec4 far = uInverse * vec4(vQuad, 1.0, 1.0);',
-				'	vec3 ray = normalize(uTurn * (far.xyz / far.w));',
+				/*
+				 * Of the frame of the scene, as its eye (uFrom) and its sun are: uTurn takes a way of the body into it, its transpose
+				 * a place of it to the weather of the body (shellThick). Regression: the way of each pixel turned by it too, the shell
+				 * of the clouds of a location tilted as the location lies on its body: a wall of cloud with a straight edge over it.
+				 */
+				'	vec3 ray = normalize(far.xyz / far.w);',
 				'	float depth = texture(uDepth, vQuad * 0.5 + 0.5).r;',
 				'	vec4 hit = uInverse * vec4(vQuad, depth * 2.0 - 1.0, 1.0);',
 				/* From the ground the sky is behind all that stands: it needs no depth, and leaves no halo round leaves. */

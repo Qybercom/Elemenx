@@ -36,6 +36,105 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 		expect(locations.At(planet, location.Place.Latitude, location.Place.Longitude)).toBe(id);
 	});
 
+	/*
+	 * A location of a model: its model laid into the ground of the planet there (an item insert of its sketch): its lowest
+	 * point where its top meets the ground round it (InsertBase), the ground under it level under it (Low), round it going to
+	 * the top of the model by each point of its outline (Levels), and farther by the points of its hull (HullLevels: of a
+	 * convex line the ground does not step); nothing grown under it (a mask, after it). Regression: a location of a model was
+	 * laid deeper or higher than the ground round it, boulders round it.
+	 */
+	it('lays the model of a location of a model into the ground of the planet, the ground round it meeting its edge', function () {
+		var planet = {Seed: 'map', LocationSize: 4};
+		var id = locations.At(planet, -20, 100);
+		var outline = [[100, 0, 30], [40, 10, 10], [0, 50, 20], [-100, 0, 40], [0, -50, 20]];
+		var told = locations.Tell(planet, id, {Kind: 'model', Model: 'places/gulch.glb', Size: 0.7, Turn: 90, Outline: outline});
+		var location = locations.Location(told, id);
+		var layer = location.World.blocks.filter(function (block) {
+			return block.type === 'Sketch';
+		})[0].properties.filter(function (one) {
+			return one.key === 'Sketch';
+		})[0].value.Layers.filter(function (one) {
+			return one.ID === 'insert';
+		})[0];
+		var insert = layer.Items[0];
+		var base = locations.InsertBase(told, id, locations.Location(planet, id).World, told.Locations[id]);
+		var made;
+
+		expect(layer.Items.map(function (item) {
+			return item.Type;
+		})).toEqual(['insert', 'mask']);
+		expect(insert).toMatchObject({Model: 'places/gulch.glb', Size: 0.7, Turn: 90, Base: base, Low: Math.round((base - 3) * 100) / 100, Band: 120});
+		/* Its outline turned by 90 degrees: x of the model to (cos, -sin), (100, 0) to (0, -100). */
+		expect(insert.Points[0][0]).toBeCloseTo(0, 5);
+		expect(insert.Points[0][1]).toBeCloseTo(-100, 5);
+		expect(insert.Levels[0]).toBeCloseTo(base + (20 + 30 * 2 + 10) / 4, 1);
+		/* Its hull round it (the hollow point (40, 10) not on it), closed, a height by each point. */
+		expect(insert.Hull.length).toBe(5);
+		expect(insert.Hull[0]).toEqual(insert.Hull[4]);
+		expect(insert.HullLevels.length).toBe(5);
+		expect(layer.Items[1].Points).toEqual(insert.Points);
+
+		/* Its base: the median of the ground 25 m out of its outline less the top of the model there. */
+		made = Elemenx.Service('SceneTerrainGenerator').Flat(Elemenx.Service('SceneWorld').Make(locations.Location(planet, id).World).Ground);
+
+		expect(base).toBeCloseTo(outline.map(function (point) {
+			var far = Math.hypot(point[0], point[1]);
+			var x = point[0] * (far + 25) / far;
+			var z = point[1] * (far + 25) / far;
+
+			return made.Height(z, -x) - point[2];
+		}).sort(function (a, b) {
+			return a - b;
+		})[2], 1);
+
+		/* Of no Ground grid: none, the ground under it at Low. */
+		expect(insert.Data).toBeNull();
+		expect(insert.GridRadius).toBe(0);
+
+		/*
+		 * Of a Ground grid (its own axes, over its lowest point): turned as the model is and over the base. Regression: a hill of the
+		 * model with no top was a shaft down to the ground under it, a hole of a floor a pit.
+		 */
+		var grid = locations.InsertGrid({Side: 3, Radius: 10, Heights: [0, 0, 0, 0, 0, 5, 0, 0, 0]}, Math.PI / 2, 100);
+
+		expect(grid.Side).toBe(3);
+		expect(grid.Radius).toBeCloseTo(10, 5);
+		/* The point (10, 0) of the model turned by 90 degrees to (0, -10): the middle of the first row. */
+		expect(grid.Heights).toEqual([100, 105, 100, 100, 100, 100, 100, 100, 100]);
+		/* Turned by 45 degrees: wider, its corners at the nearest point of it. */
+		expect(locations.InsertGrid({Side: 3, Radius: 10, Heights: [0, 0, 0, 0, 0, 0, 0, 0, 0]}, Math.PI / 4, 0).Radius).toBeCloseTo(10 * Math.SQRT2, 5);
+
+		told = locations.Tell(planet, id, {Kind: 'model', Model: 'places/gulch.glb', Size: 0.7, Turn: 90, Outline: outline, Ground: {Side: 3, Radius: 10, Heights: [0, 0, 0, 0, 0, 5, 0, 0, 0]}});
+		insert = locations.Insert(told.Locations[id], 100).Items[0];
+
+		expect(insert.Data).toEqual(grid);
+		expect(insert.Side).toBe(3);
+		expect(insert.GridRadius).toBeCloseTo(10, 5);
+		expect(insert.Edits).toEqual([]);
+
+		/* What is changed of its ground by hand (GroundEdits): its Edits, apart from its grid (SceneTerrainGenerator.InsertEdited). */
+		var edits = [{Mode: 'raise', Points: [[0, 0]], Radius: 5, Amount: 2}, {Mode: 'hide', Points: [[3, 0], [6, 0]], Radius: 2}];
+
+		expect(locations.Insert(Object.assign({}, told.Locations[id], {GroundEdits: edits}), 100).Items[0].Edits).toEqual(edits);
+		expect(locations.Insert(Object.assign({}, told.Locations[id], {GroundEdits: edits}), 100).Items[0].Data).toEqual(grid);
+
+		/*
+		 * What grows on it (Plants: its cover grid, turned as it is) and how thick (Fill), on its item; its mask keeps only what
+		 * grows wild off it (Wild): what the sketch places grows on the model.
+		 */
+		var green = locations.Insert(Object.assign({}, told.Locations[id], {Plants: {Side: 3, Radius: 10, Cover: 'AAAAAAAAAAAA'}, Fill: {Trees: {Density: 0}}}), 100);
+
+		expect(green.Items[0].Plants).toEqual({Side: 3, Radius: 10, Cover: 'AAAAAAAAAAAA', Turn: Math.PI / 2});
+		expect(green.Items[0].Fill).toEqual({Trees: {Density: 0}});
+		expect(green.Items[1]).toMatchObject({Type: 'mask', Wild: true});
+		expect(insert.Plants).toBe(null);
+		expect(insert.Fill).toBe(null);
+
+		/* Of no Outline: the square of its Extent, at the base told; a location generated has none. */
+		expect(locations.Insert({Model: 'a.glb', Extent: [40, 20]}, 5).Items[0].Points).toEqual([[-20, -10], [20, -10], [20, 10], [-20, 10]]);
+		expect(JSON.stringify(locations.Location(planet, id).World)).not.toContain('"insert"');
+	});
+
 	it('tells locations, the sides still open beside them, and passages that lead both ways', function () {
 		var planet = {Seed: 'map', LocationSize: 4};
 		var id = locations.At(planet, -20, 100);
@@ -510,6 +609,36 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 	});
 
 	/*
+	 * The World of a location the same text each time it is made: its links of ids of their own (SceneWorld), not of the time.
+	 * Regression: another text each time, the ground of every location a ship came down to made again a few seconds after.
+	 */
+	it('makes the World of a location the same each time', function () {
+		var plain = {Seed: 'terra', Radius: 6371, Ocean: 0.62};
+		var id = null;
+		var first = '';
+		var lat;
+		var lon;
+
+		/* A location of lands of more than one scatter of things, chained by links (SceneWorld). */
+		for (lat = -30; lat <= 30 && !id; lat += 6) {
+			for (lon = 0; lon < 360 && !id; lon += 24) {
+				var at = locations.At(plain, lat, lon);
+				var text = JSON.stringify(locations.Location(plain, at).World || null);
+
+				if (text.indexOf('scatter-2') !== -1) {
+					id = at;
+					first = text;
+				}
+			}
+		}
+
+		/* Made again (of a copy of its planet: none kept), its links as before. */
+		expect(id).toBeTruthy();
+		expect(first).toContain('"link-scatter-2"');
+		expect(JSON.stringify(locations.Location(Object.assign({}, plain), id).World)).toBe(first);
+	});
+
+	/*
 	 * What a cell has of its own (Owned): its settlements, its highways cut at its outline, its caves, the roads of them,
 	 * kept for the planet; Around: its own and what the cells round it have of the same, turned into its frame, of their
 	 * cells (cell:item); a settlement is of one cell alone. SceneWorld Roads Ways: roads made before laid as they are.
@@ -535,6 +664,9 @@ describe('Contract: SceneLocations, the locations of a planet: cells of its surf
 		})).toBe(false);
 		expect(theirs.Layers[0].ID).toBe('settlements');
 		expect(theirs.Layers[0].Items[0]).toMatchObject({ID: 'settlement-0', Type: 'settlement', Kind: 'village'});
+		/* Its windows lit at night as its kind's are (Lit of ScenePlanet.Kind). Regression: none, the towns of a planet were dark at night. */
+		expect(planets.Kind('village').Lit).toBeGreaterThan(0);
+		expect(theirs.Layers[0].Items[0].Lit).toBe(planets.Kind('village').Lit);
 		expect(locations.Owned(planet, east)).toBe(theirs);
 		expect(theirs.Ways.length).toBe(0);
 

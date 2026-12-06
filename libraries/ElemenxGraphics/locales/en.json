@@ -467,12 +467,15 @@
 				"stroke": "Brushes",
 				"line": "Lines",
 				"area": "Areas",
-				"circle": "Circles"
+				"circle": "Circles",
+				"under": "Under the model"
 			},
 			"road": "Roads",
 			"roadType": "Type of road",
 			"roadPart": "Parts of the road",
 			"roadRadius": "Corner radius",
+			"underRadius": "Brush width, m",
+			"underAmount": "Brush amount, m",
 			"pointRadius": "Corner radius at point {point}",
 			"parts": {
 				"line": "Straight",
@@ -509,6 +512,16 @@
 				"normal": "Normal",
 				"height": "Height"
 			}
+		},
+		"sceneFill": {
+			"label": "Fill of the area",
+			"grass": "Grass",
+			"height": "Grass height",
+			"color": "Grass colour",
+			"bushes": "Bushes",
+			"trees": "Trees",
+			"back": "Default",
+			"backTitle": "Back to the fill of the location by default"
 		},
 		"viewActions": {
 			"label": "Actions of the view",

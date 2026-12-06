@@ -1,0 +1,16 @@
+/* What grows in an area, set by hand: in a row (a group of a Ribbon), or one under the other (a panel at the side). */
+.elemenx-scene-fill {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+}
+
+.elemenx-scene-fill .elemenx-slider {
+	min-width: 110px;
+}
+
+.elemenx-scene-fill.elemenx-scene-fill-vertical {
+	flex-direction: column;
+	align-items: stretch;
+}

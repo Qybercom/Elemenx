@@ -583,8 +583,10 @@ Elemenx.Trait('SceneTactics', {
 
 			/* Over a ground: on it (and as high over it as raised); within it. In space: where it was raised to. */
 			if (field) {
-				at[0] = Math.max(-field.Size / 2, Math.min(field.Size / 2, at[0]));
-				at[2] = Math.max(-field.Size / 2, Math.min(field.Size / 2, at[2]));
+				var bound = field.Bound === undefined ? field.Size / 2 : field.Bound;
+
+				at[0] = Math.max(-bound, Math.min(bound, at[0]));
+				at[2] = Math.max(-bound, Math.min(bound, at[2]));
 				scene.StrategyRise = Math.max(0, scene.StrategyRise || 0);
 				at[1] = Math.max(0, field.Height(at[0], at[2])) + scene.StrategyRise;
 			}

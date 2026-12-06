@@ -214,6 +214,35 @@ describe('Contract: WorldEditor, a world level in level (galaxy, system, planet,
 	 * Regression: the tab of a cutscene gave its CutsceneEditor no scene: Play, Record, the camera and the keys from the
 	 * view did nothing. A cutscene is of a location of the world, played in a scene of it beside its editor.
 	 */
+	/* What is changed by hand of the ground under the model of a location of a model is kept with its location of the planet too. */
+	it('keeps the edits of the ground under the model of a location of a model with the location of its planet', async function () {
+		var made = await mount();
+		var editor = made.Editor;
+		var world = editor.World();
+		var edits = [{Mode: 'hide', Points: [[0, 0]], Radius: 4, Amount: 2}];
+
+		world.Planets['sun/terra'] = {Locations: {'2:1:1:1': {ID: '2:1:1:1', Kind: 'model', Model: 'boulder'}, '2:1:1:2': {ID: '2:1:1:2', Kind: 'generated'}}};
+
+		editor.Load(world);
+
+		editor.Own().Path = [{Level: 'galaxy', ID: ''}, {Level: 'system', ID: 'sun'}, {Level: 'planet', ID: 'terra'}, {Level: 'location', ID: '2:1:1:1'}];
+
+		editor.LocationChanged({Version: 1, Name: 'gulch', Setting: 'ground', Scene: {Version: 1, Added: [{ID: 'ground', Kind: 'ground', Values: {}, Traits: {Terrain: {World: {Sketch: {Layers: [{ID: 'insert', Items: [{ID: 'insert', Type: 'insert', Model: 'boulder', Edits: edits}]}]}}}}, Parts: []}]}});
+
+		expect(editor.World().Planets['sun/terra'].Locations['2:1:1:1'].GroundEdits).toEqual(edits);
+		expect(editor.World().Planets['sun/terra'].Locations['2:1:1:2'].GroundEdits).toBeUndefined();
+		expect(editor.World().Locations['sun/terra/2:1:1:1'].Name).toBe('gulch');
+
+		/* What grows on it (the Fill of its insert) kept with it too; none told, none kept. */
+		editor.LocationChanged({Version: 1, Name: 'gulch', Setting: 'ground', Scene: {Version: 1, Added: [{ID: 'ground', Kind: 'ground', Values: {}, Traits: {Terrain: {World: {Sketch: {Layers: [{ID: 'insert', Items: [{ID: 'insert', Type: 'insert', Model: 'boulder', Edits: edits, Fill: {Trees: {Density: 0}}}]}]}}}}, Parts: []}]}});
+
+		expect(editor.World().Planets['sun/terra'].Locations['2:1:1:1'].Fill).toEqual({Trees: {Density: 0}});
+
+		editor.LocationChanged({Version: 1, Name: 'gulch', Setting: 'ground', Scene: {Version: 1, Added: [{ID: 'ground', Kind: 'ground', Values: {}, Traits: {Terrain: {World: {Sketch: {Layers: [{ID: 'insert', Items: [{ID: 'insert', Type: 'insert', Model: 'boulder', Edits: edits, Fill: null}]}]}}}}, Parts: []}]}});
+
+		expect(editor.World().Planets['sun/terra'].Locations['2:1:1:1'].Fill).toBeUndefined();
+	});
+
 	it('plays a cutscene of the world in a scene of the location it is of, chosen in its tab', async function () {
 		var made = await mount();
 		var editor = made.Editor;

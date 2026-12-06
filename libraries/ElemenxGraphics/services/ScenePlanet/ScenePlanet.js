@@ -2285,7 +2285,8 @@ Elemenx.Service('ScenePlanet', {
 		var random = this.$Service('Random').Sequence(String(options.Seed === undefined ? 'planet' : options.Seed) + ':towns');
 		/*
 		 * How good a place is to live (blueprints/planet/settle, or SettleGraph of the options): of its warmth, how wet it is,
-		 * how high, a river near and how much it carries. Regression: a formula of the code; a world told none of its own.
+		 * how high, how steep its ground is (Slope), a river near and how much it carries. Regression: a formula of the code; a
+		 * world told none of its own. Regression: towns on hillsides of 40%, their ground cut into steps.
 		 */
 		var settle = this.ReliefOf('settle', options.SettleGraph, options.ReliefSources && options.ReliefSources.Settle);
 		var list = settle.Inputs.map(function () {
@@ -2298,7 +2299,7 @@ Elemenx.Service('ScenePlanet', {
 			slot[name] = index;
 		});
 
-		function scoreOf (sample, river) {
+		function scoreOf (sample, river, slope) {
 			var made;
 
 			list[slot.Celsius] = sample.Celsius;
@@ -2306,9 +2307,25 @@ Elemenx.Service('ScenePlanet', {
 			list[slot.Elevation] = sample.Elevation;
 			list[slot.RiverFar] = river ? river.Far : Infinity;
 			list[slot.RiverFlow] = river ? river.Flow : 0;
+
+			if (slot.Slope !== undefined)
+				list[slot.Slope] = slope || 0;
+
 			made = settle.Main.apply(null, list);
 
 			return typeof made === 'number' ? made : made[(settle.Keys || []).indexOf('Score')];
+		}
+
+		/* The rise of its ground a metre, of its heights 400 m east and north of it (hills to 200 m). */
+		function slopeAt (p) {
+			var east = Math.abs(p[1]) > 0.99 ? [1, 0, 0] : self.Unit([p[2], 0, -p[0]]);
+			var north = [p[1] * east[2] - p[2] * east[1], p[2] * east[0] - p[0] * east[2], p[0] * east[1] - p[1] * east[0]];
+			var step = 0.4 / radius;
+			var here = planet.Elevation(p, 0.2);
+			var x = planet.Elevation(self.Unit([p[0] + east[0] * step, p[1] + east[1] * step, p[2] + east[2] * step]), 0.2) - here;
+			var z = planet.Elevation(self.Unit([p[0] + north[0] * step, p[1] + north[1] * step, p[2] + north[2] * step]), 0.2) - here;
+
+			return Math.hypot(x, z) / 400;
 		}
 
 		for (i = 0; i < tries; i++) {
@@ -2323,7 +2340,11 @@ Elemenx.Service('ScenePlanet', {
 			if (!sample.Land || sample.Elevation > 2200) continue;
 
 			river = planet.River(p);
-			score = scoreOf(sample, river);
+			score = scoreOf(sample, river, 0);
+
+			/* How steep its ground is (Slope of its graph), of those that may be kept at all: a town on flat ground first. */
+			if (score > 0.05 && slot.Slope !== undefined)
+				score = scoreOf(sample, river, slopeAt(p));
 
 			if (score > 0.05)
 				places.push({Point: p, Score: score * (0.5 + random())});
@@ -2395,8 +2416,8 @@ Elemenx.Service('ScenePlanet', {
 	/*
 	 * The numbers of a kind of settlement on a planet (Planet of resources/terrain/settlement-kinds, of SceneTerrainGenerator):
 	 * Share (of the places, the best first), Apart (km from another), Core and Fields (km), Lights (km its light reaches),
-	 * Glow (how bright), Use (its number in the picture of what the ground is used for), Roofs (the mean colour of its houses
-	 * seen from far); a kind of none, those of a village.
+	 * Glow (how bright), Lit (the share of the windows of its houses lit at night), Use (its number in the picture of what the
+	 * ground is used for), Roofs (the mean colour of its houses seen from far); a kind of none, those of a village.
 	 */
 	Kind: function (kind) {
 		var kinds = this.$Service('SceneTerrainGenerator').SettlementKinds;
@@ -4633,13 +4654,15 @@ Elemenx.Service('ScenePlanet', {
 
 		for (k = 0; k < side; k++) {
 			for (i = 0; i < side; i++) {
-				var near = planet.River(terrain.Face(face, low[0] + i * step, low[1] + k * step));
+				/* Its direction made once for both. */
+				var direction = terrain.Face(face, low[0] + i * step, low[1] + k * step);
+				var near = planet.River(direction);
 				var at = (k * side + i) * 4;
 
 				grid[at] = near ? near.Far : 1e30;
 				grid[at + 1] = near ? near.Flow : 0;
 				grid[at + 2] = near ? near.Level : 0;
-				grid[at + 3] = planet.EditAt ? planet.EditAt(terrain.Face(face, low[0] + i * step, low[1] + k * step)) : 0;
+				grid[at + 3] = planet.EditAt ? planet.EditAt(direction) : 0;
 			}
 		}
 

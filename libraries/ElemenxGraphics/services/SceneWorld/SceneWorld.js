@@ -582,7 +582,11 @@ Elemenx.Service('SceneWorld', {
 						link.p1 = blueprints.Pin(block, output, true).id;
 				});
 
-				blueprints.Link(graph, [last.id, output], [block.id, input]);
+				/*
+				 * Of an id of its own, the same each time the World is made (not of the time: Blueprints.Id). Regression: the World
+				 * of a location was another text each time it was made, its ground made again a few seconds after it came.
+				 */
+				blueprints.Link(graph, [last.id, output], [block.id, input]).id = 'link-' + block.id;
 
 				last = block;
 			});

@@ -494,6 +494,125 @@ describe('Contract: the zones of a ground and where things may grow on it', func
 	});
 
 	/*
+	 * A settlement on a hillside: its ground a terrace of 8% along the same way (Flat), a fifth of its hills kept (Relief),
+	 * moved 12 m at most (Shift: on 40% its edges steeper than 8%, its middle not), eased into the land round it (Wide); past
+	 * that the land as it was. Regression: its streets on the hillside cut it into steps of bare earth and walls.
+	 */
+	it('lays the ground of a settlement on a hillside as a gentle terrace, eased into the land round it', function () {
+		function laid (rise) {
+			var base = function (x, z) {
+				return 100 + rise * x + 3 * Math.cos(z / 25);
+			};
+			var made = terrain.Sketched({Layers: [{ID: 'a', Items: [{ID: 'town', Type: 'settlement', Kind: 'village', Seed: 'terrace', Density: 0, Points: square(-60, -60, 60, 60)}]}]}, base, 'terrace');
+
+			return {
+				Base: base,
+				Town: made.Items.filter(function (one) {
+					return one.Item.ID === 'town';
+				})[0],
+				At: function (x, z) {
+					return made.Height(x, z, base(x, z));
+				}
+			};
+		}
+
+		var gentle = laid(0.2);
+		var steep = laid(0.4);
+
+		expect(steep.Town.Plane.Gx).toBeCloseTo(0.4, 2);
+		expect(steep.Town.Plane.Keep).toBeCloseTo(0.2, 2);
+		expect(steep.Town.Plane.Wide).toBe(60);
+
+		/* On 20%: across it 8%; its hills a fifth as high. */
+		expect((gentle.At(30, 0) - gentle.At(-30, 0)) / 60).toBeCloseTo(0.08, 1);
+		expect(Math.abs(gentle.At(0, 0) - (gentle.At(0, 25 * Math.PI / 2) + gentle.At(0, -25 * Math.PI / 2)) / 2)).toBeLessThan(3 * 0.2 + 0.3);
+
+		/* On 40%: its middle 8%, never moved more than 12 m. */
+		expect((steep.At(5, 0) - steep.At(-5, 0)) / 10).toBeCloseTo(0.08, 1);
+		[-55, -30, 0, 30, 55].forEach(function (x) {
+			expect(Math.abs(steep.At(x, 0) - steep.Base(x, 0))).toBeLessThan(12);
+		});
+
+		/* Eased out of its outline: by its edge moved as much as in it, 50 m out of it hardly at all (of a Wide of 60 m). */
+		expect(Math.abs(steep.At(62, 0) - steep.Base(62, 0))).toBeGreaterThan(Math.abs(steep.At(58, 0) - steep.Base(58, 0)) * 0.9);
+		expect(Math.abs(steep.At(110, 0) - steep.Base(110, 0))).toBeLessThan(Math.abs(steep.At(58, 0) - steep.Base(58, 0)) * 0.1);
+
+		/* Past its terrace and the land round it, as it was. */
+		expect(steep.At(130, 0)).toBeCloseTo(steep.Base(130, 0), 6);
+		expect(steep.At(0, -130)).toBeCloseTo(steep.Base(0, -130), 6);
+	});
+
+	/*
+	 * A street that leans (Leans of its points, Walls 1.5): on a hillside of 5% leaning as it, its ground as it was; on one
+	 * of 60%, leaning 10% (its Fall: SceneRoads.Leaned), the cut by its edge 1.5 m of grass, the rest a step at its edge (its
+	 * wall: SceneRoads.Walls), the ground going on with no other step. Regression: level across, a wall of bare earth cut
+	 * into the hillside along it.
+	 */
+	it('leans the ground under a street as it leans across, a step at its edge for its wall past Walls', function () {
+		function laid (rise, lean) {
+			var base = function (x) {
+				return 20 + rise * x;
+			};
+
+			return {Base: base, Made: terrain.Sketched({Layers: [{ID: 'a', Items: [{Type: 'road', Points: [[0, -100, 20], [0, 100, 20]], Width: 10, Shoulder: 2, Leans: [lean, lean], Walls: lean ? 1.5 : 0}]}]}, base, 'lean')};
+		}
+
+		function at (made, x) {
+			return made.Made.Height(x, 0, made.Base(x));
+		}
+
+		var gentle = laid(0.05, 0.05);
+		var steep = laid(0.6, 0.1);
+		var level = laid(0.6, 0);
+		var jump = 0;
+		var x;
+
+		/* On 5%: the ground as it was, across all the street. */
+		expect(at(gentle, 3)).toBeCloseTo(20.15, 3);
+		expect(at(gentle, -4)).toBeCloseTo(19.8, 3);
+
+		/* On 60%: 10% across it; out of its edge the step of its wall (2.5 m cut, 1.5 of grass); past its bank as it was. */
+		expect(at(steep, 4)).toBeCloseTo(20.4, 3);
+		expect(at(steep, 5.02) - at(steep, 4.98)).toBeGreaterThan(0.9);
+		expect(at(steep, 5.02) - at(steep, 4.98)).toBeLessThan(1.1);
+		expect(at(steep, 9.5)).toBeCloseTo(steep.Base(9.5), 3);
+
+		for (x = 5.05; x < 10; x += 0.05)
+			jump = Math.max(jump, Math.abs(at(steep, x + 0.05) - at(steep, x)));
+
+		expect(jump).toBeLessThan(0.1);
+
+		/* Level across, no wall: a bank of grass as wide as the cut is deep. */
+		expect(at(level, 4)).toBeCloseTo(20, 3);
+		expect(at(level, 5.02) - at(level, 4.98)).toBeLessThan(0.05);
+	});
+
+	/*
+	 * A road cut deep into the ground: its banks as wide as the cut is deep (2.5 m a metre, at most four times its Shoulder),
+	 * gentle enough to be grass. Regression: a bank of its Shoulder alone however deep the cut, a wall of bare earth along a
+	 * street on a hillside, a trench along a road through a hill.
+	 */
+	it('makes the banks of a road cut deep into the ground as wide as the cut is deep', function () {
+		var options = {Size: 600, Height: 40, Water: 0, Seed: 'cut'};
+		var plain = terrain.Flat(options);
+		var points = [-250, -125, 0, 125, 250].map(function (x) {
+			return [x, 0, plain.Height(x, 0) - 12];
+		});
+		var cut = terrain.Flat(Object.assign({}, options, {Sketch: {Layers: [{ID: 'a', Items: [{Type: 'road', Points: points, Width: 8}]}]}}));
+		var steepest = 0;
+		var z;
+
+		/* On the road, its level (of its points, eased by those beside): deep under the ground; past its banks the ground as it was. */
+		expect(cut.Height(0, 0)).toBeLessThan(plain.Height(0, 0) - 8);
+		expect(cut.Height(0, 4 + 6 * 4 + 2)).toBeCloseTo(plain.Height(0, 4 + 6 * 4 + 2), 3);
+
+		for (z = 4; z < 4 + 6 * 4; z += 0.5)
+			steepest = Math.max(steepest, Math.abs(cut.Height(0, z + 0.5) - cut.Height(0, z)) / 0.5 - Math.abs(plain.Height(0, z + 0.5) - plain.Height(0, z)) / 0.5);
+
+		expect(steepest).toBeLessThan(1);
+	});
+
+	/*
 	 * What a ground is made of (SceneMaterials): the materials of its palettes and its sketch in slots, the weights of them at
 	 * a point as its colors go (Paint into), and those of each corner of its squares (Materials: 12 a vertex).
 	 */
@@ -1155,6 +1274,56 @@ describe('Contract: the volume of a ground: tunnels, caves and overhangs cut out
 		expect(piece.Volume).toBe(true);
 
 		/*
+		 * Regression: how far a square was from a piece of its axis made its corners, two functions and a list at each
+		 * call, near a gigabyte a minute of a worker in a landing. Of numbers alone now, it tells each square as it did
+		 * (within the box of the tunnel: by its axis alone).
+		 */
+		function squareNearBefore (x0, z0, x1, z1, a, b) {
+			var corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+			var dx = b[0] - a[0];
+			var dz = b[2] - a[2];
+			var length = dx * dx + dz * dz || 1;
+
+			function out (x, z) {
+				return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+			}
+
+			function crosses (p, q) {
+				var d1 = (q[0] - p[0]) * (a[2] - p[1]) - (q[1] - p[1]) * (a[0] - p[0]);
+				var d2 = (q[0] - p[0]) * (b[2] - p[1]) - (q[1] - p[1]) * (b[0] - p[0]);
+				var d3 = dx * (p[1] - a[2]) - dz * (p[0] - a[0]);
+				var d4 = dx * (q[1] - a[2]) - dz * (q[0] - a[0]);
+
+				return d1 * d2 <= 0 && d3 * d4 <= 0;
+			}
+
+			if (!out(a[0], a[2]) || !out(b[0], b[2]) || corners.some(function (corner, index) {
+				return crosses(corner, corners[(index + 1) % 4]);
+			})) return 0;
+
+			return Math.min(out(a[0], a[2]), out(b[0], b[2]), Math.min.apply(Math, corners.map(function (corner) {
+				var t = Math.max(0, Math.min(1, ((corner[0] - a[0]) * dx + (corner[1] - a[2]) * dz) / length));
+
+				return Math.hypot(a[0] + dx * t - corner[0], a[2] + dz * t - corner[1]);
+			})));
+		}
+
+		var carve = field.Volume.Carves[0];
+		var axis = carve.Points;
+		var reach = (carve.Width > 0 ? Math.hypot(carve.Width, carve.Height) / 2 : carve.Radius) + 0.5;
+
+		for (i = 0; i < 3000; i++) {
+			var x0 = -58 + Math.abs(Math.sin(i * 12.9898)) * 100;
+			var z0 = 2 + Math.abs(Math.sin(i * 78.233)) * 100;
+			var x1 = Math.min(58, x0 + 0.5 + Math.abs(Math.cos(i * 4.1414)) * 16);
+			var z1 = Math.min(118, z0 + 0.5 + Math.abs(Math.cos(i * 9.731)) * 16);
+
+			expect(field.Volume.Touches(x0, z0, x1, z1)).toBe(axis.some(function (point, index) {
+				return squareNearBefore(x0, z0, x1, z1, point, axis[index + 1] || point) <= reach;
+			}));
+		}
+
+		/*
 		 * Its skirt, two cells under its edges, left out. On its heights before anything is cut: those the place of floors
 		 * gives near a cut are found by steps.
 		 */
@@ -1710,5 +1879,113 @@ describe('Contract: the heights of a ground by wasm (Compute), the very ones of 
 		expect(worst).toBeLessThan(1e-3);
 		/* Of hills, its own points between those of the square over it are not on its ground: they go to it. */
 		expect(odd).toBeGreaterThan(100);
+	});
+});
+
+describe('Contract: SceneTerrainGenerator.InsertEdited, the ground under a model laid in as it is changed by hand', function () {
+	var terrain;
+
+	beforeAll(async function () {
+		await loadElemenx();
+
+		Use(['service:SceneTerrainGenerator', 'service:SceneLocations']);
+
+		terrain = Elemenx.Service('SceneTerrainGenerator');
+	});
+
+	/* A grid of 5 by 5 over 20 m each way (a cell 10 m), all at 4. */
+	function grid () {
+		return {Side: 5, Radius: 20, Heights: new Array(25).fill(4)};
+	}
+
+	it('raises, lowers and smooths its heights along a line, by (1 - (d / Radius)^2)^2, the grid given as it was', function () {
+		var given = grid();
+		var raised = terrain.InsertEdited(given, [{Mode: 'raise', Points: [[0, 0]], Radius: 15, Amount: 3}]);
+		var lowered = terrain.InsertEdited(given, [{Mode: 'lower', Points: [[-20, 0], [20, 0]], Radius: 5}]);
+		var smoothed;
+
+		/* At its line Amount, 10 m off (9/9 of 15 squared: 4/9) a part, past Radius none. */
+		expect(raised.Heights[12]).toBeCloseTo(7, 5);
+		expect(raised.Heights[13]).toBeCloseTo(4 + 3 * Math.pow(1 - 100 / 225, 2), 5);
+		expect(raised.Heights[14]).toBe(4);
+		expect(given.Heights[12]).toBe(4);
+		/* Along a line, 2 m of no Amount told. */
+		expect(lowered.Heights[10]).toBeCloseTo(2, 5);
+		expect(lowered.Heights[14]).toBeCloseTo(2, 5);
+		expect(lowered.Heights[7]).toBe(4);
+		expect(lowered.Radius).toBe(20);
+
+		/* Smooth: toward the mean of the four beside it. */
+		given.Heights[12] = 8;
+		smoothed = terrain.InsertEdited(given, [{Mode: 'smooth', Points: [[0, 0]], Radius: 5, Amount: 1}]);
+
+		expect(smoothed.Heights[12]).toBeCloseTo(4, 5);
+		expect(smoothed.Heights[13]).toBe(4);
+		/* Of no edits, or of hide and show alone, the grid itself. */
+		expect(terrain.InsertEdited(given, [])).toBe(given);
+		expect(terrain.InsertEdited(given, [{Mode: 'hide', Points: [[0, 0]]}]).Heights).toEqual(given.Heights);
+		expect(terrain.InsertEdited(null, [{Mode: 'raise', Points: [[0, 0]]}])).toBe(null);
+	});
+
+	it('tells what the last of hide and show over a point says, and how much an edit reaches a point', function () {
+		var edits = [{Mode: 'hide', Points: [[0, 0], [10, 0]], Radius: 4}, {Mode: 'raise', Points: [[30, 0]], Radius: 4}, {Mode: 'show', Points: [[10, 0]], Radius: 2}];
+
+		expect(terrain.Hidden(edits, 5, 1)).toBe(1);
+		expect(terrain.Hidden(edits, 10, 0)).toBe(0);
+		expect(terrain.Hidden(edits, 30, 0)).toBe(-1);
+		expect(terrain.Hidden([], 0, 0)).toBe(-1);
+		expect(terrain.InsertWeight([[0, 0], [10, 0]], 4, 5, 2)).toBeCloseTo(Math.pow(1 - 4 / 16, 2), 5);
+		expect(terrain.InsertWeight([[0, 0]], 4, 4, 0)).toBe(0);
+	});
+
+	/*
+	 * Round a model laid in (its Band) the snow is held on steeper ground (look Steady): the ground eased down to a low edge
+	 * of it stays white. Regression: a dark patch of rock on the snow where the ground went down to the low pass of Blood Gulch.
+	 */
+	it('holds the snow on steeper ground round a model laid in, of the Steady of its look', function () {
+		var field = terrain.Field('Flat', {Size: 600, Height: 4, Water: 0, Scale: 300, Ridges: 0, Seed: 'steady', Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Extent: [40, 40]}, 2)]}});
+		var plain = {Top: 8000, Rock: 3600, Snow: 6000};
+		var held = terrain.Painted(plain, 0, 0, 7000, 0.4, {Steady: 1}, {});
+		var slid = terrain.Painted(plain, 0, 0, 7000, 0.4, null, {});
+		var level = terrain.Painted(plain, 0, 0, 7000, 0, null, {});
+
+		/* Within it 1, at 60 m of its edge (half of its Band) a half, past its Band none. */
+		expect(field.Sketch.Look(0, 0).Steady).toBe(1);
+		expect(field.Sketch.Look(80, 0).Steady).toBeCloseTo(0.5, 2);
+		expect(field.Sketch.Look(200, 0)).toBe(null);
+
+		/* White as on level ground where it is held, the grey of rock where it is not. */
+		expect(held[0]).toBeCloseTo(level[0], 3);
+		expect(slid[0]).toBeLessThan(held[0] - 0.3);
+		/* Of no hold the very colours as before (its weights still one in all). */
+		expect(terrain.Painted(plain, 0, 0, 7000, 0.4, {Steady: 0}, {})).toEqual(slid);
+
+		/* Regression: the low cover of a land (the snow of a tundra, under the snow of the height) is held too, its weights with it. */
+		var tundra = {Low: [0.9, 0.92, 0.95], High: [0.9, 0.92, 0.95], Materials: {Low: 'snow', High: 'snow'}};
+		var slots = {Top: 8000, Rock: 3600, Snow: 6000, MaterialSlot: {rock: 0, snow: 1}};
+		var into = [0, 0];
+		var bare = [0, 0];
+
+		terrain.Painted(slots, 0, 0, 790, 0.38, {Steady: 0.98}, tundra, into, 1);
+		terrain.Painted(slots, 0, 0, 790, 0.38, null, tundra, bare, 1);
+
+		expect(into[1]).toBeGreaterThan(0.95);
+		expect(bare[0]).toBeGreaterThan(0.6);
+	});
+
+	it('tells how green the top of a model laid in is at a point of the field, of its Plants: eased between cells, turned as it is', function () {
+		/* 3 by 3 cells over 20 m: 255 in the middle of the first row (z -10 of the model), 0 elsewhere. */
+		var plants = {Side: 3, Radius: 10, Cover: btoa(String.fromCharCode(0, 255, 0, 0, 0, 0, 0, 0, 0)), Turn: 0};
+
+		expect(terrain.InsertCover(plants, 0, -10)).toBeCloseTo(1, 5);
+		expect(terrain.InsertCover(plants, 0, -5)).toBeCloseTo(0.5, 5);
+		expect(terrain.InsertCover(plants, 5, -10)).toBeCloseTo(0.5, 5);
+		expect(terrain.InsertCover(plants, 0, 10)).toBe(0);
+		/* Off its grid, and of none: 0. */
+		expect(terrain.InsertCover(plants, 0, -11)).toBe(0);
+		expect(terrain.InsertCover(null, 0, 0)).toBe(0);
+		/* Turned by 90 degrees (as a Facing, InsertGrid: the point (10, 0) of the model at (0, -10)): (0, -10) of it at (-10, 0). */
+		expect(terrain.InsertCover(Object.assign({}, plants, {Turn: Math.PI / 2}), -10, 0)).toBeCloseTo(1, 5);
+		expect(terrain.InsertCover(Object.assign({}, plants, {Turn: Math.PI / 2}), 0, -10)).toBeCloseTo(0, 5);
 	});
 });

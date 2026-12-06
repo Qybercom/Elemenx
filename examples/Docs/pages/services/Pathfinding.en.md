@@ -84,4 +84,4 @@ The ways across a map: on a grid of cells, or on a graph of your own.
 - [Visibility: a line, the sight past a wall, the field of view and its shadows, the fog of war](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/game-services.test.js#L201) — `tests/regression/game-services.test.js`
 - [Loop: steps of the same time whatever the frames, a part of a step to draw between, its speed, pause and catch-up limit](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/game-services.test.js#L248) — `tests/regression/game-services.test.js`
 - [finds the very ways it found before, by the Search of Pathfinding alone](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ways-search.test.js#L32) — `tests/regression/ways-search.test.js`
-- [finds the highways of a planet in its workers as in the page](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ways-search.test.js#L58) — `tests/regression/ways-search.test.js`
+- [finds the highways of a planet in its workers as in the page](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/ways-search.test.js#L59) — `tests/regression/ways-search.test.js`

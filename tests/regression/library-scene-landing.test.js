@@ -654,6 +654,179 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 	 * been in metres of the other, hundreds of metres off its point of the planet. Over the outline on foot: all that stands
 	 * where it was on the planet, as far from each other as it was.
 	 */
+	/*
+	 * Regression: past the edge of the ground of a location of a planet a walker found no way and the view held at the edge,
+	 * though the ground went on there (the planet's, the cells of the ring alike): it is ground with no end (Bound). What falls
+	 * there lies on it, a walker goes there and stands on it, the view follows it.
+	 */
+	it('is ground past the edge of a location of a planet: what falls there lies on it, a walker goes there, the view follows', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var now = performance.now() + 1000;
+		var landed = false;
+		var locations = Elemenx.Service('SceneLocations');
+		var terrain = Elemenx.Service('SceneTerrainGenerator');
+		var site = null;
+		var field;
+		var half;
+		var options;
+		var la;
+		var lo;
+		var i;
+
+		scene.$On('landing', function (event) {
+			landed = landed || event.Phase === 'landed';
+		});
+
+		engine.Frame(now += 100, true);
+
+		for (i = 0; i < 600 && !engine.PlanetSettled(inner.Objects.terra); i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100, true);
+
+			await new Promise(function (done) {
+				setTimeout(done, 100);
+			});
+		}
+
+		/* A place of land: its ground over the sea where it lands and as far as the walker goes. */
+		options = engine.PlanetOptions(inner.Objects.terra);
+
+		for (la = 10; la < 40 && !site; la += 3) {
+			for (lo = 20; lo < 80 && !site; lo += 4) {
+				var location = locations.Location(options, locations.At(options, la, lo));
+				var made = location.World ? Elemenx.Service('SceneWorld').Make(location.World) : null;
+				var flat = made && made.Ground ? terrain.Flat(made.Ground) : null;
+				if (flat && flat.Height(0, 0) > 60 && flat.Height(700, 0) > 60 && flat.Height(1300, 0) > 60)
+					site = [la, lo];
+			}
+		}
+
+		expect(site).toBeTruthy();
+
+		scene.Add('ship', {ID: 'me', Name: '', Size: 0.002, Parent: 'terra', Pace: 120, Hover: 15, Climb: 60, Vehicle: {Kind: 'ship', Top: 0.3, Around: 'terra', From: [0, 0, 3], Facing: [0, 0, 1], Length: 30}});
+		scene.Control('me');
+
+		engine.Frame(now += 100, true);
+
+		scene.Land('me', {Body: 'terra', Latitude: site[0], Longitude: site[1]});
+
+		for (i = 0; i < 4000 && !landed; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100, true);
+		}
+
+		expect(landed).toBe(true);
+
+		/* Its things fall now (the scene of these tests is paused: its bodies still). */
+		scene.Paused = false;
+
+		field = inner.Ground.Field;
+		half = field.Size / 2;
+
+		expect(field.Bound).toBe(Infinity);
+		expect(field.Walkable(half + 300, 0)).toBe(true);
+
+		/* Crates by the edge and past it, a walker sent past it (of no location: Parent ''). */
+		[half - 300, half + 100, half + 400, half + 800].forEach(function (x, index) {
+			scene.Add({ID: 'crate' + index, Kind: 'rock', Parent: '', Values: {X: x, Y: 20, Lift: 4}, Traits: {Rigid: {Shape: 'box', Size: [1, 1, 1], Bounce: 0}}});
+		});
+		scene.Add({ID: 'walker', Kind: 'unit', Parent: '', Values: {X: half - 340, Y: -20}, Traits: {Walker: {Speed: 25}}});
+
+		for (i = 0; i < 20; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 1000 / 30);
+		}
+
+		expect(scene.Move('walker', [half + 500, -20])).toBe(true);
+
+		/* The view on the walker (no hero: the ship let go). */
+		scene.Control('');
+		scene.FocusOn('walker');
+
+		for (i = 0; i < 1500; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 1000 / 30);
+		}
+
+		[0, 1, 2, 3].forEach(function (index) {
+			var crate = inner.Objects['crate' + index];
+
+			/* On it as a box of a metre lies (on a slope too), not where it was let go, 4 m up, nor through it. */
+			expect(crate.World[1] - Math.max(0, field.Height(crate.Values.X, crate.Values.Y))).toBeGreaterThan(-0.2);
+			expect(crate.World[1] - Math.max(0, field.Height(crate.Values.X, crate.Values.Y))).toBeLessThan(1);
+		});
+
+		var walker = inner.Objects.walker;
+
+		expect(Math.hypot(walker.Values.X - (half + 500), walker.Values.Y + 20)).toBeLessThan(2);
+		expect(Math.abs(walker.World[1] - Math.max(0, field.Height(walker.Values.X, walker.Values.Y)))).toBeLessThan(0.1);
+		/* The view on it, past the edge. */
+		expect(inner.Ground.Target[0]).toBeGreaterThan(half + 400);
+	}, 400000);
+
+	/*
+	 * The Fill of a location of a model (Scene: Refill, engine.LocationFill): told to its planet (the same when it is entered
+	 * again), the ground of the scene taking the World it gives at once, its text and stamp kept so that it is not made again.
+	 */
+	it('keeps the Fill of a location of a model with its planet, its ground taking the World of it at once, not made again', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var locations = Elemenx.Service('SceneLocations');
+		var now = performance.now() + 1000;
+		var surface;
+		var options;
+		var id;
+
+		await waitFor(function () {
+			engine.Frame(now += 100, true);
+
+			return engine.PlanetOptions(inner.Objects.terra);
+		}, 30000);
+
+		options = engine.PlanetOptions(inner.Objects.terra);
+		id = locations.At(options, 18, 32);
+		surface = inner.Objects.terra.Traits.Surface;
+		surface.Planet.Locations = {};
+		surface.Planet.Locations[id] = {ID: id, Kind: 'model', Model: 'boulder', Size: 20, Extent: [40, 40], Plants: {Side: 3, Radius: 30, Cover: 'gICAgICAgICA'}};
+
+		delete inner.PlanetBases.terra;
+
+		/*
+		 * What is told of its locations shared by each ask of its options, the rest copied each time. Regression: all of it
+		 * copied for each ask, a gigabyte a second of garbage on Terra (the grids and the plants of its locations of models).
+		 */
+		expect(engine.PlanetOptions(inner.Objects.terra).Locations).toBe(engine.PlanetOptions(inner.Objects.terra).Locations);
+		expect(engine.PlanetOptions(inner.Objects.terra).Markers).not.toBe(engine.PlanetOptions(inner.Objects.terra).Markers);
+		expect(engine.PlanetOptions(inner.Objects.terra).Markers).toEqual(engine.PlanetOptions(inner.Objects.terra).Markers);
+
+		scene.Add('ground', {ID: 'land', World: locations.Location(engine.PlanetOptions(inner.Objects.terra), id).World});
+
+		inner.Location = {ID: id, Body: 'terra', Ground: 'land', Planet: true};
+
+		expect(engine.LocationFill('insert', {Trees: {Density: 0}})).toBe(true);
+		expect(surface.Planet.Locations[id].Fill).toEqual({Trees: {Density: 0}});
+		expect(JSON.stringify(inner.Objects.land.Traits.Terrain.World)).toContain('"Fill":{"Trees":{"Density":0}}');
+		expect(inner.Location.WorldText).toBe(JSON.stringify(inner.Objects.land.Traits.Terrain.World));
+		expect(inner.Location.WorldStamp).toBe(locations.Stamp(engine.PlanetOptions(inner.Objects.terra)));
+		expect(inner.Location.RingStamp).toBe(inner.Location.WorldStamp);
+
+		/* A location of no model, and none: not told (the World of the ground alone then, Refill). */
+		surface.Planet.Locations[id].Kind = 'generated';
+
+		expect(engine.LocationFill('insert', null)).toBe(false);
+
+		inner.Location = null;
+
+		expect(engine.LocationFill('insert', null)).toBe(false);
+	}, 120000);
+
 	it('takes a hero on foot over the outline into the location beside, all that stands moved with it', async function () {
 		var locations = Elemenx.Service('SceneLocations');
 		var options = Object.assign({Radius: 6371}, PLANET);
@@ -774,7 +947,12 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		var left;
 		var cell;
 		var squares;
+		var settled;
+		var held = false;
+		var stale;
+		var laid;
 		var i;
+		var k;
 
 		scene.$On('landing', function (event) {
 			landed = landed || event.Phase === 'landed';
@@ -789,13 +967,69 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 
 		expect(scene.Land('me', {Marker: 'base'})).toBe(true);
 
+		/*
+		 * Not into the location till the planet has all it lays on it (its rivers, settlements, highways: of workers, a while
+		 * after it): held over it, low. Regression: a location entered before them had none of them, the cells round it had.
+		 */
+		settled = engine.PlanetSettled;
+		engine.PlanetSettled = function () {
+			return false;
+		};
+
+		/* The location of its point made on its way down (PrefetchGround), its squares asked each second: what it was made of kept to look at. */
+		var prefetch = engine.PrefetchGround;
+		var fetched = [];
+
+		engine.PrefetchGround = function (world, eye, owner) {
+			prefetch.apply(this, arguments);
+
+			fetched.push({Owner: owner, Ahead: inner.Prefetch, Location: inner.Location});
+		};
+
 		for (i = 0; i < 3000 && !landed; i++) {
 			inner.Rest = 0;
 
 			engine.Frame(now += 100, true);
+
+			if (!held && inner.Objects.me.Landing && inner.Objects.me.Landing.Settling > 5) {
+				held = true;
+
+				expect(inner.Location).toBeFalsy();
+				expect(inner.Objects.me.Landing.Height).toBeGreaterThan(0.5);
+
+				engine.PlanetSettled = settled;
+
+				for (k = 0; k < 600 && !engine.PlanetSettled(inner.Objects.terra); k++) {
+					await new Promise(function (done) {
+						setTimeout(done, 250);
+					});
+				}
+
+				expect(engine.PlanetSettled(inner.Objects.terra)).toBe(true);
+			}
 		}
 
+		expect(held).toBe(true);
 		expect(landed).toBe(true);
+
+		/*
+		 * Made before it came, high over its point, its roads of its World as the scene made them once there: its ground the
+		 * very one made then. Regression: the ground of a location landed on was made only once the ship came in, its squares
+		 * behind a veil, its roads of the objects of the scene (none of them before it came).
+		 */
+		engine.PrefetchGround = prefetch;
+
+		expect(fetched.length).toBeGreaterThan(1);
+		expect(fetched.every(function (one) {
+			return one.Owner === 'me-location' && !one.Location && one.Ahead === fetched[0].Ahead;
+		})).toBe(true);
+		expect(inner.Ground.Field).toBe(fetched[0].Ahead.Field);
+
+		/* Its World of the planet with all of that (its text as it was given: WorldText). */
+		var planet = engine.PlanetOptions(inner.Objects.terra);
+
+		expect(typeof planet.Rivers).toBe('string');
+		expect(inner.Location.WorldText).toBe(JSON.stringify(Elemenx.Service('SceneLocations').Location(planet, inner.Location.ID).World));
 
 		/*
 		 * What grows from above round the location (SceneCanopy): its clipmap in the frame of the location, given to the
@@ -1071,6 +1305,46 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		expect(asset.Materials.some(function (material) {
 			return material.Emissive[0] > 1;
 		})).toBe(true);
+		/* Its windows lit by night only, as the windows of its houses are (dim by day). Regression: they glowed by day as by night. */
+		expect(asset.Materials.filter(function (material) {
+			return material.Emissive[0] > 1;
+		}).every(function (material) {
+			return material.NightGlow === true;
+		})).toBe(true);
+
+		/*
+		 * Regression: a box of the first colour of its style, no windows on it, far paler than its house. Its walls and its roof
+		 * of the material of its house; its walls of the colour of its body darkened by its windows.
+		 */
+		cell.Lots.List.forEach(function (one) {
+			expect(Elemenx.Service('SceneMaterials').Has(one.Look.WallMaterial)).toBe(true);
+		});
+
+		expect(asset.Materials.filter(function (material) {
+			return material.Pattern;
+		}).length).toBeGreaterThan(0);
+
+		/* Its house (the model of its lot, of its name its options): the body its graph gives, the silhouette darker by its windows. */
+		var buildings = Elemenx.Service('SceneBuildingGenerator');
+		var fixed = [].concat.apply([], cell.Plants.Data.Rules.map(function (rule) {
+			return rule.Fixed || [];
+		})).filter(function (one) {
+			return one.X === lot.X && one.Z === lot.Z && String(one.Model).indexOf('settle-') === 0;
+		})[0];
+		var spec = Object.assign(buildings.Random({Class: fixed.Model.split('-')[1]}, fixed.Model), {Width: lot.Width, Depth: lot.Depth, Lit: 1});
+		var body = Elemenx.Service('ModelBlueprints').Recipe('ElemenxGraphics/building', buildings.Parameters(spec), {Variant: 0}).Parts.filter(function (part) {
+			return part.Shape === 'box' && part.Color[0] <= 1;
+		}).sort(function (a, b) {
+			return b.Size[0] * b.Size[1] * b.Size[2] - a.Size[0] * a.Size[1] * a.Size[2];
+		})[0];
+
+		function bright (color) {
+			return color[0] * 0.2126 + color[1] * 0.7152 + color[2] * 0.0722;
+		}
+
+		expect(lot.Look.WallMaterial).toBe(body.Material);
+		expect(bright(lot.Look.Wall)).toBeLessThan(bright(body.Color));
+		expect(bright(lot.Look.Wall)).toBeGreaterThan(bright(body.Color) * 0.3);
 		expect(streets).toBeTruthy();
 		expect(streets.Turn).toEqual(houses[0].Turn);
 		expect(Object.keys(inner.StillLists).some(function (name) {
@@ -1178,7 +1452,54 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 			return inner.Ring.Cells[id];
 		})).toContain(left);
 		expect(left.Cell).toBeTruthy();
-	}, 280000);
+
+		/*
+		 * A World of the location no longer what the planet makes of it (what it lays on it came, or changed, after it was
+		 * entered): made again, its ground with it. Regression: the ground under the eye kept none of what the cells round it had.
+		 */
+		laid = inner.Objects[inner.Location.Ground];
+		stale = inner.Ground;
+
+		/*
+		 * Of the very World it was given (its text the same, though the scene added pins to it as it read it): its ground kept.
+		 * Regression: compared with the World read, it was another each time: the ground of every location made again a few
+		 * seconds after it came, behind a veil.
+		 */
+		var prepare = engine.Prepare;
+		var asked = 0;
+
+		engine.Prepare = function () {
+			asked++;
+
+			return prepare.apply(this, arguments);
+		};
+
+		inner.Location.WorldStamp = 'before';
+
+		for (i = 0; i < 25; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+		}
+
+		engine.Prepare = prepare;
+
+		expect(inner.Ground).toBe(stale);
+		expect(asked).toBe(0);
+
+		/* Another (what the planet lays on it came, or changed, after it was entered): made again, the same object of its ground. */
+		inner.Location.WorldStamp = 'before';
+		inner.Location.WorldText = 'before';
+
+		for (i = 0; i < 25; i++) {
+			inner.Rest = 0;
+
+			engine.Frame(now += 100);
+		}
+
+		expect(inner.Objects[inner.Location.Ground]).toBe(laid);
+		expect(inner.Location.WorldText).toBe(JSON.stringify(Elemenx.Service('SceneLocations').Location(engine.PlanetOptions(inner.Objects.terra), inner.Location.ID).World));
+	}, 420000);
 
 	/*
 	 * A location of a body with no planet of its own (a ground of its own laid on the surface of the body): the far ground
@@ -1490,6 +1811,48 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		expect(scene.Land('me', {Marker: 'base'})).toBe(true);
 		expect(hero.Landing.Manual).toBe(false);
 		expect(terra.ID).toBe('terra');
+	}, 120000);
+
+	/*
+	 * Regression: a wingman on its autopilot (a ship nobody is in, stepped by SceneVehicles) came by the top of the air, took the
+	 * view of the scene into the air and came down into a location of its own; the ship of the player stood in its transfer for
+	 * ever. Only the ship of the player comes into the air by itself.
+	 */
+	it('lets only the ship of the player come into the air by itself, not a wingman flying down beside it', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var now = performance.now() + 1000;
+		var pad = {Pad: {X: 0, Y: 0, LookX: 0, LookY: 0, Gas: 0, Brake: 0, DX: 0, DY: 0}};
+		var wing;
+		var i;
+
+		engine.Frame(now += 100, true);
+
+		scene.Add('ship', {ID: 'me', Name: '', Size: 0.002, Parent: 'terra', Vehicle: {Kind: 'ship', Top: 0.3, Around: 'terra', From: [0, 0, 3], Facing: [0, 0, 1], Length: 30}});
+		scene.Add('ship', {ID: 'wing', Name: '', Size: 0.002, Parent: 'terra', Vehicle: {Kind: 'ship', Top: 0.3, Around: 'terra', From: [0, 0, 1.03], Facing: [0, 0, -1], Length: 30}});
+		scene.Control('me');
+
+		engine.Frame(now += 100, true);
+
+		wing = inner.Objects.wing;
+
+		inner.Vehicles.ship(wing, pad, 0.05);
+
+		wing.Ship.Throttle = 1;
+
+		/* Down and on by itself, as a ship on its autopilot is stepped. */
+		for (i = 0; i < 400 && !inner.Surface; i++) {
+			inner.Rest = 0;
+
+			inner.Vehicles.ship(wing, pad, 0.05);
+
+			engine.Frame(now += 50, true);
+		}
+
+		expect(inner.Surface).toBeFalsy();
+		expect(wing.Landing).toBeFalsy();
+		expect(inner.Location).toBeFalsy();
 	}, 120000);
 
 	/*
@@ -2243,6 +2606,7 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 		var now = performance.now() + 1000;
 		var draw = engine.Renderer.Draw;
 		var shell = null;
+		var clouds = null;
 		var wisps = null;
 
 		function frames (count) {
@@ -2481,8 +2845,10 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 
 		/* Over its surface: the shell of its weather, the sky with no wisps of its own. */
 		engine.Renderer.Draw = function (mesh, program, uniforms) {
-			if (uniforms && uniforms.uShell)
+			if (uniforms && uniforms.uShell) {
 				shell = uniforms.uShell;
+				clouds = {Mesh: mesh, Program: program, Uniforms: uniforms};
+			}
 
 			if (uniforms && uniforms.uNoWisps !== undefined)
 				wisps = uniforms.uNoWisps;
@@ -2508,6 +2874,71 @@ describe('Contract: SceneLanding, a ship that comes down to a planet and goes up
 
 		expect(shell[0]).toBe(6371);
 		expect(wisps).toBe(1);
+
+		/*
+		 * The way of each pixel is of the frame of the scene, as the eye and the sun: of a weather the same all over the body,
+		 * its clouds as high and as thick however the place lies on it (uTurn). Regression: the way was
+		 * turned too, the shell tilted as the location lay on its body: a wall of cloud with a straight edge over the sky.
+		 */
+		var renderer = engine.Renderer;
+		var target = renderer.Target(48, 32, {Float: true, Exact: true});
+		var even = renderer.Cube(4);
+		var texels = new Uint8Array(4 * 4 * 4);
+		var tilt = Math.PI / 3;
+		var math = Elemenx.Service('Math');
+		/* From 300 m over the sea, toward the horizon and over it. */
+		var view = math.Invert(math.Multiply(math.Perspective(70, 1.5, 0.1, 1e5), math.LookAt([0, 0, 0], [0, 0.35, -1], [0, 1, 0])));
+		var k;
+
+		for (k = 0; k < 16; k++)
+			texels.set([150, 128, 0, 255], k * 4);
+
+		for (k = 0; k < 6; k++)
+			even.Write(k, texels, 0, true);
+
+		function rows (turn) {
+			target.Begin();
+
+			renderer.Draw(clouds.Mesh, clouds.Program, Object.assign({}, clouds.Uniforms, {uTurn: turn, uWeather: even, uStep: 0, uInverse: view, uFrom: [0, 300, 0], uShellUnit: 0.001, uShell: [6371, 0, 1, 1], uBehind: 1}), {Depth: false, DepthWrite: false, Cull: 'none'});
+
+			target.End();
+
+			return new Promise(function (done) {
+				target.Read(0, function (error, data) {
+					var out = [];
+					var y;
+					var x;
+
+					for (y = 0; y < 32; y++) {
+						var sum = 0;
+
+						for (x = 0; x < 48; x++)
+							sum += data[(y * 48 + x) * 4 + 3];
+
+						out.push(sum / 48);
+					}
+
+					done(out);
+				});
+			});
+		}
+
+		var level = await rows([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+		var tilted = await rows([1, 0, 0, 0, Math.cos(tilt), Math.sin(tilt), 0, -Math.sin(tilt), Math.cos(tilt)]);
+
+		expect(Math.max.apply(null, level)).toBeGreaterThan(0.1);
+
+		/*
+		 * Row by row from the foot of the view (Read: rows from the bottom), its lower third: clouds far off, their billows
+		 * faded, the same to a hair however the place lies (the turned way: as much as 0.9 apart). Near ones are of the noise
+		 * of where they are on the body, another pattern where it lies otherwise.
+		 */
+		level.slice(0, 11).forEach(function (one, index) {
+			expect(Math.abs(one - tilted[index])).toBeLessThan(0.05);
+		});
+
+		target.Destroy();
+		even.Destroy();
 	}, 180000);
 
 	/*

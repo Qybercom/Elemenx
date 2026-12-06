@@ -151,6 +151,93 @@ describe('Contract: Noise, the noise of space by any algorithm, the same in a sh
 		expect(total / count).toBeLessThan(24);
 	});
 
+	/*
+	 * Regression: a value of a spec called n_octaves, and that n_base and n_simplex, each octave of each point; js boxed the
+	 * numbers given and given back (a point of a planet some 2 to 5 kilobytes of them, its workers gigabytes a minute of a
+	 * landing). Its octaves and simplex in n_read now: a value makes at most the number it gives back, warped as well.
+	 */
+	it('makes no numbers of its octaves at a value of a spec, warped or not', async function () {
+		var session = cdp();
+		/* Its own copy of the Kernel, as a worker makes of the js it carries: of no other spec read before it in these tests. */
+		var read = new Function(noise.Code() && noise.Compiled)().n_read;
+		var count = 20000;
+		var sum = 0;
+		var total = 0;
+		var profile;
+		var i;
+		var n = noise.Numbers(noise.Whole({Type: 'simplex', Fractal: 'ridged', Octaves: 6, Seed: 'heap', Warp: {Amount: 0.6, Scale: 0.5, Octaves: 2}}));
+
+		function value (x, y, z) {
+			return read(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], n[11], n[12], n[13], n[14], n[15], n[16], n[17], n[18], n[19], n[20], n[21], n[22], n[23], n[24], n[25], n[26], n[27], n[28], n[29], n[30], x, y, z);
+		}
+
+		/* What the functions of the noise made (not the numbers this loop gives them). */
+		function walk (node) {
+			if (/^f_n_/.test(node.callFrame.functionName))
+				total += node.selfSize;
+
+			(node.children || []).forEach(walk);
+		}
+
+		for (i = 0; i < count; i++)
+			sum += value(i * 0.173, i * 0.071, i * 0.029);
+
+		await session.send('HeapProfiler.collectGarbage');
+		await session.send('HeapProfiler.startSampling', {samplingInterval: 128, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+
+		for (i = 0; i < count; i++)
+			sum += value(i * 0.173, i * 0.071, i * 0.029);
+
+		profile = (await session.send('HeapProfiler.stopSampling')).profile;
+
+		walk(profile.head);
+
+		expect(sum).toBeGreaterThan(0);
+		expect(total / count).toBeLessThan(48);
+	});
+
+	/*
+	 * The very numbers of each type, fractal, warp, tile, cell and what follows, as they were before the octaves of a value
+	 * were in n_read: a hash of the bits of 200 values of each.
+	 */
+	it('reads the very numbers it read before its octaves were in n_read', function () {
+		var specs = [];
+		var view = new DataView(new ArrayBuffer(8));
+
+		['value', 'perlin', 'simplex', 'worley', 'white', 'gradient'].forEach(function (type) {
+			['none', 'fbm', 'ridged', 'billow'].forEach(function (fractal) {
+				specs.push({Type: type, Fractal: fractal, Octaves: 5, Seed: 'g-' + type});
+			});
+			specs.push({Type: type, Fractal: 'fbm', Octaves: 4, Seed: 'w-' + type, Warp: {Amount: 0.7, Scale: 0.5, Octaves: 2}});
+			specs.push({Type: type, Fractal: 'ridged', Octaves: 3, Seed: 't-' + type, Tile: [8, 8, 8], Lacunarity: 2, Gain: 0.45});
+		});
+
+		['f1', 'f2', 'edge', 'cell'].forEach(function (returned) {
+			['euclid', 'manhattan', 'chebyshev'].forEach(function (distance) {
+				specs.push({Type: 'worley', Fractal: 'fbm', Octaves: 2, Seed: 'c', Cell: {Return: returned, Distance: distance, Jitter: 0.8}});
+			});
+		});
+
+		specs.push({Type: 'simplex', Fractal: 'fbm', Octaves: 6, Seed: 'p', Terrace: {Steps: 5, Sharp: 0.3}, Power: 1.7, Invert: true, Range: [-2, 3]});
+		specs.push({Type: 'simplex', Fractal: 'billow', Octaves: 7, Seed: 'q', Scale: 37, Offset: [3, -2, 1], Shift: [0.3, 0.1, -0.2], Warp: {Amount: 1.3, Scale: 2, Octaves: 3}});
+
+		expect(specs.map(function (spec) {
+			var made = noise.Make(spec);
+			var hash = 2166136261;
+			var i;
+			var k;
+
+			for (i = 0; i < 200; i++) {
+				view.setFloat64(0, made.At(Math.sin(i * 12.9898) * 140, Math.cos(i * 4.1414) * 70, Math.sin(i * 78.233 + 1) * 140));
+
+				for (k = 0; k < 8; k++)
+					hash = Math.imul(hash ^ view.getUint8(k), 16777619) >>> 0;
+			}
+
+			return hash.toString(16);
+		})).toEqual(['9294e07c', '1dbfe2ea', '4aba3950', '5624a08d', '7ba25535', 'a4623b36', '515ba675', '75a04726', 'da42b60d', '165f95a8', '8b32eba', '718163e2', '5389c740', '36ba095a', 'da2a2c04', 'f575f241', '3a0ce260', 'a7ee56c7', '936f7e79', '2ca1719e', 'e02f621a', '9a0a06dd', '432a4836', '28338574', '48295e56', '5b1b0bb2', '2e81609e', '5e38df30', '48938787', '38eb95cb', '1ee6941e', 'c9f75d98', '1bad55b4', 'e5739631', '537a2652', '7329ac68', 'c08c5f10', 'bf488d4c', 'dbf70fae', '56704745', '40162716', 'bbad92b2', '3f7bf8bf', '573dffab', 'f3a1e825', 'd1f67892', '3877311a', '67dc93b9', '775ce588', '7434fd16']);
+	});
+
 	it('gives each type within 0 and 1, of its seed, smooth where it should be', function () {
 		noise.Types().forEach(function (type) {
 			var one = noise.Make({Type: type, Seed: 'a', Scale: 8});

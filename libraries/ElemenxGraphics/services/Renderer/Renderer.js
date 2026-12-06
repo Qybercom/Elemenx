@@ -44,7 +44,8 @@
  *   cubeDirection(uFace, vQuad) (Chunks.Cube): a surface of noise computed once, sampled at every frame.
  * - Target(width, height, {Colors, Depth, DepthTexture, Float, Exact, Samples, Mipmaps}) returns textures to draw into: Textures,
  *   Depth (with DepthTexture), Begin(), End() (it resolves the samples and makes the mipmaps), Read(index, callback) (a color
- *   read back with no wait: callback(error, data), bytes, or of Exact (floats of 32 bits, unfiltered) floats), Destroy(); CopyDepth() the
+ *   read back with no wait: callback(error, data), bytes, or of Exact (floats of 32 bits, unfiltered) floats), Destroy(),
+ *   KeepColors() (a target drawn once, kept for its colors: its depth and the buffers of its samples let go); CopyDepth() the
  *   depth drawn so far into the target drawn into now, copied into a depth texture it keeps ({Handle}; null on the canvas);
  *   Viewport(x, y, width, height) draws in a part of it. Texture takes options Float for an array of floats, Single for
  *   one byte a texel (a mask, read as .r), Srgb for the colors of a picture, Mipmaps, and Wrap and Filter of a sampler of glTF.
@@ -981,6 +982,23 @@ Elemenx.Service('Renderer', {
 			mesh.Points[name] = {Buffer: handle, Size: size, Divisor: divisor || 0};
 		}
 
+		/* An attribute of a mesh 0 for each vertex: no buffer (one it had let go), read off in its array object. */
+		function constant (mesh, name) {
+			var location = self.Locations[name];
+
+			if (mesh.Buffers[name]) {
+				gl.deleteBuffer(mesh.Buffers[name]);
+
+				delete mesh.Buffers[name];
+				delete mesh.Sizes[name];
+			}
+
+			delete mesh.Points[name];
+
+			gl.disableVertexAttribArray(location);
+			gl.vertexAttrib4f(location, 0, 0, 0, 0);
+		}
+
 		/* Four numbers of each group of a vertex (stride of them), from the first of them. */
 		function split (values, count, from, stride) {
 			var part = new Float32Array(count * 4);
@@ -1008,8 +1026,13 @@ Elemenx.Service('Renderer', {
 				gl.bindVertexArray(made.VAO);
 
 				attribute(made, 'aPosition', 3, shape.Positions);
-				attribute(made, 'aNormal', 3, shape.Normals && shape.Normals.length ? shape.Normals : new Float32Array(count * 3));
-				attribute(made, 'aUV', 2, shape.UVs && shape.UVs.length ? shape.UVs : new Float32Array(count * 2));
+
+				/* Of none, 0 for each vertex with no buffer (Regression: a buffer of zeros each, 11 MB of them on a ground). */
+				if (shape.Normals && shape.Normals.length) attribute(made, 'aNormal', 3, shape.Normals);
+				else constant(made, 'aNormal');
+
+				if (shape.UVs && shape.UVs.length) attribute(made, 'aUV', 2, shape.UVs);
+				else constant(made, 'aUV');
 
 				if (shape.Colors && shape.Colors.length) {
 					attribute(made, 'aColor', shape.Colors.length / count, shape.Colors);
@@ -1933,6 +1956,38 @@ Elemenx.Service('Renderer', {
 
 					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 					gl.viewport(0, 0, renderer.Width, renderer.Height);
+				};
+
+				/*
+				 * Its colors kept, what drew them let go: its depth and the buffers of its samples (a picture baked once, read as a
+				 * texture from then on). Regression: the depth of each baked picture of a plant was kept with it, 39 MB of 31.
+				 */
+				made.KeepColors = function () {
+					if (current.Target === made)
+						made.End();
+
+					if (depth) {
+						gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+						gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+						gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+						gl.deleteRenderbuffer(depth);
+
+						depth = null;
+					}
+
+					if (many) {
+						gl.deleteFramebuffer(many);
+
+						colors.forEach(function (one) {
+							gl.deleteRenderbuffer(one);
+						});
+
+						gl.deleteRenderbuffer(deep);
+
+						many = null;
+						colors = [];
+						deep = null;
+					}
 				};
 
 				made.Destroy = function () {

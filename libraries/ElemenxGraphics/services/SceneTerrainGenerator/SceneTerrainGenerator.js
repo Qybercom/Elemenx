@@ -7,7 +7,8 @@
  *   folded into mountains, 0.4), Rock and Snow (the parts of its Height where rock and snow begin, 0.45 and 0.75; false:
  *   none, a land of low hills all of grass), Seed, Noise (a spec of the Noise Service: its hills of that noise, in
  *   metres, in place of those of Scale and Ridges), Relief (a graph of blocks, a generator of Blueprints: its hills of
- *   it, below); it has Size, Top (its Height), Rock, Snow (those heights) and Water. Its methods: Height(x, z) (the height of the ground; below 0 under the sea),
+ *   it, below); it has Size, Bound (how far from its middle it is ground: half its Size, no end for a place of a planet,
+ *   Planet), Top (its Height), Rock, Snow (those heights) and Water. Its methods: Height(x, z) (the height of the ground; below 0 under the sea),
  *   Normal(x, z), Slope(x, z) (0 flat, 1 a wall), Walkable(x, z, options) (MaxSlope 0.45; Swim: the sea too; Blocked(x,
  *   z): true where a thing stands in the way; Over(x, z): the floor of a bridge there, or null), Prefetch(x, z, step,
  *   side) (the heights of a square of points made at once by wasm, read by Height and Climate; null: none; Compute of the
@@ -25,7 +26,11 @@
  * - A sketch is {Layers: [{ID, Name, Visible, Strength, Items}]}, each item {ID, Type, Strength} changing the height left by the
  *   items before it. Strokes (Points, Radius): raise and lower (Amount), flatten (Height), smooth. Lines (Points, Width): ridge
  *   (Height, Sharp), valley and canyon (Depth), river (Depth, Bank, Flow: how fast it runs; its bed under the levels of its way, never rising as it
- *   flows, or with Downhill false each level as given, eased by those beside; a point [x, z, y] gives its level), road (Shoulder: level across), cliff (Height, Reach: up on the left of its way).
+ *   flows, or with Downhill false each level as given, eased by those beside; a point [x, z, y] gives its level), road and street (Shoulder; Leans: how it leans across at each point, rise a metre
+ *   to its right, none level; Walls: past that much of a cut or a bank by its edge, a step there for a wall of stone), cliff
+ *   (Height, Reach: up on the left of its way). A settlement lays its ground as a terrace in its hillside (Flat: no steeper
+ *   than that, 8%; Relief: a fifth of its hills kept; Shift: moved 12 m at most; Wide: eased into the land 60 m round it, a
+ *   quarter of its radius at least) and its streets on it, leaning with it as far as the Fall of a street (10%).
  *   Areas (Points, Edge): plateau (Height), basin (Depth), lake (Level, Depth), terraces (Step), swamp (Level), beach,
  *   floodplain (Level), dunes (Height, Length, Way), erosion (Amount), biome (Palette: only its colors) and mask (what comes
  *   after it is held back in it; with Heights {Bounds, Side, Data} it holds those heights). Circles (At, Radius): mountain
@@ -98,7 +103,7 @@
 Elemenx.Service('SceneTerrainGenerator', {
 	$Meta: {
 		Description: 'The ground of a game, continuous: heights of noise anywhere, meshes in chunks, ways over it; the ground of a planet as its surface shows.',
-		Methods: ['FlatOf(options)', 'Flat(options)', 'Border(options)', 'Passages(carve, height)', 'Daylight(field, x0, z0, x1, z1, low, options)', 'Rock(field, args)', 'SketchCarves(sketch, height, seed)', 'PassageRoute(graph, from, to)', 'Relief(settings)', 'Climate(settings)', 'ClimateOf(settings)', 'LibraryRelief(options)', 'Sphere(options)', 'OnRoad(field, x, z, width)', 'Work()', 'Piece(shape, options, roads, args)', 'Field(shape, options)', 'Grid(options, side, top, steep)', 'Free(size, side, lines, areas, edge)', 'Floor(options, side)', 'Heights(field, side)', 'FromGrid(options, heights, side)', 'Sketched(sketch, base, seed)', 'RoadWay(field, from, to, options)', 'SketchChanged(before, after)', 'Source(names)', 'ReliefWasm(settings, plain)', 'WasmRun(made, input, count)', 'WasmExports(made)', 'PlainRelief(settings)', 'ShareGround(pool, options, made)', 'SketchDefaults(type)', 'SketchRun(type, own)', 'SketchMake(type, graph)', 'CarveRun(type, own)', 'CarveMake(type, graph)', 'GraphCodeOf(graphs)', 'SettlementPlan(item, others, sizes, own)', 'LayoutRun(name)', 'SketchCodeOf(type, graph)', 'CarveCodeOf(type, graph)', 'BakeRun(own)', 'BakeMake(graph)', 'BakeCodeOf(graph)', 'OwnRun(code)', 'WasmShare(pool, key)']
+		Methods: ['FlatOf(options)', 'Flat(options)', 'Border(options)', 'Passages(carve, height)', 'Daylight(field, x0, z0, x1, z1, low, options)', 'Rock(field, args)', 'SketchCarves(sketch, height, seed)', 'PassageRoute(graph, from, to)', 'Relief(settings)', 'Climate(settings)', 'ClimateOf(settings)', 'LibraryRelief(options)', 'Sphere(options)', 'OnRoad(field, x, z, width)', 'Work()', 'Piece(shape, options, roads, args)', 'Field(shape, options)', 'Grid(options, side, top, steep)', 'Free(size, side, lines, areas, edge)', 'Floor(options, side)', 'Heights(field, side)', 'FromGrid(options, heights, side)', 'InsertEdited(ground, edits)', 'Hidden(edits, x, z)', 'InsertWeight(points, radius, x, z)', 'InsertCover(plants, x, z)', 'Sketched(sketch, base, seed)', 'RoadWay(field, from, to, options)', 'SketchChanged(before, after)', 'Source(names)', 'ReliefWasm(settings, plain)', 'WasmRun(made, input, count)', 'WasmExports(made)', 'PlainRelief(settings)', 'ShareGround(pool, options, made)', 'SketchDefaults(type)', 'SketchRun(type, own)', 'SketchMake(type, graph)', 'CarveRun(type, own)', 'CarveMake(type, graph)', 'GraphCodeOf(graphs)', 'SettlementPlan(item, others, sizes, own)', 'LayoutRun(name)', 'SketchCodeOf(type, graph)', 'CarveCodeOf(type, graph)', 'BakeRun(own)', 'BakeMake(graph)', 'BakeCodeOf(graph)', 'OwnRun(code)', 'WasmShare(pool, key)']
 	},
 
 	$Provides: {Seeded: {Kinds: ['terrain']}},
@@ -650,6 +655,12 @@ Elemenx.Service('SceneTerrainGenerator', {
 		field = {
 			Options: settings,
 			Size: size,
+			/*
+			 * How far from its middle it is ground (in x and in z): half its Size; a ground of a place of a planet goes on past
+			 * it (its heights those of the planet, the cells round it alike): no end. Regression: past the edge of a location
+			 * of a planet no way was found, the view held at it, though the ground went on.
+			 */
+			Bound: site ? Infinity : size / 2,
 			Top: height,
 			/* Where the rock and the snow begin, in its units (Rock and Snow of the options, parts of its Height; false: none). */
 			Rock: zone(settings.Rock, self.Zones.Rock, height),
@@ -712,7 +723,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 
 				var ground;
 
-				if (Math.abs(x) > size / 2 || Math.abs(z) > size / 2) return false;
+				if (Math.abs(x) > field.Bound || Math.abs(z) > field.Bound) return false;
 
 				ground = (given.Swim || field.Height(x, z) >= 0) && field.Slope(x, z) <= (given.MaxSlope === undefined ? 0.45 : given.MaxSlope);
 
@@ -923,6 +934,142 @@ Elemenx.Service('SceneTerrainGenerator', {
 				return h - depth * self.Smoothstep(0, edge, d) * (1 - gap(x, z));
 			}
 		};
+	},
+
+	/*
+	 * The Ground grid of a model laid in (an item insert: {Side, Radius, Heights}) as its Edits leave it, a new one; each
+	 * edit {Mode, Points ([x, z] of the field, along which it is drawn), Radius (metres, 6), Amount}, in their order: raise
+	 * and lower move the heights by Amount (2 m) at its line, (1 - (d / Radius)^2)^2 at d from it; smooth eases each toward
+	 * the mean of the four beside it by that much of Amount (0 to 1, 0.6). hide and show are for where the land is drawn
+	 * under the model (Hidden), not of its heights. Kept apart from the grid made of the model, so that one made again
+	 * keeps them. ground: none, none.
+	 * Hidden(edits, x, z): what the last of hide and show over a point says: 1 hide, 0 show, -1 none.
+	 */
+	InsertEdited: function (ground, edits) {
+		var self = this;
+		var heights;
+		var side;
+		var cell;
+
+		if (!ground || !ground.Heights || !(edits || []).length) return ground || null;
+
+		heights = ground.Heights.slice();
+		side = ground.Side;
+		cell = 2 * ground.Radius / (side - 1);
+
+		edits.forEach(function (edit) {
+			var mode = edit.Mode;
+			var radius = Number(edit.Radius) || 6;
+			var amount = Number(edit.Amount);
+			var was;
+			var row;
+			var column;
+
+			if (mode !== 'raise' && mode !== 'lower' && mode !== 'smooth') return;
+
+			if (isNaN(amount))
+				amount = mode === 'smooth' ? 0.6 : 2;
+
+			was = heights.slice();
+
+			for (row = 0; row < side; row++) {
+				for (column = 0; column < side; column++) {
+					var weight = self.InsertWeight(edit.Points || [], radius, column * cell - ground.Radius, row * cell - ground.Radius);
+					var index = row * side + column;
+					var mean;
+
+					if (!weight) continue;
+
+					mean = (was[row * side + Math.max(0, column - 1)] + was[row * side + Math.min(side - 1, column + 1)] + was[Math.max(0, row - 1) * side + column] + was[Math.min(side - 1, row + 1) * side + column]) / 4;
+
+					if (mode === 'raise') heights[index] = was[index] + amount * weight;
+					else if (mode === 'lower') heights[index] = was[index] - amount * weight;
+					else heights[index] = was[index] + (mean - was[index]) * Math.min(1, amount) * weight;
+				}
+			}
+		});
+
+		return {Side: side, Radius: ground.Radius, Heights: heights};
+	},
+
+	Hidden: function (edits, x, z) {
+		var found = -1;
+		var self = this;
+
+		(edits || []).forEach(function (edit) {
+			if ((edit.Mode === 'hide' || edit.Mode === 'show') && self.InsertWeight(edit.Points || [], Number(edit.Radius) || 6, x, z) > 0)
+				found = edit.Mode === 'hide' ? 1 : 0;
+		});
+
+		return found;
+	},
+
+	/* How much an edit drawn along points reaches a point: (1 - (d / radius)^2)^2 at d from its line, 0 past radius. */
+	InsertWeight: function (points, radius, x, z) {
+		var nearest = Infinity;
+		var i;
+
+		for (i = 0; i < points.length; i++) {
+			var a = points[i];
+			var b = points[Math.min(points.length - 1, i + 1)];
+			var dx = b[0] - a[0];
+			var dz = b[1] - a[1];
+			var t = dx || dz ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))) : 0;
+
+			nearest = Math.min(nearest, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+		}
+
+		if (nearest >= radius) return 0;
+
+		return Math.pow(1 - nearest * nearest / (radius * radius), 2);
+	},
+
+	/*
+	 * How green the top of a model laid in is at a point of the field (0 to 1, eased between its cells): of its Plants
+	 * ({Side, Radius, Cover (a byte a cell, base64), Turn (radians, as a Facing)}, SceneLocations.Insert), 0 off its grid
+	 * or with none. Its bytes read once for each Cover.
+	 */
+	InsertCover: function (plants, x, z) {
+		var kept = this.Covers = this.Covers || {Text: null, Bytes: null};
+		var side;
+		var c;
+		var s;
+		var u;
+		var v;
+		var i;
+		var j;
+		var b;
+		var text;
+
+		if (!plants || !plants.Cover || !(plants.Side > 1)) return 0;
+
+		if (kept.Text !== plants.Cover) {
+			text = atob(plants.Cover);
+			b = new Uint8Array(text.length);
+
+			for (i = 0; i < text.length; i++)
+				b[i] = text.charCodeAt(i);
+
+			kept.Text = plants.Cover;
+			kept.Bytes = b;
+		}
+
+		b = kept.Bytes;
+		side = plants.Side;
+		c = Math.cos(plants.Turn || 0);
+		s = Math.sin(plants.Turn || 0);
+		/* Of the axes of the model: back by its turn (a Facing turns x to (cos, -sin), z to (sin, cos)). */
+		u = (x * c - z * s + plants.Radius) / (plants.Radius * 2) * (side - 1);
+		v = (x * s + z * c + plants.Radius) / (plants.Radius * 2) * (side - 1);
+
+		if (u < 0 || v < 0 || u > side - 1 || v > side - 1) return 0;
+
+		i = Math.min(side - 2, Math.floor(u));
+		j = Math.min(side - 2, Math.floor(v));
+		u -= i;
+		v -= j;
+
+		return ((b[j * side + i] * (1 - u) + b[j * side + i + 1] * u) * (1 - v) + (b[(j + 1) * side + i] * (1 - u) + b[(j + 1) * side + i + 1] * u) * v) / 255;
 	},
 
 	/*
@@ -1414,9 +1561,16 @@ Elemenx.Service('SceneTerrainGenerator', {
 			var high = isFinite(rock) ? this.Smoothstep(rock - band, rock + band, y + wave * 0.5) : 0;
 			var snowy = isFinite(snow) ? this.Smoothstep(snow - band, snow + band, y + wave) : 0;
 			var steep = this.Smoothstep(0.2, 0.45, slope);
-			var grass = (1 - high) * (1 - snowy) * (1 - steep);
-			var stone = high * (1 - snowy) * (1 - steep) + steep;
-			var white = snowy * (1 - steep);
+			/*
+			 * What covers the ground round a model laid in held on steeper ground (look Steady: up to a slope of 0.65 at its edge,
+			 * as elsewhere past its Band): the snow of the height and the low cover of the land alike. Regression: rock by the rim
+			 * of Blood Gulch, whose snow is the low cover of the tundra, not of the height.
+			 */
+			var hold = look && look.Steady ? look.Steady : 0;
+			var sliding = hold ? this.Smoothstep(0.2 + 0.3 * hold, 0.45 + 0.2 * hold, slope) : steep;
+			var grass = (1 - high) * (1 - snowy) * (1 - sliding);
+			var stone = high * (1 - snowy) * (1 - sliding) + (1 - snowy) * sliding + snowy * sliding;
+			var white = snowy * (1 - sliding);
 			var green = [low[0] + (upper[0] - low[0]) * part, low[1] + (upper[1] - low[1]) * part, low[2] + (upper[2] - low[2]) * part];
 			var grey = steep > 0 ? palette.Rock || [0.42, 0.39, 0.35] : palette.Rock || [0.45, 0.42, 0.36];
 			var snowColor = palette.Snow || [0.93, 0.94, 0.96];
@@ -1792,35 +1946,46 @@ Elemenx.Service('SceneTerrainGenerator', {
 		}
 
 		/* How far a square [x0, z0, x1, z1] is from a piece of an axis from a to b ([x, y, z]), across the ground: 0 where it crosses it. */
+		/*
+		 * Of numbers alone, its corners (x0 z0, x1 z0, x1 z1, x0 z1) told by their index. Regression: its corners, two functions
+		 * and a list made at each call, near a gigabyte a minute of a worker in a landing.
+		 */
 		function squareNear (x0, z0, x1, z1, a, b) {
-			var corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 			var dx = b[0] - a[0];
 			var dz = b[2] - a[2];
 			var length = dx * dx + dz * dz || 1;
+			/* How far each end is out of it (0: in it). */
+			var outA = Math.hypot(Math.max(x0 - a[0], 0, a[0] - x1), Math.max(z0 - a[2], 0, a[2] - z1));
+			var outB = Math.hypot(Math.max(x0 - b[0], 0, b[0] - x1), Math.max(z0 - b[2], 0, b[2] - z1));
+			var near = Infinity;
+			var side;
+			var px;
+			var pz;
+			var qx;
+			var qz;
+			var t;
 
-			function out (x, z) {
-				return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+			if (!outA || !outB) return 0;
+
+			/* Crossing one of its sides (a corner to the next). */
+			for (side = 0; side < 4; side++) {
+				px = side === 0 || side === 3 ? x0 : x1;
+				pz = side < 2 ? z0 : z1;
+				qx = side < 2 ? x1 : x0;
+				qz = side === 0 || side === 3 ? z0 : z1;
+
+				if (((qx - px) * (a[2] - pz) - (qz - pz) * (a[0] - px)) * ((qx - px) * (b[2] - pz) - (qz - pz) * (b[0] - px)) <= 0 && (dx * (pz - a[2]) - dz * (px - a[0])) * (dx * (qz - a[2]) - dz * (qx - a[0])) <= 0) return 0;
 			}
 
-			/* Crossing one of its sides, or inside it. */
-			function crosses (p, q) {
-				var d1 = (q[0] - p[0]) * (a[2] - p[1]) - (q[1] - p[1]) * (a[0] - p[0]);
-				var d2 = (q[0] - p[0]) * (b[2] - p[1]) - (q[1] - p[1]) * (b[0] - p[0]);
-				var d3 = dx * (p[1] - a[2]) - dz * (p[0] - a[0]);
-				var d4 = dx * (q[1] - a[2]) - dz * (q[0] - a[0]);
-
-				return d1 * d2 <= 0 && d3 * d4 <= 0;
+			/* The nearest of its corners to the piece. */
+			for (side = 0; side < 4; side++) {
+				px = side === 0 || side === 3 ? x0 : x1;
+				pz = side < 2 ? z0 : z1;
+				t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[2]) * dz) / length));
+				near = Math.min(near, Math.hypot(a[0] + dx * t - px, a[2] + dz * t - pz));
 			}
 
-			if (!out(a[0], a[2]) || !out(b[0], b[2]) || corners.some(function (corner, index) {
-				return crosses(corner, corners[(index + 1) % 4]);
-			})) return 0;
-
-			return Math.min(out(a[0], a[2]), out(b[0], b[2]), Math.min.apply(Math, corners.map(function (corner) {
-				var t = Math.max(0, Math.min(1, ((corner[0] - a[0]) * dx + (corner[1] - a[2]) * dz) / length));
-
-				return Math.hypot(a[0] + dx * t - corner[0], a[2] + dz * t - corner[1]);
-			})));
+			return Math.min(outA, outB, near);
 		}
 
 		function inside (one, x, y, z) {
@@ -3585,8 +3750,20 @@ Elemenx.Service('SceneTerrainGenerator', {
 				if (name === 'Levels')
 					return made.Levels || [];
 
+				if (name === 'Leans')
+					return made.Leans || [];
+
+				/* The hull of a model laid in (insert) and the heights of its edge by it: x, z by twos, a height each. */
+				if (name === 'Hull' || name === 'HullLevels')
+					return [].concat.apply([], (item[name] || []).map(function (one) {
+						return [].concat(one);
+					})).map(Number);
+
+				if (made.Plane && made.Plane[name] !== undefined) return made.Plane[name];
+
+				/* The grid of a model laid in as its Edits leave it (InsertEdited). */
 				if (name === 'Data')
-					return item.Data ? item.Data.Heights : [];
+					return item.Data ? (item.Type === 'insert' ? self.InsertEdited(item.Data, item.Edits) : item.Data).Heights : [];
 
 				if (name === 'Side')
 					return item.Data ? item.Data.Side : 2;
@@ -3729,6 +3906,75 @@ Elemenx.Service('SceneTerrainGenerator', {
 
 		var all = [];
 
+		/*
+		 * The ground of a settlement laid as a terrace in its hillside: the plane its ground inside its outline lies along (Hc
+		 * its height at its middle Cx, Cz; Gx, Gz how it rises a metre each way), how much of its rise is kept (Keep: no steeper
+		 * than Flat, 8%), and how far round it the terrace is eased into the land (Wide: a quarter of its radius, Wide of its type
+		 * at least). Its graph (blueprints/sketch/settlement) keeps Relief (a fifth) of the hills and hollows over that plane, and
+		 * moves the ground Shift (12 m) at most, eased. Regression: a town on a hillside of 40%, its streets cut it into steps
+		 * of bare earth and walls.
+		 */
+		function plane (points, item, d) {
+			/*
+			 * Its ground at points of its outline itself: from its middle out to each corner, at fifths of the way (the same
+			 * points of a planet in the frame of any cell that has it: its terrace the same there).
+			 */
+			var middle = points.reduce(function (sum, point) {
+				return [sum[0] + point[0] / points.length, sum[1] + point[1] / points.length];
+			}, [0, 0]);
+			var samples = [[middle[0], middle[1], base(middle[0], middle[1])]];
+			var far = 0;
+
+			points.forEach(function (point) {
+				var k;
+
+				far += Math.hypot(point[0] - middle[0], point[1] - middle[1]) / points.length;
+
+				for (k = 1; k <= 5; k++) {
+					var x = middle[0] + (point[0] - middle[0]) * k / 5;
+					var z = middle[1] + (point[1] - middle[1]) * k / 5;
+
+					samples.push([x, z, base(x, z)]);
+				}
+			});
+
+			var cx = 0;
+			var cz = 0;
+			var hc = 0;
+
+			samples.forEach(function (one) {
+				cx += one[0] / samples.length;
+				cz += one[1] / samples.length;
+				hc += one[2] / samples.length;
+			});
+
+			var xx = 0;
+			var xz = 0;
+			var zz = 0;
+			var xh = 0;
+			var zh = 0;
+
+			samples.forEach(function (one) {
+				var dx = one[0] - cx;
+				var dz = one[1] - cz;
+				var dh = one[2] - hc;
+
+				xx += dx * dx;
+				xz += dx * dz;
+				zz += dz * dz;
+				xh += dx * dh;
+				zh += dz * dh;
+			});
+
+			var det = xx * zz - xz * xz;
+			var gx = Math.abs(det) > 1e-9 ? (xh * zz - zh * xz) / det : 0;
+			var gz = Math.abs(det) > 1e-9 ? (zh * xx - xh * xz) / det : 0;
+			var rise = Math.hypot(gx, gz);
+			var flat = number(item.Flat, number(d.Flat, 1));
+
+			return {Hc: hc, Cx: cx, Cz: cz, Gx: gx, Gz: gz, Keep: rise > flat ? flat / rise : 1, Wide: Math.max(number(item.Wide, number(d.Wide, 0)), far / 4)};
+		}
+
 		/* An item made ready: its points, its kind, its sizes, its bounds; null when it has too few points or no type. */
 		function build (item, layer) {
 			var made = {Item: item, Layer: layer, Strength: number(item.Strength, 1) * number(layer.Strength, 1), Points: (item.Points || []).map(function (point) {
@@ -3763,12 +4009,37 @@ Elemenx.Service('SceneTerrainGenerator', {
 			if (made.Kind === 'area' && made.Points.length < 3) return null;
 
 			if (made.Kind === 'stroke') reach = made.Radius;
-			else if (made.Kind === 'line') reach = made.Width / 2 + number(item.Bank, number(item.Shoulder, number(item.Reach, reachOf(d))));
+			/*
+			 * A road and a street reach as far as their banks can widen: as wide as the ground is cut or raised under them (2.5 m
+			 * a metre), up to four times their Shoulder (blueprints/sketch/road, street). Regression: a bank of its Shoulder
+			 * alone however deep the cut, a wall of bare earth along a street on a hillside, a trench along a road through a hill.
+			 */
+			else if (made.Kind === 'line') reach = made.Width / 2 + number(item.Bank, number(item.Shoulder, number(item.Reach, reachOf(d)))) * (item.Type === 'road' || item.Type === 'street' ? 4 : 1);
+			/* A model laid in (insert): the ground round it eased to its edge as far as its Band. */
+			else if (item.Type === 'insert') reach = number(item.Band, 120);
 			else if (made.Kind === 'area') reach = made.Edge;
 			else reach = made.Radius * (item.Type === 'crater' ? 1.4 : 1);
 
+			/* A settlement: the plane its ground is laid to, as far round it as it is eased into the land (Plane.Wide). */
+			if (item.Type === 'settlement') {
+				made.Plane = plane(made.Points, item, d);
+				reach = Math.max(reach, made.Plane.Wide);
+			}
+
 			if (item.Type === 'river' || item.Type === 'road' || item.Type === 'street')
 				made.Levels = levels(made.Points, lengths, item.Type === 'river' && item.Downhill !== false && item.Downhill !== 'false');
+
+			/* The heights of the edge of a model laid in (insert), by each point of its outline: as told. */
+			if (item.Type === 'insert')
+				made.Levels = made.Points.map(function (point, index) {
+					return Array.isArray(item.Levels) && item.Levels.length === made.Points.length ? Number(item.Levels[index]) || 0 : base(point[0], point[1]);
+				});
+
+			/* How a road or a street leans across at each of its points (Leans: rise a metre to its right; none: level). */
+			if (item.Type === 'road' || item.Type === 'street')
+				made.Leans = made.Points.map(function (point, index) {
+					return Array.isArray(item.Leans) && item.Leans.length === made.Points.length ? Number(item.Leans[index]) || 0 : 0;
+				});
 
 			graphed(made, item, d);
 
@@ -3793,7 +4064,41 @@ Elemenx.Service('SceneTerrainGenerator', {
 			});
 		});
 
-		/* A settlement: its plan, and its streets roads right after it, level across, as one drawn. */
+		/*
+		 * How a street of a settlement leans across with the ground under it (height(x, z): of its settlement laid; as
+		 * SceneRoads.Leaned leans one of a scene): the
+		 * rise from its left edge to its right one, no more than the Fall of a street, eased over three points each way.
+		 */
+		function leansOf (points, width, height) {
+			var fall = number(self.SketchDefaults('street').Fall, 0);
+			var half = (Number(width) || number(self.SketchDefaults('street').Width, 10)) / 2;
+			var raw = points.map(function (point, index) {
+				var from = points[Math.max(0, index - 1)];
+				var to = points[Math.min(points.length - 1, index + 1)];
+				var dx = to[0] - from[0];
+				var dz = to[1] - from[1];
+				var length = Math.hypot(dx, dz) || 1;
+				var right = height(point[0] + dz / length * half, point[1] - dx / length * half);
+				var left = height(point[0] - dz / length * half, point[1] + dx / length * half);
+
+				return Math.max(-fall, Math.min(fall, (right - left) / (2 * half)));
+			});
+
+			return raw.map(function (lean, index) {
+				var sum = 0;
+				var count = 0;
+				var k;
+
+				for (k = Math.max(0, index - 3); k <= Math.min(raw.length - 1, index + 3); k++) {
+					sum += raw[k];
+					count++;
+				}
+
+				return sum / count;
+			});
+		}
+
+		/* A settlement: its plan, and its streets roads right after it, leaning across as its ground does, as one drawn. */
 		items.slice().forEach(function (made) {
 			var at;
 
@@ -3804,8 +4109,16 @@ Elemenx.Service('SceneTerrainGenerator', {
 			}, own);
 			at = items.indexOf(made);
 
+			/* Its streets on its ground as it lays it (its terrace), their levels and how they lean of it. */
+			var settled = function (x, z) {
+				return apply(made, x, z, base(x, z), 0);
+			};
+
 			made.Plan.Streets.forEach(function (street, index) {
-				var road = build({ID: made.Item.ID + '/street-' + index, Type: 'street', Points: street.Points, Width: street.Width, Shoulder: 3}, made.Layer);
+				var points = street.Points.map(function (point) {
+					return [point[0], point[1], settled(point[0], point[1])];
+				});
+				var road = build({ID: made.Item.ID + '/street-' + index, Type: 'street', Points: points, Width: street.Width, Shoulder: 3, Leans: leansOf(street.Points, street.Width, settled)}, made.Layer);
 				if (road)
 					items.splice(at + 1 + index, 0, road);
 			});
@@ -3942,6 +4255,22 @@ Elemenx.Service('SceneTerrainGenerator', {
 					var seen;
 
 					if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) continue;
+
+					/*
+					 * Round a model laid in (within its Band): the snow held on steeper ground (Steady, Painted), the ground there
+					 * eased to its edge. Regression: a dark patch of rock on the snow where the ground went down to a low pass.
+					 */
+					if (item.Type === 'insert' && made.Points && made.Points.length > 2) {
+						seen = inside(made.Points, x, z);
+						w = seen.Inside ? 1 : fall(seen.Distance, Number(item.Band) || 120);
+
+						if (w > 0) {
+							look = look || {};
+							look.Steady = Math.max(look.Steady || 0, w);
+						}
+
+						continue;
+					}
 
 					if (item.Type === 'biome' && item.Palette) {
 						w = areaWeight(made, x, z);
@@ -4186,7 +4515,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 	SketchCodeOf: function (type, graph) {
 		var blueprints = this.$Service('Blueprints');
 		var read = blueprints.Read(graph);
-		var made = blueprints.NumericCode(read, {}, {Points: 'floats', Levels: 'floats', Data: 'floats'}, ['Height']);
+		var made = blueprints.NumericCode(read, {}, {Points: 'floats', Levels: 'floats', Leans: 'floats', Data: 'floats', Hull: 'floats', HullLevels: 'floats'}, ['Height']);
 		var parameters = {};
 
 		if (!made)
@@ -4398,7 +4727,7 @@ Elemenx.Service('SceneTerrainGenerator', {
 	/*
 	 * Where two sketches differ, for a ground to make again only there: the bounds [x0, z0, x1, z1] of each item one has and
 	 * the other has not, or has otherwise (those of both, when it moved), merged where they overlap. A trigger or a zone changes
-	 * no ground.
+	 * no ground, nor what grows on a model laid in (Plants, Fill).
 	 */
 	SketchChanged: function (before, after) {
 		var flat = function (sketch) {
@@ -4406,7 +4735,10 @@ Elemenx.Service('SceneTerrainGenerator', {
 
 			(sketch && sketch.Layers || []).forEach(function (layer) {
 				(layer.Items || []).forEach(function (item, index) {
-					made[(layer.ID || '') + '/' + (item.ID || index)] = JSON.stringify([item, layer.Visible, layer.Strength]);
+					/* What grows on a model laid in (its Plants, its Fill) is no height: changed, the ground stays. */
+					made[(layer.ID || '') + '/' + (item.ID || index)] = JSON.stringify([item, layer.Visible, layer.Strength], function (key, value) {
+						return key === 'Fill' || key === 'Plants' ? undefined : value;
+					});
 				});
 			});
 

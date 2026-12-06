@@ -83,6 +83,56 @@ describe('Regression: SceneRoads with large lists', function () {
 		expect(made.Positions.length).toBe(600000);
 		expect(made.Indices[300001]).toBe(1 + 100000);
 	});
+	/*
+	 * A street on a hillside leans across with it (Fall 0.1 of its type), no more; a road of no Fall stays level; level by a
+	 * junction it meets; its ground the same (Sketch: Fall, Walls); a wall of stone where its edge is far from the ground.
+	 * Regression: a street level across on a hillside cut a wall of bare earth into it on one side, a bank on the other.
+	 */
+	it('leans a street across with a hillside, no more than its Fall, level by a junction, walled where the ground is far from its edge', function () {
+		var roads = create();
+
+		roads.$OnCreate();
+		roads.Library();
+
+		function slope (rise) {
+			return function (x) {
+				return 20 + rise * x;
+			};
+		}
+
+		var steep = roads.Network([{ID: 's', Type: 'street', Points: [[0, -150], [0, 150]]}, {ID: 'r', Type: 'road', Points: [[30, -150], [30, 150]]}], [], {Height: slope(0.3)});
+		var gentle = roads.Network([{ID: 's', Type: 'street', Points: [[0, -150], [0, 150]]}], [], {Height: slope(0.05)});
+		var crossed = roads.Network([{ID: 's', Type: 'street', Points: [[0, -150], [0, 150]]}, {ID: 't', Type: 'street', Points: [[-150, 0], [150, 0]]}], [], {Height: slope(0.05)});
+		var street = steep.Roads[0];
+		var middle = street.Points[Math.round(street.Points.length / 2)];
+		var level = gentle.Roads[0];
+		var mid = level.Points[Math.round(level.Points.length / 2)];
+		var near = crossed.Roads[0].Points.filter(function (point) {
+			return Math.abs(point.Z) < 4;
+		})[0];
+
+		expect(roads.Type('street').Fall).toBe(0.1);
+		expect(middle.Lean).toBeCloseTo(0.1, 6);
+		expect(steep.Roads[1].Points[10].Lean || 0).toBe(0);
+		expect(mid.Lean).toBeCloseTo(0.05, 3);
+		expect(near.Lean).toBeCloseTo(0, 6);
+		expect(roads.At(level, mid.Along).Lean).toBeCloseTo(0.05, 3);
+
+		/* Under a wheel 3 m to its right: higher by its lean. */
+		var under = roads.Under([level], mid.X + 3, mid.Z);
+
+		expect(under.Height - roads.Under([level], mid.X, mid.Z).Height).toBeCloseTo(0.15, 2);
+
+		/* Its ground leans with it, walls where it is far. */
+		expect(roads.Sketch([street]).filter(function (item) {
+			return item.Type === 'road';
+		}).map(function (item) {
+			return [item.Walls, item.Leans.length === item.Points.length, item.Leans[Math.round(item.Leans.length / 2)]];
+		})).toEqual([[2, true, middle.Lean]]);
+		expect(roads.Walls(street, slope(0.3)).length).toBe(2);
+		expect(roads.Walls(level, slope(0.05)).length).toBe(0);
+	});
+
 	/* A road was on another as far as it was across it, however far past its end: two in a line far apart met at a junction. */
 	it('makes no junction of two roads in a line apart, nor of a road whose end lies only on the way of another, past its end', function () {
 		var roads = create();
@@ -389,6 +439,19 @@ describe('Regression: SceneRoads at one level where they meet', function () {
 
 		expect(paving.Indices.length).toBeGreaterThan(0);
 		expect(inside).toBe(0);
+	});
+
+	/* NetworkOf: the network of a worker, of data alone: what goes back from it is the very network the page makes. */
+	it('makes a network of specs as data alone, the network Network makes', function () {
+		var roads = made();
+		var specs = [{ID: 'a', Type: 'street', Points: [[-100, 0], [100, 0]]}, {ID: 'b', Type: 'country', Points: [[0, -100], [0, 100]], Structures: true}];
+		var network = roads.Network(specs, [{ID: 'j', X: 0, Z: 0}]);
+		var made2 = roads.NetworkOf(specs, [{ID: 'j', X: 0, Z: 0}], {});
+
+		expect(JSON.parse(JSON.stringify(made2))).toEqual(made2);
+		expect(made2.Roads).toEqual(network.Roads);
+		expect(made2.Junctions).toEqual(network.Junctions);
+		expect(made2.Interchanges).toEqual(network.Interchanges || []);
 	});
 
 	/* NetworkAsset: the model of roads given as specs, their junctions found, as Network and Asset make them one by one. */

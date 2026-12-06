@@ -48,10 +48,19 @@ async function run (script, phases) {
 	var scene = await mount(phases);
 	var inner = scene.Scene();
 	var engine = scene.Engine();
+	/*
+	 * The planet has all it lays on it (its rivers, settlements, highways) at once: a landing waits over its point for them
+	 * else (SceneLanding), and these frames give its workers no time; the wait has a contract of its own (library-scene-landing).
+	 */
+	var settled = function () {
+		return true;
+	};
 	var now = 100000;
 	var phases = [];
 	var lines = [];
 	var hero;
+
+	engine.PlanetSettled = settled;
 
 	function state () {
 		hero = inner.Objects.me;

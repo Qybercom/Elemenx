@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { loadElemenx } from '../../../../tests/setup.js';
 import { Use } from '../../../../tests/library.js';
 
@@ -92,4 +93,48 @@ describe('Contract: SceneClusters, a level of detail of clusters as Nanite makes
 		expect(there.Indices.length).toBe(here.Indices.length);
 		expect(there.Levels).toBe(here.Levels);
 	});
+
+	/*
+	 * Regression: each corner of each group, at each size of cell tried, made a text of its cell, and each face one of its
+	 * cells: a gigabyte a minute of the worker of a landing kept to its old space, its heap half a gigabyte. Its cells and
+	 * faces of numbers now: the very model it made, half the bytes of a face of the finest (some 9.7 kilobytes).
+	 */
+	it('makes the levels of a model of the numbers of its cells, the very ones it made of their texts', async function () {
+		var session = cdp();
+		var ball = meshes.Facets(meshes.Sphere({Radius: 10, Segments: 128, Rings: 64}));
+		var view = new DataView(new ArrayBuffer(8));
+		var hash = 2166136261;
+		var total = 0;
+		var built;
+		var profile;
+
+		function walk (node) {
+			total += node.selfSize;
+
+			(node.children || []).forEach(walk);
+		}
+
+		clusters.Build(ball);
+
+		await session.send('HeapProfiler.collectGarbage');
+		await session.send('HeapProfiler.startSampling', {samplingInterval: 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+
+		built = clusters.Build(ball);
+
+		profile = (await session.send('HeapProfiler.stopSampling')).profile;
+
+		walk(profile.head);
+
+		['Positions', 'Normals', 'Colors', 'UVs', 'Indices', 'Clusters'].forEach(function (key) {
+			Array.prototype.forEach.call(built[key], function (value) {
+				view.setFloat64(0, value);
+
+				for (var k = 0; k < 8; k++)
+					hash = Math.imul(hash ^ view.getUint8(k), 16777619) >>> 0;
+			});
+		});
+
+		expect(hash.toString(16) + ':' + built.Levels + ':' + built.Triangles).toBe('fe04c89a:8:16128');
+		expect(total / built.Triangles).toBeLessThan(6000);
+	}, 60000);
 });

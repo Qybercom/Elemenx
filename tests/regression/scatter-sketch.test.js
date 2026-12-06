@@ -286,4 +286,119 @@ describe('Contract: what a sketch sows over a ground: growth in its areas, rows,
 			return object.ID;
 		}).sort()).toEqual(['sketch-m1', 'sketch-m2']);
 	});
+
+	/*
+	 * What grows on a model laid into a ground about to come (its Fill: bushes and trees) asked for ahead (ScatterAhead), and
+	 * as it is sown with no veil. Regression: a veil of 10 s after Blood Gulch was entered, its trees asked for only then.
+	 */
+	it('asks for the shapes of what grows on a model laid in on the way down, with no veil', async function () {
+		var scene = await mount([], true);
+		var engine = scene.Engine();
+		var plain = engine.PlantShape;
+		var seen = [];
+		var field = Elemenx.Service('SceneTerrainGenerator').Flat({Size: 200, Height: 4, Water: 0, Scale: 300, Ridges: 0, Seed: 'ahead', Sketch: {Layers: [Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Extent: [40, 40], Plants: {Side: 3, Radius: 30, Cover: 'gICAgICAgICA'}, Fill: {Bushes: {Shapes: ['fern']}, Trees: {Shapes: ['birch']}}}, 2)]}});
+		var i;
+
+		engine.PlantShape = function (name, ahead) {
+			seen.push(name + ':' + !!ahead);
+
+			return plain ? plain.apply(this, arguments) : name;
+		};
+
+		for (i = 0; i < 400 && !engine.ScatterAhead(field); i++) {
+			/* a little a call */
+		}
+
+		engine.PlantShape = plain;
+
+		expect(seen).toContain('fern:true');
+		expect(seen).toContain('birch:true');
+		expect(seen.filter(function (one) {
+			return /^(fern|birch):false$/.test(one);
+		})).toEqual([]);
+	});
+
+	/*
+	 * A model laid in (SceneLocations.Insert) with Plants (how green its top is, a byte a cell): bushes by its green within its
+	 * outline, a meadow drawn over it by hand too, all on its top (Field.Inserted: the field of the scene is its floors there).
+	 * Regression: its mask kept the ground under it free of all that grows, the floor of the model bare.
+	 */
+	it('grows what the Plants of a model laid in tell on its top within its outline, and what is drawn over it by hand', async function () {
+		var insert = Elemenx.Service('SceneLocations').Insert({Model: 'boulder', Size: 40, Extent: [40, 40], Ground: {Side: 3, Radius: 30, Heights: [0, 0, 0, 0, 0, 0, 0, 0, 0]}, Plants: {Side: 3, Radius: 30, Cover: btoa(String.fromCharCode.apply(null, new Array(9).fill(128)))}}, 2);
+		var scene = await mount(insert.Items.concat([{ID: 'hand', Type: 'meadow', Points: square(-12, -12, 12, 12), Density: 3}]), true);
+		var inner = scene.Scene();
+		var bushes = [];
+		var meadow = [];
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			scene.Engine().Frame(performance.now());
+
+			if (!inner.Ground.Field.Inserted || scene.Sown().Waiting) return false;
+
+			bushes = scene.SownNear(0, 0, 40).filter(function (one) {
+				return one.Key.indexOf('sketch-insert/bushes') === 0;
+			});
+			meadow = scene.SownNear(0, 0, 40).filter(function (one) {
+				return one.Key.indexOf('sketch-hand') === 0;
+			});
+
+			return bushes.length > 5 && meadow.length > 5;
+		}, 60000);
+
+		/*
+		 * Within the outline (20 m round), each on the top of the model where it covers the land (Cut Top, its texel: on the
+		 * steep side of the boulder too, where it has no floor to walk on), the top of the boulder in its middle, over its base.
+		 */
+		expect(bushes.every(function (one) {
+			return Math.abs(one.X) <= 20 && Math.abs(one.Z) <= 20;
+		})).toBe(true);
+
+		/* A tree set a little into a slope (0.6 m at most): within that of the top. */
+		bushes.concat(meadow).forEach(function (one) {
+			var cut = inner.Ground.Field.Inserted.Cut;
+			var top = Elemenx.Service('SceneSower').Surfaced(inner.Ground.Field, cut).Height(one.X, one.Z);
+
+			expect(Math.abs(one.Y + 0.05 - top)).toBeLessThan(0.65);
+		});
+
+		expect(meadow.filter(function (one) {
+			return Math.abs(one.X) < 4 && Math.abs(one.Z) < 4;
+		}).concat(bushes.filter(function (one) {
+			return Math.abs(one.X) < 4 && Math.abs(one.Z) < 4;
+		})).every(function (one) {
+			return one.Y > inner.Ground.Field.Inserted.Base + 2;
+		})).toBe(true);
+
+		/* Its area to fill (Fills), and its Fill set (Refill): no bushes nor trees, sown again at once, the ground the same. */
+		var ground = inner.Ground;
+		var left = [];
+
+		expect(scene.Fills()).toHaveLength(1);
+		expect(scene.Fills()[0]).toMatchObject({ID: 'insert', Model: 'boulder', Given: null});
+		expect(scene.Fills()[0].Fill.Bushes.Density).toBe(1);
+		expect(scene.Refill('none', {})).toBe(false);
+		expect(scene.Refill('insert', {Bushes: {Density: 0}, Trees: {Density: 0}})).toBe(true);
+
+		await waitFor(function () {
+			inner.Rest = 0;
+
+			scene.Engine().Frame(performance.now());
+
+			if (!scene.Fills()[0] || !scene.Fills()[0].Given || scene.Sown().Waiting) return false;
+
+			left = scene.SownNear(0, 0, 40);
+
+			return !left.some(function (one) {
+				return one.Key.indexOf('sketch-insert/') === 0;
+			}) && left.some(function (one) {
+				return one.Key.indexOf('sketch-hand') === 0;
+			});
+		}, 60000);
+
+		expect(inner.Ground).toBe(ground);
+		expect(scene.Fills()[0].Given).toEqual({Bushes: {Density: 0}, Trees: {Density: 0}});
+		expect(scene.Fills()[0].Fill.Bushes).toMatchObject({Density: 0, Shapes: ['bush', 'bush', 'fern']});
+	});
 });

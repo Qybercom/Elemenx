@@ -2,6 +2,8 @@
 	"Order": 8,
 	"Title": "Alley",
 	"Group": "street",
+	"Fall": 0.1,
+	"Walls": 2,
 	"Speed": 20,
 	"Strips": [
 		{

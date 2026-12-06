@@ -56,7 +56,7 @@ describe('Contract: the roads of a Scene: drawn as their models, the ground made
 		while (owned.length) owned.pop().$Destroy();
 	});
 
-	it('makes the ground level across a road, tells its strips and the ground off it, and its model', async function () {
+	it('makes the ground lie under a road as it lies across, tells its strips and the ground off it, and its model', async function () {
 		var mounted = await mount();
 		var scene = mounted.Scene;
 		var field;
@@ -76,14 +76,19 @@ describe('Contract: the roads of a Scene: drawn as their models, the ground made
 		expect(road.ID).toBe('main');
 		expect(road.TypeName).toBe('street');
 
-		/* Level across: the ground under the middle and under the sidewalks is the level of the road, a little under it. */
+		/*
+		 * As the road lies across: the ground under the middle and under the sidewalks is the level of the road there, a little
+		 * under it; a street leans with its hillside (Lean, Fall of its type: SceneRoads), the ground with it.
+		 */
 		road.Points.slice(10, -10).filter(function (point, index) {
 			return index % 7 === 0;
 		}).forEach(function (point) {
 			var across = road.Width / 2 - 1;
 
+			expect(Math.abs(point.Lean || 0)).toBeLessThan(0.1 + 1e-9);
+
 			[-across, 0, across].forEach(function (offset) {
-				expect(field.Height(point.X + point.Way[1] * offset, point.Z - point.Way[0] * offset)).toBeCloseTo(point.Y - 0.05, 0);
+				expect(field.Height(point.X + point.Way[1] * offset, point.Z - point.Way[0] * offset)).toBeCloseTo(point.Y + (point.Lean || 0) * offset - 0.05, 0);
 			});
 		});
 
@@ -93,7 +98,7 @@ describe('Contract: the roads of a Scene: drawn as their models, the ground made
 
 		expect(scene.SurfaceAt(middle.X, middle.Z)).toMatchObject({Road: 'main', Strip: 'lane', Surface: 'asphalt'});
 		expect(walk.Strip).toBe('sidewalk');
-		expect(walk.Height).toBeCloseTo(middle.Y + 0.15, 1);
+		expect(walk.Height).toBeCloseTo(middle.Y + 0.15 + (middle.Lean || 0) * (road.Width / 2 - 1), 1);
 		expect(off).toMatchObject({Road: '', Surface: 'ground'});
 
 		/* Its model is its own, at the place of the world. */
@@ -510,6 +515,76 @@ describe('Contract: the roads of a Scene: drawn as their models, the ground made
 
 		expect(scene.Roads()).toEqual([]);
 	});
+
+	/*
+	 * A ground made before it comes (Scene: PrefetchGround, a location a ship goes down to): its roads of its World made then
+	 * as the scene makes them once it is there, the roads of the scene as they were meanwhile; when it comes, its field and its
+	 * network are the very ones made before. Regression: its roads were of the objects of the scene alone, none before it
+	 * came, so the ground made before never matched and was made again behind the veil.
+	 */
+	it('makes the roads of a ground before it comes, of its World, and takes them as they are when it comes', async function () {
+		var mounted = await mount({Size: 400, Height: 30, Water: 0, Scale: 90, Ridges: 0.3, Seed: 'roads', Roads: {Ways: [{ID: 'here', Class: 'country', Points: [[-150, 20], [150, 40]]}]}});
+		var scene = mounted.Scene;
+		var engine = scene.Engine();
+		var roads = Elemenx.Service('SceneRoads');
+		var network = roads.Network;
+		var world = Elemenx.Service('SceneWorld').Library({Size: 400, Height: 30, Water: 0, Scale: 90, Ridges: 0.3, Seed: 'roads-next', Roads: {Ways: [{ID: 'there', Class: 'road', Points: [[-150, -60], [150, 70]]}]}});
+		var made = 0;
+		var ahead;
+
+		mounted.Frames(2);
+
+		expect(scene.Roads().map(function (road) {
+			return road.ID;
+		})).toEqual(['land-world-here']);
+
+		/* Its network made in a worker: asked again till it came. */
+		await waitFor(function () {
+			engine.PrefetchGround(world, [0, 60, 0], 'next');
+
+			return scene.Scene().Prefetch;
+		}, 20000);
+
+		ahead = scene.Scene().Prefetch;
+
+		/*
+		 * Its options read by a field meanwhile (it adds to them what it read: its lands): the same ground, the same roads.
+		 * Regression: the lands added to the options of a location made the roads made before it came not taken, made again.
+		 */
+		expect(Elemenx.Service('SceneWorld').Make(world)).toBe(Elemenx.Service('SceneWorld').Make(world));
+
+		Elemenx.Service('SceneWorld').Make(world).Ground.BiomeList = [{Name: 'read'}];
+
+		mounted.Frames(2);
+
+		/* The scene's own roads as they were. */
+		expect(scene.Roads().map(function (road) {
+			return road.ID;
+		})).toEqual(['land-world-here']);
+
+		roads.Network = function () {
+			made++;
+
+			return network.apply(this, arguments);
+		};
+
+		try {
+			scene.Remove('land');
+			scene.Add('ground', {ID: 'next', World: world});
+
+			mounted.Frames(3);
+		}
+		finally {
+			roads.Network = network;
+		}
+
+		expect(scene.Scene().Ground.Field).toBe(ahead.Field);
+		expect(scene.Roads().map(function (road) {
+			return road.ID;
+		})).toEqual(['next-world-there']);
+		expect(made).toBe(0);
+	});
+
 	/* Interchanges: found where a motorway and a road meet one over the other, their ramps roads drawn by objects of their own. */
 	it('makes the interchanges of its roads, tells them in Interchanges, and draws their ramps as roads of their own', async function () {
 		var mounted = await mount();

@@ -101,6 +101,14 @@
 				<Toggle Label="Fog of war" [checked]="GameFog" (change)="GameFog = $event" />
 			</RibbonGroup>
 		</RibbonTab>
+		<RibbonTab *if="GameFills.length" ID="fill" Title="Fill">
+			<RibbonGroup Title="Area" Icon="map" Keep="true">
+				<Select Label="Area" Size="small" [options]="GameFillOptions()" [value]="GameFillID" (change)="GameFillID = $event && $event.detail !== undefined ? $event.detail : $event" />
+			</RibbonGroup>
+			<RibbonGroup Title="What grows" Icon="tree" Keep="true">
+				<SceneFill [Value]="GameFill() && GameFill().Fill" [Given]="!!(GameFill() && GameFill().Given)" (change)="GameFilled" />
+			</RibbonGroup>
+		</RibbonTab>
 		<span slot="end" class="elemenx-caption" role="status">{{GameLevelLabel(GameLevel)}}{{GameTravel ? ' · ' + GameTravel : GamePhase ? ' · ' + GamePhase : ''}}{{GameAim ? ' · ' + GameAim : ''}}{{GameAgents ? ' · ' + GameAgents : ''}}{{GameNote ? ' · ' + GameNote : ''}}</span>
 	</Ribbon>
 	<div class="scene-demo-scene" *if="GameGraphOpen">

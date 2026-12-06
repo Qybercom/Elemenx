@@ -125,4 +125,4 @@ Target с Exact — цель из 32-битных чисел без фильтр
 - [lets go of all its meshes with it, one let go twice taking no other off its list](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L49) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
 - [gives the contexts of renderers let go back only past MostContexts of the page, the oldest first](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Renderer/Renderer.test.js#L82) — `libraries/ElemenxGraphics/services/Renderer/Renderer.test.js`
 
-+82 ещё в тех же файлах
++84 ещё в тех же файлах
