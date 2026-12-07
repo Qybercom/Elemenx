@@ -1,0 +1,195 @@
+{
+	"version": 1,
+	"type": "creature",
+	"name": "tripod",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "creature",
+			"type": "Creature",
+			"x": 0,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Color",
+					"value": "#7c8a6a"
+				},
+				{
+					"key": "Eyes",
+					"value": "#c8a020"
+				}
+			]
+		},
+		{
+			"id": "trunk",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 0,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Trunk"
+				},
+				{
+					"key": "Kind",
+					"value": "trunk"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.35 0.3"
+				},
+				{
+					"key": "Radii",
+					"value": "0.2 0.28 0.18"
+				},
+				{
+					"key": "Direction",
+					"value": "0 1 0"
+				},
+				{
+					"key": "Start",
+					"value": "0 0.9 0"
+				}
+			]
+		},
+		{
+			"id": "join",
+			"type": "BodyJoin",
+			"x": 520,
+			"y": 0,
+			"properties": []
+		},
+		{
+			"id": "legs",
+			"type": "BodyAttach",
+			"x": 780,
+			"y": 0,
+			"properties": [
+				{
+					"key": "To",
+					"value": "Trunk"
+				},
+				{
+					"key": "Group",
+					"value": "ring"
+				},
+				{
+					"key": "Count",
+					"value": 3
+				},
+				{
+					"key": "At",
+					"value": 0.2
+				},
+				{
+					"key": "Place",
+					"value": "0.7 0 0"
+				}
+			]
+		},
+		{
+			"id": "leg",
+			"type": "BodyChain",
+			"x": 0,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Leg"
+				},
+				{
+					"key": "Kind",
+					"value": "leg"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.45 0.62"
+				},
+				{
+					"key": "Radii",
+					"value": "0.09 0.06 0.035"
+				},
+				{
+					"key": "Bends",
+					"value": "0 75"
+				},
+				{
+					"key": "Direction",
+					"value": "1 0.35 0"
+				},
+				{
+					"key": "End",
+					"value": "paw"
+				}
+			]
+		},
+		{
+			"id": "head",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Head"
+				},
+				{
+					"key": "Kind",
+					"value": "head"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.16 0.14"
+				},
+				{
+					"key": "Radii",
+					"value": "0.13 0.14 0.09"
+				},
+				{
+					"key": "Direction",
+					"value": "0 1 0.25"
+				},
+				{
+					"key": "At",
+					"value": 1
+				},
+				{
+					"key": "Eyes",
+					"value": 0.03
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "link-0",
+			"p1": "trunk-out-Chains",
+			"p2": "creature-in-Chains",
+			"kind": "value"
+		},
+		{
+			"id": "link-1",
+			"p1": "join-out-Chains",
+			"p2": "trunk-in-Parts",
+			"kind": "value"
+		},
+		{
+			"id": "link-2",
+			"p1": "legs-out-Chains",
+			"p2": "join-in-A",
+			"kind": "value"
+		},
+		{
+			"id": "link-3",
+			"p1": "leg-out-Chains",
+			"p2": "legs-in-Limb",
+			"kind": "value"
+		},
+		{
+			"id": "link-4",
+			"p1": "head-out-Chains",
+			"p2": "join-in-B",
+			"kind": "value"
+		}
+	]
+}

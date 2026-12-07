@@ -1,0 +1,1220 @@
+{
+	"version": 1,
+	"type": "generator",
+	"name": "animation-sit-ground",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "animation-sit-ground-phase",
+			"type": "Input",
+			"x": 0,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Name",
+					"value": "Phase"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftarm-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-13
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftarm-x",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftArm.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-head-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 2140,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-15
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-head-x",
+			"type": "Result",
+			"x": 520,
+			"y": 2140,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Head.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightfoot-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 2340,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							40
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightfoot-x",
+			"type": "Result",
+			"x": 520,
+			"y": 2340,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightFoot.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftfoot-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 2240,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							40
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftfoot-x",
+			"type": "Result",
+			"x": 520,
+			"y": 2240,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftFoot.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightarm-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							58
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightarm-y",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightArm.y"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftarm-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-58
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftarm-y",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftArm.y"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftarm-z",
+			"type": "Curve",
+			"x": 260,
+			"y": 140,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-30
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftarm-z",
+			"type": "Result",
+			"x": 520,
+			"y": 140,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftArm.z"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftfingers",
+			"type": "Curve",
+			"x": 260,
+			"y": 240,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							18
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftfingers",
+			"type": "Result",
+			"x": 520,
+			"y": 240,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftFingers"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftforearm-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 340,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-91
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftforearm-y",
+			"type": "Result",
+			"x": 520,
+			"y": 340,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftForeArm.y"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftleg-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							86
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftleg-x",
+			"type": "Result",
+			"x": 520,
+			"y": 440,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftLeg.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftupleg-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 540,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-135
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftupleg-x",
+			"type": "Result",
+			"x": 520,
+			"y": 540,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftUpLeg.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-leftupleg-z",
+			"type": "Curve",
+			"x": 260,
+			"y": 640,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							10
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-leftupleg-z",
+			"type": "Result",
+			"x": 520,
+			"y": 640,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftUpLeg.z"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightarm-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 740,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-13
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightarm-x",
+			"type": "Result",
+			"x": 520,
+			"y": 740,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightArm.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightarm-z",
+			"type": "Curve",
+			"x": 260,
+			"y": 840,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							30
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightarm-z",
+			"type": "Result",
+			"x": 520,
+			"y": 840,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightArm.z"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightfingers",
+			"type": "Curve",
+			"x": 260,
+			"y": 940,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							18
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightfingers",
+			"type": "Result",
+			"x": 520,
+			"y": 940,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightFingers"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightforearm-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 1040,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							91
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightforearm-y",
+			"type": "Result",
+			"x": 520,
+			"y": 1040,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightForeArm.y"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightleg-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 1140,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							86
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightleg-x",
+			"type": "Result",
+			"x": 520,
+			"y": 1140,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightLeg.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightupleg-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 1240,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-135
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightupleg-x",
+			"type": "Result",
+			"x": 520,
+			"y": 1240,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightUpLeg.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-rightupleg-z",
+			"type": "Curve",
+			"x": 260,
+			"y": 1340,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-10
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-rightupleg-z",
+			"type": "Result",
+			"x": 520,
+			"y": 1340,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightUpLeg.z"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-root-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 1440,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-0.8957
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-root-y",
+			"type": "Result",
+			"x": 520,
+			"y": 1440,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Root.y"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-root-z",
+			"type": "Curve",
+			"x": 260,
+			"y": 1540,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							0
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-root-z",
+			"type": "Result",
+			"x": 520,
+			"y": 1540,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Root.z"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-curve-spine-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 1640,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							20
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-spine-x",
+			"type": "Result",
+			"x": 520,
+			"y": 1640,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Spine.x"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-number-pose",
+			"type": "Number",
+			"x": 780,
+			"y": 1740,
+			"properties": [
+				{
+					"key": "Value",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-pose",
+			"type": "Result",
+			"x": 1000,
+			"y": 1740,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Pose"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-number-length",
+			"type": "Number",
+			"x": 780,
+			"y": 1840,
+			"properties": [
+				{
+					"key": "Value",
+					"value": 3
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-length",
+			"type": "Result",
+			"x": 1000,
+			"y": 1840,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Length"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-number-loop",
+			"type": "Number",
+			"x": 780,
+			"y": 1940,
+			"properties": [
+				{
+					"key": "Value",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-loop",
+			"type": "Result",
+			"x": 1000,
+			"y": 1940,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Loop"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-number-stride",
+			"type": "Number",
+			"x": 780,
+			"y": 2040,
+			"properties": [
+				{
+					"key": "Value",
+					"value": 0
+				}
+			]
+		},
+		{
+			"id": "animation-sit-ground-result-stride",
+			"type": "Result",
+			"x": 1000,
+			"y": 2040,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Stride"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "animation-sit-ground-link-0",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftarm-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-1",
+			"p1": "animation-sit-ground-curve-leftarm-x-out-Value",
+			"p2": "animation-sit-ground-result-leftarm-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-2",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftarm-z-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-3",
+			"p1": "animation-sit-ground-curve-leftarm-z-out-Value",
+			"p2": "animation-sit-ground-result-leftarm-z-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-4",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftfingers-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-5",
+			"p1": "animation-sit-ground-curve-leftfingers-out-Value",
+			"p2": "animation-sit-ground-result-leftfingers-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-6",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftforearm-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-7",
+			"p1": "animation-sit-ground-curve-leftforearm-y-out-Value",
+			"p2": "animation-sit-ground-result-leftforearm-y-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-8",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftleg-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-9",
+			"p1": "animation-sit-ground-curve-leftleg-x-out-Value",
+			"p2": "animation-sit-ground-result-leftleg-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-10",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftupleg-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-11",
+			"p1": "animation-sit-ground-curve-leftupleg-x-out-Value",
+			"p2": "animation-sit-ground-result-leftupleg-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-12",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftupleg-z-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-13",
+			"p1": "animation-sit-ground-curve-leftupleg-z-out-Value",
+			"p2": "animation-sit-ground-result-leftupleg-z-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-14",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightarm-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-15",
+			"p1": "animation-sit-ground-curve-rightarm-x-out-Value",
+			"p2": "animation-sit-ground-result-rightarm-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-16",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightarm-z-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-17",
+			"p1": "animation-sit-ground-curve-rightarm-z-out-Value",
+			"p2": "animation-sit-ground-result-rightarm-z-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-18",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightfingers-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-19",
+			"p1": "animation-sit-ground-curve-rightfingers-out-Value",
+			"p2": "animation-sit-ground-result-rightfingers-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-20",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightforearm-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-21",
+			"p1": "animation-sit-ground-curve-rightforearm-y-out-Value",
+			"p2": "animation-sit-ground-result-rightforearm-y-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-22",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightleg-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-23",
+			"p1": "animation-sit-ground-curve-rightleg-x-out-Value",
+			"p2": "animation-sit-ground-result-rightleg-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-24",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightupleg-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-25",
+			"p1": "animation-sit-ground-curve-rightupleg-x-out-Value",
+			"p2": "animation-sit-ground-result-rightupleg-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-26",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightupleg-z-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-27",
+			"p1": "animation-sit-ground-curve-rightupleg-z-out-Value",
+			"p2": "animation-sit-ground-result-rightupleg-z-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-28",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-root-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-29",
+			"p1": "animation-sit-ground-curve-root-y-out-Value",
+			"p2": "animation-sit-ground-result-root-y-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-30",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-root-z-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-31",
+			"p1": "animation-sit-ground-curve-root-z-out-Value",
+			"p2": "animation-sit-ground-result-root-z-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-32",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-spine-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-33",
+			"p1": "animation-sit-ground-curve-spine-x-out-Value",
+			"p2": "animation-sit-ground-result-spine-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-34",
+			"p1": "animation-sit-ground-number-pose-out-Value",
+			"p2": "animation-sit-ground-result-pose-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-35",
+			"p1": "animation-sit-ground-number-length-out-Value",
+			"p2": "animation-sit-ground-result-length-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-36",
+			"p1": "animation-sit-ground-number-loop-out-Value",
+			"p2": "animation-sit-ground-result-loop-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-37",
+			"p1": "animation-sit-ground-number-stride-out-Value",
+			"p2": "animation-sit-ground-result-stride-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-0-leftarm-y",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftarm-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-1-leftarm-y",
+			"p1": "animation-sit-ground-curve-leftarm-y-out-Value",
+			"p2": "animation-sit-ground-result-leftarm-y-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-0-rightarm-y",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightarm-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-1-rightarm-y",
+			"p1": "animation-sit-ground-curve-rightarm-y-out-Value",
+			"p2": "animation-sit-ground-result-rightarm-y-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-0-leftfoot-x",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-leftfoot-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-1-leftfoot-x",
+			"p1": "animation-sit-ground-curve-leftfoot-x-out-Value",
+			"p2": "animation-sit-ground-result-leftfoot-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-0-rightfoot-x",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-rightfoot-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-1-rightfoot-x",
+			"p1": "animation-sit-ground-curve-rightfoot-x-out-Value",
+			"p2": "animation-sit-ground-result-rightfoot-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-0-head-x",
+			"p1": "animation-sit-ground-phase-out-Value",
+			"p2": "animation-sit-ground-curve-head-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-ground-link-1-head-x",
+			"p1": "animation-sit-ground-curve-head-x-out-Value",
+			"p2": "animation-sit-ground-result-head-x-in-Value",
+			"kind": "value"
+		}
+	]
+}

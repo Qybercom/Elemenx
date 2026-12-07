@@ -1,0 +1,249 @@
+{
+	"version": 1,
+	"type": "creature",
+	"name": "spider",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "creature",
+			"type": "Creature",
+			"x": 0,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Color",
+					"value": "#3a3330"
+				},
+				{
+					"key": "Eyes",
+					"value": "#8a1010"
+				}
+			]
+		},
+		{
+			"id": "trunk",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 0,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Trunk"
+				},
+				{
+					"key": "Kind",
+					"value": "trunk"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.16 0.12"
+				},
+				{
+					"key": "Radii",
+					"value": "0.07 0.1 0.075"
+				},
+				{
+					"key": "Flat",
+					"value": 0.8
+				},
+				{
+					"key": "Direction",
+					"value": "0 0 1"
+				},
+				{
+					"key": "Start",
+					"value": "0 0.3 -0.1"
+				}
+			]
+		},
+		{
+			"id": "join",
+			"type": "BodyJoin",
+			"x": 520,
+			"y": 0,
+			"properties": []
+		},
+		{
+			"id": "abdomen",
+			"type": "BodyChain",
+			"x": 780,
+			"y": 0,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Abdomen"
+				},
+				{
+					"key": "Kind",
+					"value": "tail"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.08 0.16"
+				},
+				{
+					"key": "Radii",
+					"value": "0.06 0.15 0.09"
+				},
+				{
+					"key": "Flat",
+					"value": 0.85
+				},
+				{
+					"key": "Direction",
+					"value": "0 0.15 -1"
+				},
+				{
+					"key": "At",
+					"value": 0
+				}
+			]
+		},
+		{
+			"id": "legs",
+			"type": "BodyAttach",
+			"x": 0,
+			"y": 200,
+			"properties": [
+				{
+					"key": "To",
+					"value": "Trunk"
+				},
+				{
+					"key": "Group",
+					"value": "pair"
+				},
+				{
+					"key": "Count",
+					"value": 4
+				},
+				{
+					"key": "At",
+					"value": 0.4
+				},
+				{
+					"key": "Till",
+					"value": 0.95
+				},
+				{
+					"key": "Fan",
+					"value": 110
+				},
+				{
+					"key": "Place",
+					"value": "0.8 0 0"
+				}
+			]
+		},
+		{
+			"id": "leg",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Leg"
+				},
+				{
+					"key": "Kind",
+					"value": "leg"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.16 0.2 0.16"
+				},
+				{
+					"key": "Radii",
+					"value": "0.022 0.018 0.012 0.006"
+				},
+				{
+					"key": "Bends",
+					"value": "-35 80 35"
+				},
+				{
+					"key": "Direction",
+					"value": "1 0 0.1"
+				},
+				{
+					"key": "End",
+					"value": "claw"
+				}
+			]
+		},
+		{
+			"id": "head",
+			"type": "BodyChain",
+			"x": 520,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Head"
+				},
+				{
+					"key": "Kind",
+					"value": "head"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.05"
+				},
+				{
+					"key": "Radii",
+					"value": "0.07 0.05"
+				},
+				{
+					"key": "Direction",
+					"value": "0 -0.2 1"
+				},
+				{
+					"key": "At",
+					"value": 1
+				},
+				{
+					"key": "Eyes",
+					"value": 0.014
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "link-0",
+			"p1": "trunk-out-Chains",
+			"p2": "creature-in-Chains",
+			"kind": "value"
+		},
+		{
+			"id": "link-1",
+			"p1": "join-out-Chains",
+			"p2": "trunk-in-Parts",
+			"kind": "value"
+		},
+		{
+			"id": "link-2",
+			"p1": "abdomen-out-Chains",
+			"p2": "join-in-A",
+			"kind": "value"
+		},
+		{
+			"id": "link-3",
+			"p1": "legs-out-Chains",
+			"p2": "join-in-B",
+			"kind": "value"
+		},
+		{
+			"id": "link-4",
+			"p1": "leg-out-Chains",
+			"p2": "legs-in-Limb",
+			"kind": "value"
+		},
+		{
+			"id": "link-5",
+			"p1": "head-out-Chains",
+			"p2": "join-in-C",
+			"kind": "value"
+		}
+	]
+}

@@ -74,6 +74,15 @@ Elemenx.Component('GaitsDemo', {
 			self.GaitsPlay();
 		});
 
+		/* A woman beside it, the same mannequin of the other sex (its body of the profiles of a woman, her hair a bob). */
+		models.Load(this.$Service('SceneMannequin').Define('gaits-woman', {Sex: 1, Height: 1.68}), function () {
+			if (!scene.$Element().isConnected) return;
+
+			scene.Add('unit', {ID: 'woman', Name: 'Mannequin, woman', Model: 'gaits-woman', X: -1.1, Y: 0, Size: 1.68, Facing: 90, Clip: self.GaitsClip});
+
+			self.GaitsPlay();
+		});
+
 		/* X Bot beside it, of the files of Mixamo, when this copy has them. */
 		request.open('HEAD', '/data/models/elf_anim/X Bot.fbx');
 
@@ -165,11 +174,17 @@ Elemenx.Component('GaitsDemo', {
 		clip = mannequin.Gait(mannequin.Skeleton({}), this.GaitsClip);
 
 		/* Its own clip from now on (what it plays when nothing else is asked), begun at once; the model of a file has every clip of the graphs too. */
-		['man', 'file', 'xbot'].forEach(function (id) {
+		['man', 'woman', 'file', 'xbot'].forEach(function (id) {
 			if (!scene.Get(id)) return;
 
 			scene.Change(id, {Clip: clip.Loop || clip.Hold ? self.GaitsClip : 'idle'});
 			scene.Play(id, self.GaitsClip);
+		});
+
+		/* Sat on a seat: a bench under each mannequin (sit); sit-ground sits on the ground itself. */
+		[['seat', 0], ['seat-woman', -1.1]].forEach(function (seat) {
+			if (self.GaitsClip === 'sit' && !scene.Get(seat[0])) scene.Add('thing', {ID: seat[0], Name: 'Bench', Model: 'bench', X: seat[1], Y: 0, Size: 0.85, Facing: 90});
+			else if (self.GaitsClip !== 'sit' && scene.Get(seat[0])) scene.Remove(seat[0]);
 		});
 
 		/* An action played once is played again after a pause, to be seen more than once. */
@@ -180,7 +195,7 @@ Elemenx.Component('GaitsDemo', {
 				var now = self.GaitsScene ? self.GaitsScene() : null;
 				if (!now || !now.$Element().isConnected || self.GaitsClip !== clip.Name) return;
 
-				['man', 'file', 'xbot'].forEach(function (id) {
+				['man', 'woman', 'file', 'xbot'].forEach(function (id) {
 					if (now.Get(id))
 						now.Play(id, clip.Name);
 				});

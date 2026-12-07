@@ -1,0 +1,17 @@
+<div class="scene-demo">
+	<div class="scene-demo-row">
+		<Select Label="Creature" Size="small" [options]="CreaturesList()" [value]="CreaturesChosen" (change)="CreaturesPicked" />
+		<Button Label="Open graph" Icon="code" Variant="ghost" (click)="CreaturesGraphOpened" />
+		<Button Label="Close graph" Icon="close" Variant="ghost" *if="CreaturesGraph" (click)="CreaturesGraphClosed" />
+		<span class="elemenx-caption" role="status">{{CreaturesNote}}</span>
+	</div>
+	<div class="scene-demo-scene" *if="CreaturesGraph">
+		<Blueprint [value]="CreaturesGraph" (change)="CreaturesGraphChanged" />
+	</div>
+	<div class="scene-demo-scene">
+		<Scene Setting="terrain" Labels="true" [quality]="SceneQuality === 'auto' ? '' : SceneQuality" (ready)="CreaturesReady"><DemoLoading slot="loading" Title="Creatures" />
+			<SceneObject ID="meadow" Kind="ground" [world]="WorldOf('meadow')" />
+			<SceneObject ID="noon" Kind="sun" Elevation="40" Azimuth="200" />
+		</Scene>
+	</div>
+</div>

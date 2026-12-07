@@ -54,6 +54,117 @@
 			]
 		},
 		{
+			"id": "animation-crouch-curve-head-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-18
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-crouch-result-head-x",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Head.x"
+				}
+			]
+		},
+		{
+			"id": "animation-crouch-curve-spine2-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							4
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-crouch-result-spine2-x",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Spine2.x"
+				}
+			]
+		},
+		{
+			"id": "animation-crouch-curve-spine1-x",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							6
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-crouch-result-spine1-x",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "Spine1.x"
+				}
+			]
+		},
+		{
 			"id": "animation-crouch-curve-head-y",
 			"type": "Curve",
 			"x": 260,
@@ -425,11 +536,7 @@
 					"value": [
 						[
 							0,
-							-3
-						],
-						[
-							0.5,
-							-3
+							-6
 						]
 					]
 				},
@@ -507,11 +614,7 @@
 					"value": [
 						[
 							0,
-							-19
-						],
-						[
-							0.5,
-							-21
+							22
 						]
 					]
 				},
@@ -1023,6 +1126,42 @@
 			"id": "animation-crouch-link-36",
 			"p1": "animation-crouch-number-still-out-Value",
 			"p2": "animation-crouch-result-still-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-crouch-link-0-spine1-x",
+			"p1": "animation-crouch-phase-out-Value",
+			"p2": "animation-crouch-curve-spine1-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-crouch-link-1-spine1-x",
+			"p1": "animation-crouch-curve-spine1-x-out-Value",
+			"p2": "animation-crouch-result-spine1-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-crouch-link-0-spine2-x",
+			"p1": "animation-crouch-phase-out-Value",
+			"p2": "animation-crouch-curve-spine2-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-crouch-link-1-spine2-x",
+			"p1": "animation-crouch-curve-spine2-x-out-Value",
+			"p2": "animation-crouch-result-spine2-x-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-crouch-link-0-head-x",
+			"p1": "animation-crouch-phase-out-Value",
+			"p2": "animation-crouch-curve-head-x-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-crouch-link-1-head-x",
+			"p1": "animation-crouch-curve-head-x-out-Value",
+			"p2": "animation-crouch-result-head-x-in-Value",
 			"kind": "value"
 		}
 	]

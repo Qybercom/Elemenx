@@ -47,4 +47,4 @@ Math: the numbers of space, the same in a page, in a worker and in Node, for wha
 - [makes its module off the thread when given a callback](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L338) — `tests/regression/compilers-wasm.test.js`
 - [makes as many modules as it is asked, all of one memory](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L354) — `tests/regression/compilers-wasm.test.js`
 
-+57 more in the same files
++58 more in the same files

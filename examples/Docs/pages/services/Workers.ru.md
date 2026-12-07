@@ -15,7 +15,7 @@ Worker'ы страницы общие для пулов. Если worker не с
 
 ## Тесты
 
-- [Workers runs the methods of Services in workers made of their source, and in the page when it cannot](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L5982) — `tests/regression/library-scene.test.js`
+- [Workers runs the methods of Services in workers made of their source, and in the page when it cannot](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L5990) — `tests/regression/library-scene.test.js`
 - [shares data with every worker once: the runs that follow read it, and the next share takes its place](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxCommon/services/Workers/Workers.test.js#L50) — `libraries/ElemenxCommon/services/Workers/Workers.test.js`
 - [gives back what a job made with its typed lists moved, a long list of numbers walked by its places](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxCommon/services/Workers/Workers.test.js#L80) — `libraries/ElemenxCommon/services/Workers/Workers.test.js`
 - [sends a worker of Share made later what was shared before it, and keeps none of it once all are made](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxCommon/services/Workers/Workers.test.js#L122) — `libraries/ElemenxCommon/services/Workers/Workers.test.js`

@@ -1,0 +1,299 @@
+{
+	"version": 1,
+	"type": "creature",
+	"name": "horse",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "creature",
+			"type": "Creature",
+			"x": 0,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Color",
+					"value": "#8a6a4e"
+				},
+				{
+					"key": "Eyes",
+					"value": "#2a1a10"
+				}
+			]
+		},
+		{
+			"id": "trunk",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 0,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Trunk"
+				},
+				{
+					"key": "Kind",
+					"value": "trunk"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.45 0.5 0.45"
+				},
+				{
+					"key": "Radii",
+					"value": "0.21 0.27 0.27 0.22"
+				},
+				{
+					"key": "Flat",
+					"value": 1.2
+				},
+				{
+					"key": "Direction",
+					"value": "0 0 1"
+				},
+				{
+					"key": "Start",
+					"value": "0 1.25 -0.7"
+				}
+			]
+		},
+		{
+			"id": "join",
+			"type": "BodyJoin",
+			"x": 520,
+			"y": 0,
+			"properties": []
+		},
+		{
+			"id": "legs",
+			"type": "BodyAttach",
+			"x": 780,
+			"y": 0,
+			"properties": [
+				{
+					"key": "To",
+					"value": "Trunk"
+				},
+				{
+					"key": "Group",
+					"value": "pair"
+				},
+				{
+					"key": "Count",
+					"value": 2
+				},
+				{
+					"key": "At",
+					"value": 0.07
+				},
+				{
+					"key": "Till",
+					"value": 0.9
+				},
+				{
+					"key": "Place",
+					"value": "0.62 -0.5 0"
+				}
+			]
+		},
+		{
+			"id": "leg",
+			"type": "BodyChain",
+			"x": 0,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Leg"
+				},
+				{
+					"key": "Kind",
+					"value": "leg"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.42 0.4 0.26"
+				},
+				{
+					"key": "Radii",
+					"value": "0.1 0.065 0.042 0.036"
+				},
+				{
+					"key": "Bends",
+					"value": "-6 10 -8"
+				},
+				{
+					"key": "Direction",
+					"value": "0.06 -1 0"
+				},
+				{
+					"key": "End",
+					"value": "hoof"
+				}
+			]
+		},
+		{
+			"id": "neck",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Neck"
+				},
+				{
+					"key": "Kind",
+					"value": "neck"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.3 0.32"
+				},
+				{
+					"key": "Radii",
+					"value": "0.17 0.12 0.095"
+				},
+				{
+					"key": "Bends",
+					"value": "0 18"
+				},
+				{
+					"key": "Direction",
+					"value": "0 1 0.6"
+				},
+				{
+					"key": "At",
+					"value": 1
+				},
+				{
+					"key": "Place",
+					"value": "0 0.35 -0.2"
+				}
+			]
+		},
+		{
+			"id": "head",
+			"type": "BodyChain",
+			"x": 520,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Head"
+				},
+				{
+					"key": "Kind",
+					"value": "head"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.22 0.32"
+				},
+				{
+					"key": "Radii",
+					"value": "0.11 0.095 0.06"
+				},
+				{
+					"key": "Flat",
+					"value": 1.35
+				},
+				{
+					"key": "Direction",
+					"value": "0 -0.35 1"
+				},
+				{
+					"key": "At",
+					"value": 1
+				},
+				{
+					"key": "Eyes",
+					"value": 0.024
+				}
+			]
+		},
+		{
+			"id": "tail",
+			"type": "BodyChain",
+			"x": 780,
+			"y": 200,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Tail"
+				},
+				{
+					"key": "Kind",
+					"value": "tail"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.2 0.25 0.3"
+				},
+				{
+					"key": "Radii",
+					"value": "0.06 0.045 0.035 0.02"
+				},
+				{
+					"key": "Bends",
+					"value": "0 28 12"
+				},
+				{
+					"key": "Direction",
+					"value": "0 -0.4 -1"
+				},
+				{
+					"key": "At",
+					"value": 0
+				},
+				{
+					"key": "Place",
+					"value": "0 0.55 0.1"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "link-0",
+			"p1": "trunk-out-Chains",
+			"p2": "creature-in-Chains",
+			"kind": "value"
+		},
+		{
+			"id": "link-1",
+			"p1": "join-out-Chains",
+			"p2": "trunk-in-Parts",
+			"kind": "value"
+		},
+		{
+			"id": "link-2",
+			"p1": "legs-out-Chains",
+			"p2": "join-in-A",
+			"kind": "value"
+		},
+		{
+			"id": "link-3",
+			"p1": "leg-out-Chains",
+			"p2": "legs-in-Limb",
+			"kind": "value"
+		},
+		{
+			"id": "link-4",
+			"p1": "neck-out-Chains",
+			"p2": "join-in-B",
+			"kind": "value"
+		},
+		{
+			"id": "link-5",
+			"p1": "head-out-Chains",
+			"p2": "neck-in-Parts",
+			"kind": "value"
+		},
+		{
+			"id": "link-6",
+			"p1": "tail-out-Chains",
+			"p2": "join-in-C",
+			"kind": "value"
+		}
+	]
+}

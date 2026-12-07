@@ -1,0 +1,24 @@
+<pre class="elemenx-code" style="white-space: pre-wrap;">{{Text}}</pre>
+<script>
+({
+	Text: '',
+
+	$OnCreate: function () {
+		var blend = this.$Service('Blend');
+		/* A file of Blender of one triangle, packed by zstd as Blender packs it. */
+		var text = atob('KLUv/WBaBQUVAGadZTkQk9MBAAAAAAAUAAAAAAAACn6zdr+6l7K+hlrY7P5MavD/+ACukARyAZyPjpm5u7u7Z1UVwO+NSApaAFIATgCtLqn5Wd+Te7Zpk+O8z5Ry2UQkplSnEXwDJN+egbfNa0ORD5LHTVtzxfYc8aw2kYll6kjXyNg27wPQ+b0vJedCe5Mwk9bLOqm0z0ff+U+qkpHSLKTF61Ie6hR3lVqZymgap2KXSSu05LPZl7Zoy2wveMrshYE2TZ6z4w6raFYwNx5HC3I/rb0h7XnShpmWHHex2tDy2ebj2zenmYoofd5kSuJbR64l0hO86+Qkz2HPvFSP4f6Oopl2pc1YpvLG9JRxRb1juVjt7Jlasz5fG8OyXxoL/yt4KxnW/2PcZgz2sJIkzV2e/nXY768Jji0eRsnxOQarXVNTmpk1p394dHCQNkIaGR6MC4utQvtGMSERAfHgAGpgWFBIQBgdGBT84AQDAwIBIdD2+YS+fT4gAZUWlst/XrRzndVHj/kB7rl27bQW9a2+k7TezvSDeb798n2lvHbs7hWAlqixfCRjIiNJUTKMAYAKERWnA/JrGMMCIkaBBBWVllVGOXmiJRqy5YZ59GQbzP8T8PilsvzjVUwb1d6OAds3X/it50odhTOwSa5zt0wHwpjAWEdUr3p17t1CqolyGhFjx8zB/OHrmFJ+jRObZkCFUQueYeDWeSd/6l14WdYIIpGkPtRpcwZpJ83s7BjcMtqeASlJ0OIXSMRdCKL/rQvMF0QzDKVqTkibjaV/XiopeQXSz8vZxI9O2NJRb771l4O3N3LEz9mvTxNF7vH+RXCKq+oecETIAbHDsOI0+K3z5NiR3dcho0Bxa6ATN/OSPSEeGMUrffZyS5xzwrhQCBHPoAiZI4GiAg==');
+		var bytes = new Uint8Array(text.length);
+		var asset;
+		var i;
+
+		for (i = 0; i < text.length; i++)
+			bytes[i] = text.charCodeAt(i);
+
+		asset = blend.Read(bytes);
+
+		this.Text = 'Packed by zstd: ' + blend.Packed(bytes) + '\nBlender ' + blend.Tree(bytes).Version + '\nObjects: ' + asset.Nodes.slice(1).map(function (node) {
+			return node.Name + ' at ' + node.Translation.join(', ');
+		}).join('; ') + '\nTriangles: ' + asset.Meshes[0][0].Geometry.Indices.length / 3 + '\n\nIn a scene: <SceneObject Kind="unit" Model="assets/hero.blend" />';
+	}
+})
+</script>

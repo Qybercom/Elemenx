@@ -49,4 +49,4 @@ The same functions run in workers and in Node: they read no page.
 - [has the highways of its planet as roads of its sketch, meeting those of the location beside at their border](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneLocations/SceneLocations.test.js#L448) — `libraries/ElemenxGraphics/services/SceneLocations/SceneLocations.test.js`
 - [makes one ground on both sides of an outline: the same heights, lands, looks, settlements and roads at each point of the planet](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/SceneLocations/SceneLocations.test.js#L500) — `libraries/ElemenxGraphics/services/SceneLocations/SceneLocations.test.js`
 
-+20 more in the same files
++21 more in the same files

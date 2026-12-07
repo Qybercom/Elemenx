@@ -8,12 +8,13 @@
  *   the axis Y), Wedge({Width, Height, Depth}) (a roof of two slopes); Transform(geometry, matrix), Merge(parts) (each a
  *   geometry or {Geometry, Matrix, Color}), Displace(geometry, amount) (each vertex moved along its normal by
  *   amount(position, normal)), Normals(geometry) (made again from the faces), Facets(geometry) (each face flat, of
- *   vertices of its own), Simplify(geometry, cell) (the corners within a cell of a grid made one, for a simpler level).
+ *   vertices of its own), Simplify(geometry, cell) (the corners within a cell of a grid made one, for a simpler level),
+ *   Smooth(geometry, passes) (Taubin: smooth, its size kept, its normals made again; 4 passes by default).
  */
 Elemenx.Service('Meshes', {
 	$Meta: {
 		Description: 'The shapes of three dimensions made of triangles: spheres, boxes, cylinders, lathes and the rest, moved, merged and simplified.',
-		Methods: ['Geometry()', 'Sphere(options)', 'Icosphere(options)', 'Ring(options)', 'Box(options)', 'Cylinder(options)', 'Torus(options)', 'Plane(options)', 'Lathe(options)', 'Wedge(options)', 'Transform(geometry, matrix)', 'Merge(parts)', 'Displace(geometry, amount)', 'Normals(geometry)', 'Facets(geometry)', 'Simplify(geometry, cell)']
+		Methods: ['Geometry()', 'Sphere(options)', 'Icosphere(options)', 'Ring(options)', 'Box(options)', 'Cylinder(options)', 'Torus(options)', 'Plane(options)', 'Lathe(options)', 'Wedge(options)', 'Transform(geometry, matrix)', 'Merge(parts)', 'Displace(geometry, amount)', 'Normals(geometry)', 'Facets(geometry)', 'Simplify(geometry, cell)', 'Smooth(geometry, passes)']
 	},
 
 	/* The source of its members for a worker (Workers.Pool): the simpler levels of models are made off the page. */
@@ -568,27 +569,36 @@ Elemenx.Service('Meshes', {
 		var a;
 		var b;
 		var c;
-		var e1;
-		var e2;
-		var n;
 		var length;
 
 		for (i = 0; i < positions.length; i++)
 			normals.push(0);
 
+		/* The cross of two edges of each face (its length twice its area), added to its three corners. */
 		for (i = 0; i < indices.length; i += 3) {
 			a = indices[i] * 3;
 			b = indices[i + 1] * 3;
 			c = indices[i + 2] * 3;
-			e1 = [positions[b] - positions[a], positions[b + 1] - positions[a + 1], positions[b + 2] - positions[a + 2]];
-			e2 = [positions[c] - positions[a], positions[c + 1] - positions[a + 1], positions[c + 2] - positions[a + 2]];
-			n = this.$Service('Math').Vectors.Cross(e1, e2);
 
-			[a, b, c].forEach(function (at) {
-				normals[at] += n[0];
-				normals[at + 1] += n[1];
-				normals[at + 2] += n[2];
-			});
+			var ux = positions[b] - positions[a];
+			var uy = positions[b + 1] - positions[a + 1];
+			var uz = positions[b + 2] - positions[a + 2];
+			var vx = positions[c] - positions[a];
+			var vy = positions[c + 1] - positions[a + 1];
+			var vz = positions[c + 2] - positions[a + 2];
+			var nx = uy * vz - uz * vy;
+			var ny = uz * vx - ux * vz;
+			var nz = ux * vy - uy * vx;
+
+			normals[a] += nx;
+			normals[a + 1] += ny;
+			normals[a + 2] += nz;
+			normals[b] += nx;
+			normals[b + 1] += ny;
+			normals[b + 2] += nz;
+			normals[c] += nx;
+			normals[c + 1] += ny;
+			normals[c + 2] += nz;
 		}
 
 		for (i = 0; i < normals.length; i += 3) {
@@ -602,5 +612,75 @@ Elemenx.Service('Meshes', {
 		geometry.Normals = normals;
 
 		return geometry;
+	},
+
+	/*
+	 * The surface made smooth, its size kept (Taubin): passes times each vertex drawn half way to the mean of its neighbours,
+	 * then pushed a little more back; its normals made again. A surface found on a grid (surface nets) loses the steps of the
+	 * grid, a thin part (a finger) keeps its thickness.
+	 */
+	Smooth: function (geometry, passes) {
+		var positions = geometry.Positions;
+		var indices = geometry.Indices;
+		var count = positions.length / 3;
+		var degree = new Int32Array(count + 1);
+		var near;
+		var fill;
+		var sum = new Float64Array(count * 3);
+		var pass;
+		var i;
+		var k;
+
+		/* The neighbours of each vertex (the other two corners of each of its triangles: an edge counted from both sides). */
+		for (i = 0; i < indices.length; i++)
+			degree[indices[i] + 1] += 2;
+
+		for (i = 0; i < count; i++)
+			degree[i + 1] += degree[i];
+
+		near = new Int32Array(degree[count]);
+		fill = degree.slice(0, count);
+
+		for (i = 0; i < indices.length; i += 3) {
+			for (k = 0; k < 3; k++) {
+				var a = indices[i + k];
+
+				near[fill[a]++] = indices[i + (k + 1) % 3];
+				near[fill[a]++] = indices[i + (k + 2) % 3];
+			}
+		}
+
+		function step (factor) {
+			var v;
+			var n;
+
+			for (v = 0; v < count; v++) {
+				var x = 0;
+				var y = 0;
+				var z = 0;
+				var many = degree[v + 1] - degree[v];
+				if (!many) continue;
+
+				for (n = degree[v]; n < degree[v + 1]; n++) {
+					x += positions[near[n] * 3];
+					y += positions[near[n] * 3 + 1];
+					z += positions[near[n] * 3 + 2];
+				}
+
+				sum[v * 3] = (x / many - positions[v * 3]) * factor;
+				sum[v * 3 + 1] = (y / many - positions[v * 3 + 1]) * factor;
+				sum[v * 3 + 2] = (z / many - positions[v * 3 + 2]) * factor;
+			}
+
+			for (v = 0; v < count * 3; v++)
+				positions[v] += sum[v];
+		}
+
+		for (pass = 0; pass < (passes === undefined ? 4 : passes); pass++) {
+			step(0.5);
+			step(-0.53);
+		}
+
+		return this.Normals(geometry);
 	}
 });

@@ -1,9 +1,9 @@
 <!-- generated -->
 # ModelFormats
 
-The files of models, read and written in one form: the asset of Gltf ({Nodes, Meshes, Materials, Images, Skins, Animations, Scene, Lights}). glb and gltf (Gltf), fbx binary or text (Fbx: meshes, materials, pictures inside or beside, skins, clips), obj with its mtl.
+The files of models, read and written in one form: the asset of Gltf ({Nodes, Meshes, Materials, Images, Skins, Animations, Scene, Lights}). glb and gltf (Gltf), fbx binary or text (Fbx: meshes, materials, pictures inside or beside, skins, clips), obj with its mtl; blend (Blend) read only.
 
-- Formats(): the formats it reads and writes. Detect(data, name): the format of bytes or a text (or of the name of its file): glb, gltf, fbx, obj, or ''.
+- Formats(): the formats it reads and writes. Detect(data, name): the format of bytes or a text (or of the name of its file): glb, gltf, fbx, obj, blend, or ''.
 - Read(data, options): the asset of a file (an ArrayBuffer, a Uint8Array or a text); options Format (else detected), Name, Buffers (the files a .gltf names), Materials (the text of the mtl of an obj). An error tells what is wrong.
 - Parse(data, callback, options): the same, called back (error, asset).
 - Load(url, callback): fetches a file of any of them, what it names beside it (the buffers of a .gltf, the mtl of an obj) and its pictures where there is a page: (error, asset). Models loads its files so.
@@ -32,5 +32,6 @@ The same functions run in Node: they read no page, but for Load.
 - [exports a model of code with its clips, and its skeleton for a clip of another binary file](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/model-formats.test.js#L589) — `tests/regression/model-formats.test.js`
 - [makes a model of a file of FBX through Models, as one of glTF](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/model-formats.test.js#L632) — `tests/regression/model-formats.test.js`
 - [refuses a binary FBX whose record ends before it begins, whose list is longer than its data, or that unpacks too much](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/model-formats.test.js#L658) — `tests/regression/model-formats.test.js`
+- [is one of the formats of ModelFormats, read only](https://github.com/Qybercom/Elemenx/blob/main/libraries/ElemenxGraphics/services/Blend/Blend.node.test.js#L448) — `libraries/ElemenxGraphics/services/Blend/Blend.node.test.js`
 - [zips a project of Elemenx: the page, the Application of its root, the Component Game, and each model as a glb](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/game-editor.test.js#L135) — `tests/regression/game-editor.test.js`
 - [gives its model to Models under a name, and as files of every format that read back with its pieces](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-object-editor.test.js#L223) — `tests/regression/library-object-editor.test.js`

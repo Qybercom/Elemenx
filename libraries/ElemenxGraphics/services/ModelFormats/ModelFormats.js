@@ -1,9 +1,9 @@
 /*
  * The files of models, read and written in one form: the asset of Gltf ({Nodes, Meshes, Materials, Images, Skins,
  * Animations, Scene, Lights}). glb and gltf (Gltf), fbx binary or text (Fbx: meshes, materials, pictures inside or
- * beside, skins, clips), obj with its mtl.
+ * beside, skins, clips), obj with its mtl; blend (Blend) read only.
  * - Formats(): the formats it reads and writes. Detect(data, name): the format of bytes or a text (or of the name of its
- *   file): glb, gltf, fbx, obj, or ''.
+ *   file): glb, gltf, fbx, obj, blend, or ''.
  * - Read(data, options): the asset of a file (an ArrayBuffer, a Uint8Array or a text); options Format (else detected),
  *   Name, Buffers (the files a .gltf names), Materials (the text of the mtl of an obj). An error tells what is wrong.
  * - Parse(data, callback, options): the same, called back (error, asset).
@@ -17,7 +17,7 @@
  */
 Elemenx.Service('ModelFormats', {
 	$Meta: {
-		Description: 'The files of models read and written in one form: glb, gltf, fbx (binary and text) and obj.',
+		Description: 'The files of models read and written in one form: glb, gltf, fbx (binary and text) and obj; blend read.',
 		Methods: ['Formats()', 'Detect(data, name)', 'Read(data, options)', 'Parse(data, callback, options)', 'Load(url, callback)', 'Write(asset, format, options)', 'FromModel(model)']
 	},
 
@@ -33,6 +33,7 @@ Elemenx.Service('ModelFormats', {
 		if (bytes && bytes.length >= 4 && bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46) return 'glb';
 		if (head.indexOf('Kaydara FBX Binary') === 0 || /^\s*;\s*FBX/.test(head) || /FBXHeaderExtension/.test(head)) return 'fbx';
 		if (/^\s*\{/.test(head) && /"asset"/.test(typeof data === 'string' ? data : head + new TextDecoder().decode(bytes))) return 'gltf';
+		if (head.indexOf('BLENDER') === 0 || bytes && extension === 'blend' && this.$Service('Blend').Packed(bytes)) return 'blend';
 		if (/^\s*(#.*\n\s*)*(v|vn|vt|o|g|mtllib|usemtl|f)\s/m.test(head)) return 'obj';
 
 		return ['glb', 'gltf', 'fbx', 'obj'].indexOf(extension) === -1 ? '' : extension;
@@ -48,6 +49,9 @@ Elemenx.Service('ModelFormats', {
 
 		if (format === 'fbx')
 			return this.$Service('Fbx').Read(data);
+
+		if (format === 'blend')
+			return this.$Service('Blend').Read(data);
 
 		if (format === 'obj') {
 			text = typeof data === 'string' ? data : new TextDecoder().decode(data);

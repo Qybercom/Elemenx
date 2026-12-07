@@ -40,4 +40,4 @@
 - [makes its module off the thread when given a callback](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L338) — `tests/regression/compilers-wasm.test.js`
 - [makes as many modules as it is asked, all of one memory](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/compilers-wasm.test.js#L354) — `tests/regression/compilers-wasm.test.js`
 
-+57 ещё в тех же файлах
++58 ещё в тех же файлах

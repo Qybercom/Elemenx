@@ -1,0 +1,148 @@
+{
+	"version": 1,
+	"type": "creature",
+	"name": "octopus",
+	"parameters": [],
+	"blocks": [
+		{
+			"id": "creature",
+			"type": "Creature",
+			"x": 0,
+			"y": 0,
+			"properties": [
+				{
+					"key": "Color",
+					"value": "#a04a3a"
+				},
+				{
+					"key": "Eyes",
+					"value": "#e0d040"
+				}
+			]
+		},
+		{
+			"id": "trunk",
+			"type": "BodyChain",
+			"x": 260,
+			"y": 0,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Mantle"
+				},
+				{
+					"key": "Kind",
+					"value": "trunk"
+				},
+				{
+					"key": "Lengths",
+					"value": "0.25 0.3"
+				},
+				{
+					"key": "Radii",
+					"value": "0.16 0.22 0.12"
+				},
+				{
+					"key": "Direction",
+					"value": "0 1 -0.25"
+				},
+				{
+					"key": "Start",
+					"value": "0 0.32 0"
+				},
+				{
+					"key": "Eyes",
+					"value": 0.03
+				}
+			]
+		},
+		{
+			"id": "arms",
+			"type": "BodyAttach",
+			"x": 520,
+			"y": 0,
+			"properties": [
+				{
+					"key": "To",
+					"value": "Mantle"
+				},
+				{
+					"key": "Group",
+					"value": "ring"
+				},
+				{
+					"key": "Count",
+					"value": 8
+				},
+				{
+					"key": "At",
+					"value": 0
+				},
+				{
+					"key": "Place",
+					"value": "0.75 0 0"
+				}
+			]
+		},
+		{
+			"id": "arm",
+			"type": "BodyChain",
+			"x": 780,
+			"y": 0,
+			"properties": [
+				{
+					"key": "ID",
+					"value": "Arm"
+				},
+				{
+					"key": "Kind",
+					"value": "tentacle"
+				},
+				{
+					"key": "Segments",
+					"value": 9
+				},
+				{
+					"key": "Length",
+					"value": 0.95
+				},
+				{
+					"key": "Radius",
+					"value": 0.05
+				},
+				{
+					"key": "Tip",
+					"value": 0.008
+				},
+				{
+					"key": "Bends",
+					"value": "20 10 4 -4 -10 -16 -22 -26 -30"
+				},
+				{
+					"key": "Direction",
+					"value": "1 -0.35 0"
+				}
+			]
+		}
+	],
+	"links": [
+		{
+			"id": "link-0",
+			"p1": "trunk-out-Chains",
+			"p2": "creature-in-Chains",
+			"kind": "value"
+		},
+		{
+			"id": "link-1",
+			"p1": "arms-out-Chains",
+			"p2": "trunk-in-Parts",
+			"kind": "value"
+		},
+		{
+			"id": "link-2",
+			"p1": "arm-out-Chains",
+			"p2": "arms-in-Limb",
+			"kind": "value"
+		}
+	]
+}

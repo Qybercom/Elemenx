@@ -16,7 +16,7 @@
  *   Tagged(name, tag) gives the pieces of a tag.
  *   A recipe of a graph has Graph in place of Build (a graph of the kind model of ModelBlueprints, or the name of one of
  *   the resources), its Parameters and Seed: the graph gives its parts for each variant.
- *   A recipe may name a file instead of Build (glb, gltf, fbx or obj: ModelFormats): Define('hero', {URL: 'assets/hero.glb', Type, Size, Speed, Clips: {walk:
+ *   A recipe may name a file instead of Build (glb, gltf, fbx, obj or blend: ModelFormats): Define('hero', {URL: 'assets/hero.glb', Type, Size, Speed, Clips: {walk:
  *   'Run'}}) (Clips: the clips of the game and the animations of the file that play them; idle, walk, run, attack, die
  *   and work are found by their names). Load(name, callback) fetches it, (error, model), and Ready(name) tells whether
  *   it came; a model of a file stands on the ground and is 1 tall, as the others are. With Generate(callback) instead of

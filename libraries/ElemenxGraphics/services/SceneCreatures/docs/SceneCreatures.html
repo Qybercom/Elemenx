@@ -1,0 +1,20 @@
+<pre class="elemenx-code" style="white-space: pre-wrap;">{{Text}}</pre>
+<script>
+({
+	Text: '',
+
+	$OnCreate: function () {
+		var creatures = this.$Service('SceneCreatures');
+		var leg = {ID: 'Leg', Kind: 'leg', Lengths: [0.4, 0.4], Radii: [0.06, 0.04, 0.03], Direction: [0, -1, 0], End: 'hoof'};
+		var laid = creatures.Group([leg], 'pair', 3, 0.1, 0.9);
+
+		this.Text = 'Three pairs of one leg: ' + laid.map(function (chain) {
+			return chain.ID;
+		}).join(', ') + '\n\n' + ['hexapod-horse', 'spider', 'octopus', 'tripod'].map(function (name) {
+			var plan = creatures.Plan('ElemenxGraphics/creature/' + name);
+
+			return name + ': ' + plan.Chains.length + ' chains, ' + creatures.Skeleton(plan).Bones.length + ' bones';
+		}).join('\n') + '\n\nIn a scene: SceneCreatures.Define(\'spider\', \'ElemenxGraphics/creature/spider\'), then <SceneObject Kind="unit" Model="spider" />';
+	}
+})
+</script>

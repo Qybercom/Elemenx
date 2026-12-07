@@ -16,6 +16,7 @@
 	'TerrainDemo/TerrainDemo.js',
 	'LocationsDemo/LocationsDemo.js',
 	'GaitsDemo/GaitsDemo.js',
+	'CreaturesDemo/CreaturesDemo.js',
 	'SpaceDemo/SpaceDemo.js',
 	'DeepSpaceDemo/DeepSpaceDemo.js',
 	'GalaxyDemo/GalaxyDemo.js',

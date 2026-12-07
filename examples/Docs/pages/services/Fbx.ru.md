@@ -53,4 +53,4 @@
 - [exports a model of code with its clips, and its skeleton for a clip of another binary file](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/model-formats.test.js#L589) — `tests/regression/model-formats.test.js`
 - [makes a model of a file of FBX through Models, as one of glTF](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/model-formats.test.js#L632) — `tests/regression/model-formats.test.js`
 - [refuses a binary FBX whose record ends before it begins, whose list is longer than its data, or that unpacks too much](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/model-formats.test.js#L658) — `tests/regression/model-formats.test.js`
-- [reads the clip of an FBX as text and lays it on another skeleton, by what its bones are](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14079) — `tests/regression/library-scene.test.js`
+- [reads the clip of an FBX as text and lays it on another skeleton, by what its bones are](https://github.com/Qybercom/Elemenx/blob/main/tests/regression/library-scene.test.js#L14108) — `tests/regression/library-scene.test.js`

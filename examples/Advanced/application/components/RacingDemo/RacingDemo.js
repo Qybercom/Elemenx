@@ -170,7 +170,7 @@ Elemenx.Component('RacingDemo', {
 		if (scene.Get('driver'))
 			scene.Remove('driver');
 
-		scene.Add('unit', {ID: 'driver', Name: 'Driver', Model: 'soldier', Size: 1.75, X: start.X + 3, Y: start.Z});
+		scene.Add('unit', {ID: 'driver', Name: 'Driver', Model: 'mannequin', Size: 1.78, X: start.X + 3, Y: start.Z});
 		scene.Control('driver');
 		scene.Board('driver', 'car');
 

@@ -27,7 +27,7 @@
 					"value": [
 						[
 							0,
-							-30
+							-16
 						]
 					]
 				},
@@ -54,6 +54,80 @@
 			]
 		},
 		{
+			"id": "animation-sit-curve-rightarm-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							9
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-result-rightarm-y",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "RightArm.y"
+				}
+			]
+		},
+		{
+			"id": "animation-sit-curve-leftarm-y",
+			"type": "Curve",
+			"x": 260,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Keys",
+					"value": [
+						[
+							0,
+							-9
+						]
+					]
+				},
+				{
+					"key": "Smooth",
+					"value": "smooth"
+				},
+				{
+					"key": "Loop",
+					"value": 1
+				}
+			]
+		},
+		{
+			"id": "animation-sit-result-leftarm-y",
+			"type": "Result",
+			"x": 520,
+			"y": 40,
+			"properties": [
+				{
+					"key": "Key",
+					"value": "LeftArm.y"
+				}
+			]
+		},
+		{
 			"id": "animation-sit-curve-leftarm-z",
 			"type": "Curve",
 			"x": 260,
@@ -64,7 +138,7 @@
 					"value": [
 						[
 							0,
-							-74
+							-90
 						]
 					]
 				},
@@ -138,7 +212,7 @@
 					"value": [
 						[
 							0,
-							-55
+							-42
 						]
 					]
 				},
@@ -286,7 +360,7 @@
 					"value": [
 						[
 							0,
-							-30
+							-16
 						]
 					]
 				},
@@ -323,7 +397,7 @@
 					"value": [
 						[
 							0,
-							74
+							90
 						]
 					]
 				},
@@ -397,7 +471,7 @@
 					"value": [
 						[
 							0,
-							55
+							42
 						]
 					]
 				},
@@ -1029,6 +1103,30 @@
 			"id": "animation-sit-link-37",
 			"p1": "animation-sit-number-stride-out-Value",
 			"p2": "animation-sit-result-stride-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-link-0-leftarm-y",
+			"p1": "animation-sit-phase-out-Value",
+			"p2": "animation-sit-curve-leftarm-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-link-1-leftarm-y",
+			"p1": "animation-sit-curve-leftarm-y-out-Value",
+			"p2": "animation-sit-result-leftarm-y-in-Value",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-link-0-rightarm-y",
+			"p1": "animation-sit-phase-out-Value",
+			"p2": "animation-sit-curve-rightarm-y-in-X",
+			"kind": "value"
+		},
+		{
+			"id": "animation-sit-link-1-rightarm-y",
+			"p1": "animation-sit-curve-rightarm-y-out-Value",
+			"p2": "animation-sit-result-rightarm-y-in-Value",
 			"kind": "value"
 		}
 	]

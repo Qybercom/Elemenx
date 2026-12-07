@@ -6870,7 +6870,8 @@ Elemenx.Component('Scene', {
 				object.RigModel = made;
 			}
 
-			pose = (made.Pieces.length > 1 || made.Moves) && !still ? poseOf(object, made, settings) : null;
+			/* One piece of a skin too: its frames are made by its pose. Regression: a skin of one piece and no clips was drawn of none. */
+			pose = (made.Pieces.length > 1 || made.Moves || made.Joints) && !still ? poseOf(object, made, settings) : null;
 			object.Worn = made.Asset;
 
 			if (pose && made.Joints)
@@ -7286,6 +7287,22 @@ Elemenx.Component('Scene', {
 
 					object.Frames[1] = library.Frame(made, state.Partner, ((moment % cycle + cycle) % cycle) / cycle * (made.Clips[state.Partner].Length || 1));
 					object.Frames[2] = state.Share;
+				}
+
+				/*
+				 * A pose mixed in by a share of its own (Mix {Clip, Share}: one ducks under a low roof as it gets in), its first
+				 * moment, where no fade and no gait blended in want the second frame.
+				 */
+				var mix = object.Mix;
+
+				if (mix && mix.Share > 0 && made.Clips[mix.Clip] && !fadeOf(state) && !(state.Partner && state.Share > 0)) {
+					if (library.Partly(made, mix.Clip)) {
+						object.Frames[1] = library.Frame(made, mix.Clip, 0);
+						object.Frames[2] = Math.min(1, mix.Share);
+					}
+					else {
+						library.Want(made, mix.Clip);
+					}
 				}
 			}
 
@@ -16186,23 +16203,78 @@ Elemenx.Component('Scene', {
 			var glass = [];
 			var min = [Infinity, Infinity, Infinity];
 			var max = [-Infinity, -Infinity, -Infinity];
+			var joints = null;
 
 			if (made.HitMesh)
 				return made.HitMesh;
 
-			made.Pieces.forEach(function (piece) {
+			/* The matrices of the joints of its skins at rest, one list across its skins (as JointOffset counts them). */
+			function restJoints () {
+				var asset = made.Asset;
+				var world;
+
+				if (joints)
+					return joints;
+
+				world = library.NodeWorld(asset, library.Sample(asset, null, 0), made.Fit || math.Identity());
+				joints = [];
+
+				asset.Skins.forEach(function (skin) {
+					skin.Joints.forEach(function (joint, index) {
+						joints.push(math.Multiply(world[joint], library.InverseOf(skin, index)));
+					});
+				});
+
+				return joints;
+			}
+
+			/*
+			 * A piece of a skin as its joints place it at rest: its own vertices may be of another scale (a car of centimetres
+			 * under a root of 0.01). Regression: a car of a skin was 660 m long to BodyOf, and one got into it as into a tall
+			 * van, not ducking.
+			 */
+			function skinnedPositions (piece) {
 				var g = piece.Geometry;
-				var rest = piece.Rest || null;
+				var list = restJoints();
+				var out = new Float32Array(g.Positions.length);
 				var i;
 				var k;
 
-				if (!g || !g.Positions) return;
+				for (i = 0; i < g.Positions.length / 3; i++) {
+					for (k = 0; k < 4; k++) {
+						var w = g.Weights[i * 4 + k];
+						var m = w ? list[g.Joints[i * 4 + k] + (piece.JointOffset || 0)] : null;
+						var x = g.Positions[i * 3];
+						var y = g.Positions[i * 3 + 1];
+						var z = g.Positions[i * 3 + 2];
+
+						if (!m)
+							continue;
+
+						out[i * 3] += w * (m[0] * x + m[4] * y + m[8] * z + m[12]);
+						out[i * 3 + 1] += w * (m[1] * x + m[5] * y + m[9] * z + m[13]);
+						out[i * 3 + 2] += w * (m[2] * x + m[6] * y + m[10] * z + m[14]);
+					}
+				}
+
+				return out;
+			}
+
+			made.Pieces.forEach(function (piece) {
+				var g = piece.Geometry;
+				var skinned = !!g && piece.Skin !== undefined && piece.Skin !== -1 && !!g.Joints && !!g.Weights && !!made.Asset && !!made.Asset.Skins;
+				var positions = skinned ? skinnedPositions(piece) : g ? g.Positions : null;
+				var rest = skinned ? null : piece.Rest || null;
+				var i;
+				var k;
+
+				if (!g || !positions) return;
 
 				var material = piece.Material || null;
 				var base = material && material.BaseColor ? material.BaseColor : null;
 				var clear = !!material && (/glass|window|windscreen|windshield/i.test(material.Name || '') || material.Alpha === 'BLEND' && !material.DoubleSided);
 
-				for (i = 0; i + 2 < (g.Indices ? g.Indices.length : g.Positions.length / 3); i += 3) {
+				for (i = 0; i + 2 < (g.Indices ? g.Indices.length : positions.length / 3); i += 3) {
 					var tint = [0, 0, 0];
 
 					for (k = 0; k < 3; k++) {
@@ -16218,7 +16290,7 @@ Elemenx.Component('Scene', {
 
 					for (k = 0; k < 3; k++) {
 						var at = (g.Indices ? g.Indices[i + k] : i + k) * 3;
-						var p = rest ? math.Apply(rest, [g.Positions[at], g.Positions[at + 1], g.Positions[at + 2]]) : [g.Positions[at], g.Positions[at + 1], g.Positions[at + 2]];
+						var p = rest ? math.Apply(rest, [positions[at], positions[at + 1], positions[at + 2]]) : [positions[at], positions[at + 1], positions[at + 2]];
 
 						points.push(p[0], p[1], p[2]);
 

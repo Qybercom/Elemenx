@@ -3635,6 +3635,7 @@ Elemenx.Trait('SceneVehicles', {
 
 				if (!vehicle) {
 					delete actor.Boarding;
+					actor.Mix = null;
 
 					return;
 				}
@@ -3651,6 +3652,7 @@ Elemenx.Trait('SceneVehicles', {
 				function next (step) {
 					state.Step = step;
 					state.Since = 0;
+					actor.Mix = null;
 
 					if (step === 'enter' || step === 'exit')
 						boardClip(actor, state);
@@ -3664,6 +3666,9 @@ Elemenx.Trait('SceneVehicles', {
 					var lift = Math.sin(part * Math.PI) * state.Entry.Sill;
 					var at = vectors.Add(from, vectors.Scale(vectors.Subtract(to, from), eased));
 					var field = scene.Ground && scene.Ground.Field;
+
+					/* Ducked under the roof (Duck of the graph) as far as the middle of the way, up again after it. */
+					actor.Mix = state.Plan.Duck > 0 ? {Clip: 'crouch', Share: Math.sin(part * Math.PI) * Math.min(1, state.Plan.Duck)} : null;
 
 					standAt(actor, at[0], at[2], lift ? (field ? Math.max(0, field.Height(at[0], at[2])) : 0) + lift : undefined);
 

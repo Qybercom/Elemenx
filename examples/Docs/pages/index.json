@@ -2757,6 +2757,13 @@
 					"Library": "ElemenxUI"
 				},
 				{
+					"ID": "Blend",
+					"Title": {
+						"en": "Blend"
+					},
+					"Library": "ElemenxGraphics"
+				},
+				{
 					"ID": "BlueprintShaders",
 					"Title": {
 						"en": "BlueprintShaders"
@@ -3243,6 +3250,13 @@
 					"ID": "SceneClusters",
 					"Title": {
 						"en": "SceneClusters"
+					},
+					"Library": "ElemenxGraphics"
+				},
+				{
+					"ID": "SceneCreatures",
+					"Title": {
+						"en": "SceneCreatures"
 					},
 					"Library": "ElemenxGraphics"
 				},

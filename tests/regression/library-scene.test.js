@@ -2882,12 +2882,16 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		var space = mounted.Space;
 		var inner = space.Scene();
 		var now = performance.now() + 1000;
+		var ducked = 0;
 
 		function frames (count) {
 			for (var i = 0; i < count; i++) {
 				inner.Rest = 0;
 
 				space.Engine().Frame(now += 30);
+
+				if (inner.Objects.me.Mix)
+					ducked = inner.Objects.me.Mix.Clip === 'crouch' ? Math.max(ducked, inner.Objects.me.Mix.Share) : -1;
 			}
 		}
 
@@ -2926,6 +2930,10 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 		frames(400);
 
 		expect(steps()).toEqual(['approach', 'open', 'enter', 'sit', 'close', 'done']);
+
+		/* Ducked under its roof on the way in (Duck of the graph), up again once in. */
+		expect(ducked).toBeGreaterThan(0.15);
+		expect(inner.Objects.me.Mix).toBe(null);
 		expect(space.Context('me')).toMatchObject({Kind: 'seat', Vehicle: 'car', Seat: 'driver'});
 		expect(inner.Hero).toBe('car');
 		expect(door().Open).toBe(0);
@@ -11616,6 +11624,27 @@ describe('Contract: Scene and SceneObject, the objects of a game in 3D', functio
 
 		/* Changed, it is made again. */
 		expect(inner.Objects.hero.Clip.Name).toBe('jog');
+
+		/* Standing, a pose mixed in by a share of its own (Mix: ducked under a roof): the second frame of its first moment. */
+		scene.Change('hero', {Walking: 0});
+
+		frames(20);
+
+		hero = inner.Objects.hero;
+		hero.Mix = {Clip: 'crouch', Share: 0.6};
+
+		for (i = 0; i < 40 && hero.Frames[2] !== 0.6; i++)
+			frames(1);
+
+		expect(hero.Clip.Name).toBe('idle');
+		expect(hero.Frames[2]).toBe(0.6);
+		expect(hero.Frames[1]).toBe(models.Frame(made, 'crouch', 0));
+
+		hero.Mix = null;
+
+		frames(2);
+
+		expect(hero.Frames[2]).not.toBe(0.6);
 	});
 
 	/*

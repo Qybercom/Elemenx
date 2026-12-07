@@ -62,6 +62,39 @@ function soles (skeleton, pose) {
 	return out;
 }
 
+/* Where the joints of a pose are, by the names of the bones (Root: metres the hips moved). */
+function placed (skeleton, pose) {
+	var made = man.Pose(skeleton, Object.keys(pose).reduce(function (all, key) {
+		if (key !== 'Root')
+			all[key] = pose[key];
+
+		return all;
+	}, {}));
+	var turns = [];
+	var at = {};
+	var list = [];
+
+	skeleton.forEach(function (bone, i) {
+		var p = bone.Parent;
+		var root = pose.Root || [0, 0, 0];
+
+		if (p === -1) {
+			turns[i] = made.Turns[i];
+			list[i] = [bone.At[0] + root[0], bone.At[1] + root[1], bone.At[2] + root[2]];
+		}
+		else {
+			var moved = rotate(turns[p], [bone.At[0] - skeleton[p].At[0], bone.At[1] - skeleton[p].At[1], bone.At[2] - skeleton[p].At[2]]);
+
+			turns[i] = times(turns[p], made.Turns[i]);
+			list[i] = [list[p][0] + moved[0], list[p][1] + moved[1], list[p][2] + moved[2]];
+		}
+
+		at[bone.Name.replace(man.Prefix, '')] = list[i];
+	});
+
+	return at;
+}
+
 /* A cycle of a gait of 100 frames: how far its planted soles slide (centimetres a cycle), the lowest sole of each frame. */
 function walked (name, skeleton, graph) {
 	var values = man.GaitValues(graph || name);
@@ -190,6 +223,9 @@ describe('Regression: the gaits of the mannequin, graphs of the library, the fee
  * Regression: the mannequin's hip joint stood at half its height, its thigh shorter than its shank (0.38 m against 0.43):
  * at the stride of a run the knees bent deep, a crouched run. The joints are where a person has them now: the hip at 0.53 of
  * the height, the thigh as long as the shank, the arms of their length; the chest and the head stay where they were.
+ * Regression: the hip joint set at 0.53, the trunk measured over a real body's (0.535 a man, 0.545 a woman) hung low, its
+ * buttocks over the backs of the thighs: the joints of the hips and the knees are the reference's (its Marks), the root of
+ * the hips where it was (the clips move it by metres).
  */
 describe('Regression: the proportions of the mannequin', function () {
 	beforeAll(async function () {
@@ -200,7 +236,7 @@ describe('Regression: the proportions of the mannequin', function () {
 		man = Elemenx.Service('SceneMannequin');
 	});
 
-	it('has the hip at 0.53 of its height, the thigh as long as the shank, the arm and forearm of a person', function () {
+	it('has the hips and the knees where a real body has them, the thigh about as long as the shank, the arms of a person', function () {
 		var skeleton = man.Skeleton({});
 
 		function at (name) {
@@ -211,9 +247,16 @@ describe('Regression: the proportions of the mannequin', function () {
 			return Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1], at(a)[2] - at(b)[2]) / 1.78;
 		}
 
-		expect(at('LeftUpLeg')[1] / 1.78).toBeCloseTo(0.53, 2);
-		expect(at('LeftLeg')[1] / 1.78).toBeCloseTo(0.285, 3);
-		expect(Math.abs(length('LeftUpLeg', 'LeftLeg') - length('LeftLeg', 'LeftFoot'))).toBeLessThan(0.01);
+		var marks = man.BodyData(man.Options({})).Marks;
+		var woman = man.Skeleton({Sex: 1});
+
+		expect(at('LeftUpLeg')[1] / 1.78).toBeCloseTo(marks.Hip, 6);
+		expect(at('LeftLeg')[1] / 1.78).toBeCloseTo(marks.Knee[1], 6);
+		expect(at('LeftUpLeg')[1] / 1.78).toBeGreaterThan(0.525);
+		expect(at('LeftUpLeg')[1] / 1.78).toBeLessThan(0.55);
+		expect(woman[man.Find(woman, 'LeftUpLeg')].At[1]).toBeGreaterThan(at('LeftUpLeg')[1]);
+		expect(at('Hips')[1] / 1.78).toBeCloseTo(0.565, 6);
+		expect(Math.abs(length('LeftUpLeg', 'LeftLeg') - length('LeftLeg', 'LeftFoot'))).toBeLessThan(0.025);
 		expect(length('LeftArm', 'LeftForeArm')).toBeCloseTo(0.172, 3);
 		expect(length('LeftForeArm', 'LeftHand')).toBeCloseTo(0.146, 3);
 		expect(at('Neck')[1] / 1.78).toBeCloseTo(0.83, 3);
@@ -254,6 +297,54 @@ describe('Regression: the poses of the mannequin, graphs of the library', functi
 		expect(walking.RightFingers).toBe(15);
 		expect(man.Gait(bones, 'swim-crawl').Stride * 1.78).toBeCloseTo(1.3 * 1.78, 2);
 		expect(mannequinSource).not.toContain("add('lie-front'");
+	});
+
+	/*
+	 * Regression: the arms of aim-shoulder and aim-hip were swung (x) held out level, which only twists them: the hands went
+	 * up over the head and out to the sides. A seat is sat on with the hands on the thighs; sit-ground sits on the ground.
+	 */
+	/*
+	 * Regression: the crouches leant back, the head up (the spine turned the wrong way): in a crouch the trunk leans forward,
+	 * as the clips of Mixamo have it, the neck ahead of the hips.
+	 */
+	it('leans forward in a crouch, standing or going', function () {
+		['crouch', 'crouch-walk'].forEach(function (name) {
+			var at = placed(bones, man.GaitPose(bones, man.GaitValues(name), 0.1, 1, 1.78));
+
+			expect(at.Neck[2] - at.Hips[2]).toBeGreaterThan(0.1);
+		});
+	});
+
+	it('aims with the hands before the chest or the hip, sits on a seat or on the ground', function () {
+		var shoulder = placed(bones, man.GaitPose(bones, man.GaitValues('aim-shoulder'), 0, 1, 1.78));
+		var hip = placed(bones, man.GaitPose(bones, man.GaitValues('aim-hip'), 0, 1, 1.78));
+		var seat = placed(bones, man.GaitPose(bones, man.GaitValues('sit'), 0, 1, 1.78));
+		var ground = placed(bones, man.GaitPose(bones, man.GaitValues('sit-ground'), 0, 1, 1.78));
+
+		/* At the shoulder: the hand of the trigger by its shoulder, the other ahead, both under the head, on the right. */
+		expect(shoulder.RightHand[1]).toBeLessThan(shoulder.Head[1] - 0.1);
+		expect(shoulder.LeftHand[1]).toBeLessThan(shoulder.Head[1] - 0.1);
+		expect(shoulder.LeftHand[2]).toBeGreaterThan(0.35);
+		expect(shoulder.RightHand[2]).toBeGreaterThan(0.1);
+		expect(Math.abs(shoulder.LeftHand[0])).toBeLessThan(0.15);
+		expect(Math.hypot(shoulder.RightHand[0] - shoulder.RightArm[0], shoulder.RightHand[1] - shoulder.RightArm[1])).toBeLessThan(0.2);
+
+		/* At the hip: both hands low and ahead, near the middle. */
+		expect(hip.RightHand[1]).toBeLessThan(hip.RightArm[1] - 0.3);
+		expect(hip.LeftHand[2]).toBeGreaterThan(0.3);
+		expect(Math.abs(hip.LeftHand[0])).toBeLessThan(0.15);
+
+		/* On a seat: the hands on the thighs, the feet on the ground. */
+		expect(seat.LeftHand[2]).toBeGreaterThan(0.2);
+		expect(Math.abs(seat.LeftHand[1] - seat.LeftLeg[1])).toBeLessThan(0.12);
+		expect(seat.LeftFoot[1]).toBeLessThan(0.12);
+
+		/* On the ground: the hips just over it, the knees up, the feet on it. */
+		expect(ground.Hips[1]).toBeLessThan(0.15);
+		expect(ground.LeftLeg[1]).toBeGreaterThan(0.3);
+		expect(ground.LeftFoot[1]).toBeGreaterThan(0);
+		expect(ground.LeftFoot[1]).toBeLessThan(0.12);
+		expect(ground.RightFoot[1]).toBeLessThan(0.12);
 	});
 });
 

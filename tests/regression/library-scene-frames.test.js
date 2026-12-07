@@ -600,4 +600,51 @@ describe('Regression: what made the frames of a scene uneven or heavy', function
 			});
 		}
 	});
+
+	/*
+	 * Regression: the box of a model of a skin (BodyOf, what is hit and broken) was of the vertices as the file has them, not
+	 * as its joints place them: a car of centimetres under a root of 0.01 was 660 m long, and one got into it as into a van.
+	 */
+	it('measures a model of a skin as its joints place it, a root of another scale too', async function () {
+		var scene = await mount();
+		var inner = scene.Scene();
+		var engine = scene.Engine();
+		var models = Elemenx.Service('SceneModels');
+		var meshes = Elemenx.Service('Meshes');
+		var name = unique('centimetres');
+		var made = meshes.Box({Width: 200, Height: 100, Depth: 400});
+		var count = made.Positions.length / 3;
+		var body;
+
+		models.Define(name, {URL: name, Fit: false, Asset: {
+			Nodes: [
+				{Name: 'root', Parent: -1, Children: [], Translation: [0, 0, 0], Rotation: [0, 0, 0, 1], Scale: [0.01, 0.01, 0.01], Mesh: -1, Skin: -1},
+				{Name: 'body', Parent: -1, Children: [], Translation: [0, 0, 0], Rotation: [0, 0, 0, 1], Scale: [1, 1, 1], Mesh: 0, Skin: 0}
+			],
+			Meshes: [[{Geometry: {Positions: new Float32Array(made.Positions), Normals: new Float32Array(made.Normals), UVs: new Float32Array(made.UVs), Joints: new Float32Array(count * 4), Weights: new Float32Array(Array.from({length: count * 4}, function (value, index) {
+				return index % 4 === 0 ? 1 : 0;
+			})), Indices: Array.from(made.Indices)}, Material: 0}]],
+			Lights: [],
+			Materials: [{Name: 'paint', BaseColor: [1, 0.5, 0, 1], Metallic: 0, Roughness: 0.5, Emissive: [0, 0, 0], Transmission: 0, ColorMap: null, MetalMap: null, NormalMap: null, OcclusionMap: null, EmissiveMap: null, Alpha: 'OPAQUE', Cutoff: 0.5, DoubleSided: false, Unlit: false}],
+			Images: [],
+			Skins: [{Joints: [0]}],
+			Animations: [],
+			Scene: [0, 1]
+		}});
+
+		await new Promise(function (done) {
+			models.Load(name, done);
+		});
+
+		scene.Add({ID: 'car', Kind: 'unit', Model: name, Size: 1, X: 0, Y: 0});
+
+		inner.Rest = 0;
+
+		engine.Frame(performance.now() + 100);
+
+		body = engine.BodyOf(inner.Objects.car);
+
+		expect(body.Max[1] - body.Min[1]).toBeCloseTo(1, 1);
+		expect(body.Max[2] - body.Min[2]).toBeCloseTo(4, 1);
+	});
 });
